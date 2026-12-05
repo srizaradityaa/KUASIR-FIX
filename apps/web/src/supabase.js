@@ -87,8 +87,67 @@ export async function listCategories() {
   return data;
 }
 
-export async function addCategory(nama) {
-  const { data, error } = await sb.from("categories").insert({ nama }).select().single();
+export async function addCategory(nama, parentId) {
+  const { data, error } = await sb.from("categories").insert({ nama, parent_id: parentId ?? null }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function duplicateProduct(product, units) {
+  const copy = { ...product };
+  delete copy.id;
+  delete copy.product_units;
+  delete copy.created_at;
+  delete copy.updated_at;
+  copy.nama = copy.nama + " (salinan)";
+  copy.kode_singkat = null; // kode singkat harus unik per toko
+  copy.stock_qty = 0;
+  const newUnits = units.map((u) => {
+    const c = { ...u };
+    delete c.id;
+    delete c.product_id;
+    return c;
+  });
+  return upsertProduct(copy, newUnits);
+}
+
+// ---------- Barcode ----------
+export async function listBarcodesForProduct(productId) {
+  const { data, error } = await sb
+    .from("product_barcodes")
+    .select("*, product_units!inner(product_id)")
+    .eq("product_units.product_id", productId);
+  if (error) throw error;
+  return data;
+}
+
+export async function addBarcode(unitId, barcode, isStoreGenerated = false) {
+  const { data, error } = await sb
+    .from("product_barcodes")
+    .insert({ unit_id: unitId, barcode, is_store_generated: isStoreGenerated })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function removeBarcode(id) {
+  const { error } = await sb.from("product_barcodes").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function generateStoreBarcode() {
+  const { data, error } = await sb.rpc("next_store_barcode");
+  if (error) throw error;
+  return data;
+}
+
+export async function findByBarcode(code) {
+  const { data, error } = await sb
+    .from("product_barcodes")
+    .select("*, product_units(*, products(*))")
+    .eq("barcode", code)
+    .maybeSingle();
   if (error) throw error;
   return data;
 }
@@ -104,6 +163,30 @@ export async function addCustomer(c) {
   const { data, error } = await sb.from("customers").insert(c).select().single();
   if (error) throw error;
   return data;
+}
+
+// ---------- Harga khusus pelanggan ----------
+export async function listCustomerPrices(customerId) {
+  const { data, error } = await sb.from("customer_prices").select("*, products(nama)").eq("customer_id", customerId);
+  if (error) throw error;
+  return data;
+}
+
+export async function setCustomerPrice(customerId, productId, price) {
+  const { error } = await sb
+    .from("customer_prices")
+    .upsert({ customer_id: customerId, product_id: productId, price }, { onConflict: "customer_id,product_id" });
+  if (error) throw error;
+}
+
+export async function removeCustomerPrice(id) {
+  const { error } = await sb.from("customer_prices").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function setCustomerTipe(id, tipe) {
+  const { error } = await sb.from("customers").update({ tipe }).eq("id", id);
+  if (error) throw error;
 }
 
 export async function payKasbon(customerId, amount, sessionId) {

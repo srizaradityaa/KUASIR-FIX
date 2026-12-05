@@ -220,54 +220,173 @@ function LaciScreen({ me, session, drawer, onSessionChange }) {
 }
 
 // ---------------- Produk ----------------
+function blankUnit() {
+  return { nama: "pcs", factor: 1, price: 0, is_default: true, tiers: [], promo_price: null, promo_start: null, promo_end: null };
+}
+
+function UnitEditor({ unit, onChange, onRemove, barcodes, onAddBarcode, onGenBarcode, onRemoveBarcode }) {
+  const tiers = unit.tiers || [];
+  function setTier(i, patch) {
+    const t = tiers.map((x, idx) => (idx === i ? { ...x, ...patch } : x));
+    onChange({ tiers: t });
+  }
+  const [bcInput, setBcInput] = useState("");
+  return html`
+    <div class="card stack" style="background:var(--bg-2)">
+      <div class="row">
+        <input type="text" placeholder="Nama satuan (pcs/lusin/dus)" value=${unit.nama} onInput=${(e) => onChange({ nama: e.target.value })} style="flex:1" />
+        <input type="text" inputmode="numeric" placeholder="Isi/faktor" value=${unit.factor} onInput=${(e) => onChange({ factor: Number(e.target.value) || 1 })} style="width:5rem" />
+        <button class="btn btn-danger" onClick=${onRemove}>×</button>
+      </div>
+      <div class="field">
+        <label>Harga eceran (Rp)</label>
+        <input type="text" inputmode="numeric" value=${unit.price} onInput=${(e) => onChange({ price: L.parseRupiah(e.target.value) ?? 0 })} />
+      </div>
+      <div class="field">
+        <label><input type="radio" checked=${unit.is_default} onChange=${() => onChange({ is_default: true })} /> Satuan default</label>
+      </div>
+      <details>
+        <summary>Harga grosir bertingkat</summary>
+        <div class="stack">
+          ${tiers.map(
+            (t, i) => html`
+              <div class="row" key=${i}>
+                <input type="text" inputmode="numeric" placeholder="Min. qty" value=${t.minQty} onInput=${(e) => setTier(i, { minQty: Number(e.target.value) || 0 })} />
+                <input type="text" inputmode="numeric" placeholder="Harga" value=${t.price} onInput=${(e) => setTier(i, { price: L.parseRupiah(e.target.value) ?? 0 })} />
+                <button class="btn btn-danger" onClick=${() => onChange({ tiers: tiers.filter((_, idx) => idx !== i) })}>×</button>
+              </div>
+            `
+          )}
+          <button class="btn" onClick=${() => onChange({ tiers: [...tiers, { minQty: 1, price: unit.price }] })}>+ Tingkat harga</button>
+        </div>
+      </details>
+      <details>
+        <summary>Promo berjangka</summary>
+        <div class="stack">
+          <div class="field">
+            <label>Harga promo (kosongkan untuk nonaktif)</label>
+            <input type="text" inputmode="numeric" value=${unit.promo_price ?? ""} onInput=${(e) => onChange({ promo_price: L.parseRupiah(e.target.value) })} />
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1"><label>Mulai</label><input type="date" value=${(unit.promo_start || "").slice(0, 10)} onInput=${(e) => onChange({ promo_start: e.target.value || null })} /></div>
+            <div class="field" style="flex:1"><label>Selesai</label><input type="date" value=${(unit.promo_end || "").slice(0, 10)} onInput=${(e) => onChange({ promo_end: e.target.value || null })} /></div>
+          </div>
+        </div>
+      </details>
+      ${unit.id &&
+      html`
+        <details>
+          <summary>Barcode (${barcodes?.length || 0})</summary>
+          <div class="stack">
+            ${(barcodes || []).map((b) => html`<div class="row between" key=${b.id}><span>${b.barcode}${b.is_store_generated ? " (toko)" : ""}</span><button class="btn btn-danger" onClick=${() => onRemoveBarcode(b.id)}>×</button></div>`)}
+            <div class="row">
+              <input type="text" placeholder="Ketik/scan barcode" value=${bcInput} onInput=${(e) => setBcInput(e.target.value)} style="flex:1" />
+              <button class="btn" onClick=${() => { if (bcInput.trim()) { onAddBarcode(bcInput.trim()); setBcInput(""); } }}>Tambah</button>
+            </div>
+            <button class="btn" onClick=${onGenBarcode}>Buat barcode toko</button>
+          </div>
+        </details>
+      `}
+    </div>
+  `;
+}
+
 function ProdukScreen() {
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [editing, setEditing] = useState(null);
+  const [barcodesByUnit, setBarcodesByUnit] = useState({});
   const [q, setQ] = useState("");
+  const [favOnly, setFavOnly] = useState(false);
+  const [newCat, setNewCat] = useState("");
 
   async function load() {
     setProducts(await api.listProducts());
+    setCategories(await api.listCategories());
   }
   useEffect(() => {
     load();
   }, []);
 
   function blank() {
-    return { product: { nama: "", kode_singkat: "", base_unit: "pcs", stock_qty: 0, current_cost_c100: 0 }, units: [{ nama: "pcs", factor: 1, price: 0, is_default: true }] };
+    return { product: { nama: "", kode_singkat: "", category_id: null, base_unit: "pcs", is_weighed: false, is_favorite: false, stock_qty: 0, current_cost_c100: 0 }, units: [blankUnit()] };
+  }
+
+  async function openEdit(p) {
+    const units = p.product_units?.length ? p.product_units : [blankUnit()];
+    setEditing({ product: p, units });
+    const map = {};
+    for (const u of units) if (u.id) map[u.id] = await api.listBarcodesForProduct(p.id).then((all) => all.filter((b) => b.unit_id === u.id));
+    setBarcodesByUnit(map);
   }
 
   async function save() {
     const { product, units } = editing;
     await api.upsertProduct(product, units);
+    await api.logActivity(product.id ? "update_product" : "create_product", "products", product.id || null, { nama: product.nama });
     setEditing(null);
     load();
   }
 
-  const filtered = products.filter((p) => p.nama.toLowerCase().includes(q.toLowerCase()));
+  async function duplikat(p) {
+    await api.duplicateProduct(p, p.product_units || []);
+    load();
+  }
+
+  function patchUnit(i, patch) {
+    setEditing({ ...editing, units: editing.units.map((u, idx) => (idx === i ? { ...u, ...patch } : u)) });
+  }
+
+  const filtered = products.filter((p) => p.nama.toLowerCase().includes(q.toLowerCase()) && (!favOnly || p.is_favorite));
 
   if (editing) {
-    const u = editing.units[0];
     return html`
-      <div class="card stack">
+      <div class="stack">
         <h2>${editing.product.id ? "Ubah" : "Tambah"} produk</h2>
-        <div class="field">
-          <label>Nama barang</label>
-          <input type="text" value=${editing.product.nama} onInput=${(e) => setEditing({ ...editing, product: { ...editing.product, nama: e.target.value } })} />
-        </div>
-        <div class="field">
-          <label>Kode singkat (opsional)</label>
-          <input type="text" value=${editing.product.kode_singkat || ""} onInput=${(e) => setEditing({ ...editing, product: { ...editing.product, kode_singkat: e.target.value || null } })} />
-        </div>
-        <div class="row">
-          <div class="field" style="flex:1">
-            <label>Harga jual (Rp)</label>
-            <input type="text" inputmode="numeric" value=${u.price} onInput=${(e) => setEditing({ ...editing, units: [{ ...u, price: L.parseRupiah(e.target.value) ?? 0 }] })} />
+        <div class="card stack">
+          <div class="field">
+            <label>Nama barang</label>
+            <input type="text" value=${editing.product.nama} onInput=${(e) => setEditing({ ...editing, product: { ...editing.product, nama: e.target.value } })} />
           </div>
-          <div class="field" style="flex:1">
-            <label>Stok awal</label>
-            <input type="text" inputmode="numeric" value=${editing.product.stock_qty} onInput=${(e) => setEditing({ ...editing, product: { ...editing.product, stock_qty: Number(e.target.value) || 0 } })} />
+          <div class="row">
+            <div class="field" style="flex:1">
+              <label>Kode singkat (opsional)</label>
+              <input type="text" value=${editing.product.kode_singkat || ""} onInput=${(e) => setEditing({ ...editing, product: { ...editing.product, kode_singkat: e.target.value || null } })} />
+            </div>
+            <div class="field" style="flex:1">
+              <label>Stok awal/saat ini</label>
+              <input type="text" inputmode="numeric" value=${editing.product.stock_qty} onInput=${(e) => setEditing({ ...editing, product: { ...editing.product, stock_qty: Number(e.target.value) || 0 } })} />
+            </div>
+          </div>
+          <div class="field">
+            <label>Kategori</label>
+            <div class="row">
+              <select value=${editing.product.category_id || ""} onChange=${(e) => setEditing({ ...editing, product: { ...editing.product, category_id: e.target.value || null } })} style="flex:1">
+                <option value="">(tanpa kategori)</option>
+                ${categories.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}
+              </select>
+              <input type="text" placeholder="Kategori baru" value=${newCat} onInput=${(e) => setNewCat(e.target.value)} style="width:8rem" />
+              <button class="btn" onClick=${async () => { if (!newCat.trim()) return; const c = await api.addCategory(newCat.trim()); setNewCat(""); setCategories([...categories, c]); setEditing({ ...editing, product: { ...editing.product, category_id: c.id } }); }}>+</button>
+            </div>
+          </div>
+          <div class="row">
+            <label><input type="checkbox" checked=${editing.product.is_weighed} onChange=${(e) => setEditing({ ...editing, product: { ...editing.product, is_weighed: e.target.checked } })} /> Barang timbang</label>
+            <label><input type="checkbox" checked=${editing.product.is_favorite} onChange=${(e) => setEditing({ ...editing, product: { ...editing.product, is_favorite: e.target.checked } })} /> Favorit (grid cepat)</label>
           </div>
         </div>
+        ${editing.units.map(
+          (u, i) => html`<${UnitEditor}
+            key=${u.id || i}
+            unit=${u}
+            barcodes=${barcodesByUnit[u.id]}
+            onChange=${(patch) => patchUnit(i, patch)}
+            onRemove=${() => setEditing({ ...editing, units: editing.units.filter((_, idx) => idx !== i) })}
+            onAddBarcode=${async (code) => { const b = await api.addBarcode(u.id, code, false); setBarcodesByUnit({ ...barcodesByUnit, [u.id]: [...(barcodesByUnit[u.id] || []), b] }); }}
+            onGenBarcode=${async () => { const code = await api.generateStoreBarcode(); const b = await api.addBarcode(u.id, code, true); setBarcodesByUnit({ ...barcodesByUnit, [u.id]: [...(barcodesByUnit[u.id] || []), b] }); }}
+            onRemoveBarcode=${async (id) => { await api.removeBarcode(id); setBarcodesByUnit({ ...barcodesByUnit, [u.id]: barcodesByUnit[u.id].filter((b) => b.id !== id) }); }}
+          />`
+        )}
+        <button class="btn" onClick=${() => setEditing({ ...editing, units: [...editing.units, blankUnit()] })}>+ Satuan</button>
         <div class="row">
           <button class="btn btn-ghost" onClick=${() => setEditing(null)}>Batal</button>
           <button class="btn btn-primary" onClick=${save}>Simpan</button>
@@ -279,18 +398,20 @@ function ProdukScreen() {
   return html`
     <div class="stack">
       <div class="row">
-        <input type="text" placeholder="Cari produk…" value=${q} onInput=${(e) => setQ(e.target.value)} />
+        <input type="text" placeholder="Cari produk…" value=${q} onInput=${(e) => setQ(e.target.value)} style="flex:1" />
+        <label><input type="checkbox" checked=${favOnly} onChange=${(e) => setFavOnly(e.target.checked)} /> ⭐</label>
         <button class="btn btn-primary" onClick=${() => setEditing(blank())}>+ Produk</button>
       </div>
       ${filtered.map(
         (p) => html`
           <div class="card row between" key=${p.id}>
             <div>
-              <strong>${p.nama}</strong><br/>
-              <span class="muted">${L.formatRupiah(p.product_units?.[0]?.price || 0)} · stok ${p.stock_qty}</span>
+              <strong>${p.is_favorite ? "⭐ " : ""}${p.nama}</strong><br/>
+              <span class="muted">${L.formatRupiah(p.product_units?.[0]?.price || 0)} · stok ${p.is_weighed ? L.formatWeight(p.stock_qty) : p.stock_qty}</span>
             </div>
             <div class="row">
-              <button class="btn" onClick=${() => setEditing({ product: p, units: p.product_units?.length ? p.product_units : [{ nama: "pcs", factor: 1, price: 0, is_default: true }] })}>Ubah</button>
+              <button class="btn" onClick=${() => openEdit(p)}>Ubah</button>
+              <button class="btn" onClick=${() => duplikat(p)}>Duplikat</button>
               <button class="btn btn-danger" onClick=${async () => { await api.archiveProduct(p.id); load(); }}>Arsip</button>
             </div>
           </div>
@@ -302,36 +423,182 @@ function ProdukScreen() {
 }
 
 // ---------------- Kasir ----------------
+const HELD_KEY = "kuasir_held_carts";
+function loadHeld() {
+  try {
+    return JSON.parse(localStorage.getItem(HELD_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+function saveHeld(list) {
+  localStorage.setItem(HELD_KEY, JSON.stringify(list));
+}
+
+function priceForLine(unit, qty, customerSpecial) {
+  return L.pickPrice({
+    qty,
+    basePrice: unit.price,
+    tiers: unit.tiers,
+    promoPrice: unit.promo_price,
+    promoStart: unit.promo_start,
+    promoEnd: unit.promo_end,
+    customerSpecial,
+  });
+}
+
+function CartLineRow({ line, onQty, onPatch, onRemove }) {
+  const [editing, setEditing] = useState(false);
+  return html`
+    <div class="cart-line stack" key=${line.id}>
+      <div class="row between">
+        <span class="nama">${line.name}${line.promoApplied ? " 🏷" : ""}</span>
+        ${line.isWeighed
+          ? html`<span>${L.formatWeight(line.qty)}</span>`
+          : html`
+              <div class="qty-stepper">
+                <button onClick=${() => onQty(line.qty - 1)}>−</button>
+                <span>${line.qty}</span>
+                <button onClick=${() => onQty(line.qty + 1)}>+</button>
+              </div>
+            `}
+        <strong onClick=${() => setEditing((v) => !v)} style="cursor:pointer">${L.formatRupiah(line.gross - line.discount)}</strong>
+        <button class="btn btn-danger" onClick=${onRemove}>×</button>
+      </div>
+      ${editing &&
+      html`
+        <div class="row">
+          <div class="field" style="flex:1">
+            <label>Ubah harga satuan</label>
+            <input type="text" inputmode="numeric" value=${line.unitPrice} onInput=${(e) => {
+              const p = L.parseRupiah(e.target.value) ?? 0;
+              onPatch({ unitPrice: p, priceOverridden: true, gross: line.isWeighed ? L.weighedLineTotal(line.qty, p) : line.qty * p });
+            }} />
+          </div>
+          <div class="field" style="flex:1">
+            <label>Diskon baris (Rp)</label>
+            <input type="text" inputmode="numeric" value=${line.discount} onInput=${(e) => onPatch({ discount: L.parseRupiah(e.target.value) ?? 0 })} />
+          </div>
+        </div>
+      `}
+    </div>
+  `;
+}
+
 function KasirScreen({ me, session, actingMemberId, onNeedSession }) {
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [q, setQ] = useState("");
+  const [favOnly, setFavOnly] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [customers, setCustomers] = useState([]);
+  const [customerId, setCustomerId] = useState(null);
+  const [customerPrices, setCustomerPrices] = useState({});
+  const [buyerName, setBuyerName] = useState("");
+  const [note, setNote] = useState("");
+  const [heldOpen, setHeldOpen] = useState(false);
+  const [held, setHeld] = useState(() => loadHeld());
 
   useEffect(() => {
     api.listProducts().then(setProducts);
+    api.listCustomers().then(setCustomers);
   }, []);
+
+  useEffect(() => {
+    if (!customerId) {
+      setCustomerPrices({});
+      return;
+    }
+    api.listCustomerPrices(customerId).then((rows) => {
+      const m = {};
+      for (const r of rows) m[r.product_id] = r.price;
+      setCustomerPrices(m);
+    });
+  }, [customerId]);
+
+  function reprice(line) {
+    if (line.priceOverridden || !line.unit) {
+      return { ...line, gross: line.isWeighed ? L.weighedLineTotal(line.qty, line.unitPrice) : line.qty * line.unitPrice };
+    }
+    const { price, source } = priceForLine(line.unit, line.qty, customerPrices[line.productId]);
+    const gross = line.isWeighed ? L.weighedLineTotal(line.qty, price) : line.qty * price;
+    return { ...line, unitPrice: price, gross, promoApplied: source === "promo" };
+  }
 
   function add(p) {
     const unit = p.product_units?.find((u) => u.is_default) || p.product_units?.[0];
     if (!unit) return;
+    if (p.is_weighed) {
+      const grams = Number(window.prompt(`Berat ${p.nama} (gram)?`, "1000"));
+      if (!grams || grams <= 0) return;
+      const { price } = priceForLine(unit, grams, customerPrices[p.id]);
+      setCart((c) => [
+        ...c,
+        { id: L.uid(), productId: p.id, unitId: unit.id, name: p.nama, qty: grams, unitPrice: price, gross: L.weighedLineTotal(grams, price), discount: 0, isWeighed: true, unit },
+      ]);
+      return;
+    }
     setCart((c) => {
-      const i = c.findIndex((l) => l.productId === p.id);
+      const i = c.findIndex((l) => l.productId === p.id && !l.priceOverridden);
       if (i >= 0) {
         const copy = [...c];
-        copy[i] = { ...copy[i], qty: copy[i].qty + 1, gross: (copy[i].qty + 1) * copy[i].unitPrice };
+        copy[i] = reprice({ ...copy[i], qty: copy[i].qty + 1 });
         return copy;
       }
-      return [...c, { id: L.uid(), productId: p.id, unitId: unit.id, name: p.nama, qty: 1, unitPrice: unit.price, gross: unit.price, discount: 0 }];
+      const { price, source } = priceForLine(unit, 1, customerPrices[p.id]);
+      return [...c, { id: L.uid(), productId: p.id, unitId: unit.id, name: p.nama, qty: 1, unitPrice: price, gross: price, discount: 0, unit, promoApplied: source === "promo" }];
     });
   }
 
+  function addItemBebas() {
+    const name = window.prompt("Nama item bebas:");
+    if (!name) return;
+    const price = L.parseRupiah(window.prompt("Harga (Rp):", "0")) ?? 0;
+    setCart((c) => [...c, { id: L.uid(), productId: null, unitId: null, name, qty: 1, unitPrice: price, gross: price, discount: 0 }]);
+  }
+
   function setQty(id, qty) {
-    setCart((c) => c.map((l) => (l.id === id ? { ...l, qty: Math.max(0, qty), gross: Math.max(0, qty) * l.unitPrice } : l)).filter((l) => l.qty > 0));
+    setCart((c) =>
+      c
+        .map((l) => (l.id === id ? reprice({ ...l, qty: Math.max(0, qty) }) : l))
+        .filter((l) => l.qty > 0)
+    );
+  }
+  function patchLine(id, patch) {
+    setCart((c) => c.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  }
+  function removeLine(id) {
+    setCart((c) => c.filter((l) => l.id !== id));
+  }
+
+  function tahan() {
+    if (!cart.length) return;
+    const nama = window.prompt("Nama/catatan transaksi yang ditahan:", `Tahan ${new Date().toLocaleTimeString("id-ID")}`);
+    const list = [{ id: L.uid(), nama: nama || "Tanpa nama", cart, customerId, buyerName, note, ts: Date.now() }, ...held];
+    setHeld(list);
+    saveHeld(list);
+    setCart([]);
+    setCustomerId(null);
+    setBuyerName("");
+    setNote("");
+  }
+  function lanjutkan(h) {
+    setCart(h.cart);
+    setCustomerId(h.customerId || null);
+    setBuyerName(h.buyerName || "");
+    setNote(h.note || "");
+    const list = held.filter((x) => x.id !== h.id);
+    setHeld(list);
+    saveHeld(list);
+    setHeldOpen(false);
   }
 
   const total = L.subtotal(cart);
-  const filtered = products.filter((p) => p.nama.toLowerCase().includes(q.toLowerCase()) || (p.kode_singkat || "").toLowerCase().includes(q.toLowerCase()));
+  const filtered = products.filter(
+    (p) =>
+      (!favOnly || p.is_favorite) &&
+      (p.nama.toLowerCase().includes(q.toLowerCase()) || (p.kode_singkat || "").toLowerCase().includes(q.toLowerCase()))
+  );
 
   if (!session) {
     return html`
@@ -350,64 +617,86 @@ function KasirScreen({ me, session, actingMemberId, onNeedSession }) {
       actingMemberId=${actingMemberId}
       cart=${cart}
       total=${total}
-      onDone=${() => { setCart([]); setPaying(false); }}
+      customers=${customers}
+      customerId=${customerId}
+      setCustomerId=${setCustomerId}
+      buyerName=${buyerName}
+      setBuyerName=${setBuyerName}
+      note=${note}
+      setNote=${setNote}
+      onDone=${() => { setCart([]); setPaying(false); setCustomerId(null); setBuyerName(""); setNote(""); }}
       onCancel=${() => setPaying(false)}
     />`;
   }
 
+  if (heldOpen) {
+    return html`
+      <div class="stack">
+        <h2>Transaksi ditahan</h2>
+        ${!held.length && html`<p class="muted">Tidak ada transaksi yang ditahan.</p>`}
+        ${held.map(
+          (h) => html`
+            <div class="card row between" key=${h.id}>
+              <div><strong>${h.nama}</strong><br/><span class="muted">${h.cart.length} item · ${L.formatRupiah(L.subtotal(h.cart))}</span></div>
+              <button class="btn btn-primary" onClick=${() => lanjutkan(h)}>Lanjutkan</button>
+            </div>
+          `
+        )}
+        <button class="btn btn-ghost" onClick=${() => setHeldOpen(false)}>Kembali</button>
+      </div>
+    `;
+  }
+
   return html`
     <div class="stack">
-      <input type="text" placeholder="Cari barang…" value=${q} onInput=${(e) => setQ(e.target.value)} />
+      <div class="row">
+        <input type="text" placeholder="Cari barang…" value=${q} onInput=${(e) => setQ(e.target.value)} style="flex:1" />
+        <label><input type="checkbox" checked=${favOnly} onChange=${(e) => setFavOnly(e.target.checked)} /> ⭐</label>
+        <button class="btn" onClick=${() => setHeldOpen(true)}>Ditahan${held.length ? ` (${held.length})` : ""}</button>
+      </div>
+      <div class="field">
+        <label>Pelanggan (opsional — untuk harga khusus/kasbon)</label>
+        <select value=${customerId || ""} onChange=${(e) => setCustomerId(e.target.value || null)}>
+          <option value="">(umum)</option>
+          ${customers.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}
+        </select>
+      </div>
       <div class="grid grid-produk">
         ${filtered.map(
           (p) => html`
             <button class="produk-tile" key=${p.id} onClick=${() => add(p)}>
-              <span class="nama">${p.nama}</span>
+              <span class="nama">${p.is_favorite ? "⭐ " : ""}${p.nama}</span>
               <span class="harga">${L.formatRupiah(p.product_units?.find((u) => u.is_default)?.price || p.product_units?.[0]?.price || 0)}</span>
-              ${p.stock_qty <= 0 && html`<span class="stok-habis">Stok habis</span>`}
+              ${p.stock_qty <= 0 && !p.is_weighed && html`<span class="stok-habis">Stok habis</span>`}
             </button>
           `
         )}
       </div>
+      <button class="btn btn-block" onClick=${addItemBebas}>+ Item bebas</button>
       ${!!cart.length &&
       html`
         <div class="card">
           <h2>Keranjang</h2>
-          ${cart.map(
-            (l) => html`
-              <div class="cart-line" key=${l.id}>
-                <span class="nama">${l.name}</span>
-                <div class="qty-stepper">
-                  <button onClick=${() => setQty(l.id, l.qty - 1)}>−</button>
-                  <span>${l.qty}</span>
-                  <button onClick=${() => setQty(l.id, l.qty + 1)}>+</button>
-                </div>
-                <strong>${L.formatRupiah(l.gross - l.discount)}</strong>
-              </div>
-            `
-          )}
+          ${cart.map((l) => html`<${CartLineRow} key=${l.id} line=${l} onQty=${(q2) => setQty(l.id, q2)} onPatch=${(patch) => patchLine(l.id, patch)} onRemove=${() => removeLine(l.id)} />`)}
           <div class="total-bar" style="margin-top:14px">
             <span>Total</span>
             <span>${L.formatRupiah(total)}</span>
           </div>
-          <button class="btn btn-ok btn-block btn-lg" style="margin-top:14px" onClick=${() => setPaying(true)}>Bayar</button>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" onClick=${tahan}>Tahan</button>
+            <button class="btn btn-ok btn-block btn-lg" onClick=${() => setPaying(true)}>Bayar</button>
+          </div>
         </div>
       `}
     </div>
   `;
 }
 
-function BayarScreen({ me, session, actingMemberId, cart, total, onDone, onCancel }) {
+function BayarScreen({ me, session, actingMemberId, cart, total, customers, customerId, setCustomerId, buyerName, setBuyerName, note, setNote, onDone, onCancel }) {
   const [method, setMethod] = useState("tunai");
   const [cash, setCash] = useState(String(total));
-  const [customers, setCustomers] = useState([]);
-  const [customerId, setCustomerId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-
-  useEffect(() => {
-    api.listCustomers().then(setCustomers);
-  }, []);
 
   const received = L.parseRupiah(cash) ?? 0;
   const change = method === "tunai" ? Math.max(0, received - total) : 0;
@@ -428,6 +717,8 @@ function BayarScreen({ me, session, actingMemberId, cart, total, onDone, onCance
       await api.createSale({
         sessionId: session.id,
         customerId,
+        buyerName: buyerName || null,
+        note: note || null,
         items: cart.map((l) => ({
           product_id: l.productId,
           unit_id: l.unitId,
@@ -478,12 +769,22 @@ function BayarScreen({ me, session, actingMemberId, cart, total, onDone, onCance
       html`
         <div class="field">
           <label>Pelanggan</label>
-          <select onChange=${(e) => setCustomerId(e.target.value || null)}>
+          <select value=${customerId || ""} onChange=${(e) => setCustomerId(e.target.value || null)}>
             <option value="">Pilih pelanggan…</option>
             ${customers.map((c) => html`<option value=${c.id}>${c.nama}${method === "kasbon" ? ` (kasbon ${L.formatRupiah(c.kasbon_balance)})` : ""}</option>`)}
           </select>
         </div>
       `}
+      <div class="row">
+        <div class="field" style="flex:1">
+          <label>Nama pembeli (opsional)</label>
+          <input type="text" value=${buyerName} onInput=${(e) => setBuyerName(e.target.value)} />
+        </div>
+        <div class="field" style="flex:1">
+          <label>Catatan (opsional)</label>
+          <input type="text" value=${note} onInput=${(e) => setNote(e.target.value)} />
+        </div>
+      </div>
       ${err && html`<div class="err">${err}</div>`}
       <div class="row">
         <button class="btn btn-ghost" onClick=${onCancel} disabled=${busy}>Batal</button>
@@ -494,11 +795,56 @@ function BayarScreen({ me, session, actingMemberId, cart, total, onDone, onCance
 }
 
 // ---------------- Pelanggan / Kasbon ----------------
+function HargaKhususEditor({ customer }) {
+  const [rows, setRows] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [productId, setProductId] = useState("");
+  const [price, setPrice] = useState("");
+
+  async function load() {
+    setRows(await api.listCustomerPrices(customer.id));
+  }
+  useEffect(() => {
+    load();
+    api.listProducts().then(setProducts);
+  }, []);
+
+  async function tambah() {
+    if (!productId || !price) return;
+    await api.setCustomerPrice(customer.id, productId, L.parseRupiah(price) ?? 0);
+    setProductId("");
+    setPrice("");
+    load();
+  }
+
+  return html`
+    <div class="stack" style="margin-top:10px">
+      ${rows.map(
+        (r) => html`
+          <div class="row between" key=${r.id}>
+            <span>${r.products?.nama}: ${L.formatRupiah(r.price)}</span>
+            <button class="btn btn-danger" onClick=${async () => { await api.removeCustomerPrice(r.id); load(); }}>×</button>
+          </div>
+        `
+      )}
+      <div class="row">
+        <select value=${productId} onChange=${(e) => setProductId(e.target.value)} style="flex:1">
+          <option value="">Pilih barang…</option>
+          ${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}
+        </select>
+        <input type="text" inputmode="numeric" placeholder="Harga khusus" value=${price} onInput=${(e) => setPrice(e.target.value)} style="width:8rem" />
+        <button class="btn" onClick=${tambah}>+ </button>
+      </div>
+    </div>
+  `;
+}
+
 function PelangganScreen({ me, session }) {
   const [customers, setCustomers] = useState([]);
   const [nama, setNama] = useState("");
   const [paying, setPaying] = useState(null);
   const [amount, setAmount] = useState("");
+  const [hargaFor, setHargaFor] = useState(null);
 
   async function load() {
     setCustomers(await api.listCustomers());
@@ -534,18 +880,30 @@ function PelangganScreen({ me, session }) {
           <div class="card" key=${c.id}>
             <div class="row between">
               <strong>${c.nama}</strong>
-              <span class=${"pill " + (c.kasbon_balance > 0 ? "pill-warn" : "pill-ok")}>Kasbon ${L.formatRupiah(c.kasbon_balance)}</span>
+              <div class="row">
+                <select
+                  value=${c.tipe || "umum"}
+                  onChange=${async (e) => { await api.setCustomerTipe(c.id, e.target.value); load(); }}
+                >
+                  <option value="umum">Umum</option>
+                  <option value="langganan">Langganan</option>
+                  <option value="reseller">Reseller</option>
+                </select>
+                <span class=${"pill " + (c.kasbon_balance > 0 ? "pill-warn" : "pill-ok")}>Kasbon ${L.formatRupiah(c.kasbon_balance)}</span>
+              </div>
             </div>
-            ${c.kasbon_balance > 0 &&
-            (paying?.id === c.id
-              ? html`
-                  <div class="row" style="margin-top:10px">
+            <div class="row" style="margin-top:10px">
+              ${c.kasbon_balance > 0 &&
+              (paying?.id === c.id
+                ? html`
                     <input type="text" inputmode="numeric" placeholder="Jumlah bayar" value=${amount} onInput=${(e) => setAmount(e.target.value)} />
                     <button class="btn btn-ok" onClick=${bayar} disabled=${!session}>Bayar</button>
                     <button class="btn btn-ghost" onClick=${() => setPaying(null)}>Batal</button>
-                  </div>
-                `
-              : html`<button class="btn" style="margin-top:10px" onClick=${() => setPaying(c)}>Bayar kasbon</button>`)}
+                  `
+                : html`<button class="btn" onClick=${() => setPaying(c)}>Bayar kasbon</button>`)}
+              <button class="btn" onClick=${() => setHargaFor(hargaFor === c.id ? null : c.id)}>Harga khusus</button>
+            </div>
+            ${hargaFor === c.id && html`<${HargaKhususEditor} customer=${c} />`}
           </div>
         `
       )}

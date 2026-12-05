@@ -30,6 +30,37 @@ export function weighedLineTotal(grams, pricePerKg) {
   return roundDiv(grams * pricePerKg, 1000);
 }
 
+export function weighedFromAmount(amount, pricePerKg) {
+  if (pricePerKg <= 0) throw new RangeError("harga per kg harus > 0");
+  return { grams: roundDiv(amount * 1000, pricePerKg), total: amount };
+}
+
+// Port dari src/domain/pricing.ts tierPrice/pickPrice.
+export function tierPrice(base, tiers, qty) {
+  let best;
+  for (const t of tiers || []) {
+    if (t.minQty <= qty && (!best || t.minQty > best.minQty)) best = t;
+  }
+  return best ? best.price : base;
+}
+
+/** BR-HRG-06: harga khusus pelanggan menang; promo aktif vs eceran bertingkat, ambil terendah. */
+export function pickPrice({ qty, basePrice, tiers, promoPrice, promoStart, promoEnd, customerSpecial }) {
+  if (customerSpecial !== undefined && customerSpecial !== null) return { price: customerSpecial, source: "khusus" };
+  const candidates = [{ price: tierPrice(basePrice, tiers, qty), source: "eceran" }];
+  if (promoPrice != null) {
+    const now = Date.now();
+    const afterStart = !promoStart || new Date(promoStart).getTime() <= now;
+    const beforeEnd = !promoEnd || new Date(promoEnd).getTime() >= now;
+    if (afterStart && beforeEnd) candidates.push({ price: promoPrice, source: "promo" });
+  }
+  return candidates.reduce((a, b) => (b.price < a.price ? b : a));
+}
+
+export function percentDiscount(gross, bp) {
+  return roundDiv(gross * bp, 10000);
+}
+
 export function formatWeight(grams) {
   if (grams < 1000) return `${grams} g`;
   const kg = grams / 1000;
