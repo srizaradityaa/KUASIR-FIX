@@ -1,0 +1,22 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Lint (syntax check) semua modul JS
+        run: |
+          set -e
+          find packages apps/web/src -name '*.mjs' -o -name '*.js' | xargs -I{} node --check {}
+      - name: Uji modul bersama
+        run: node --test packages/shared/*.test.mjs
+      - name: "Build (buildless: tidak ada langkah build)"
+        run: echo "apps/web disajikan statis tanpa bundler (lihat CLAUDE deviation note)"

@@ -1,0 +1,40 @@
+/* Token desain dasar (MS-0.3, versi ringkas). Font Archivo self-host BELUM dikerjakan (perlu unduh berkas font; deviation). */
+:root {
+  --bg: #ffffff;
+  --fg: #111318;
+  --muted: #5b6270;
+  --border: #d8dbe2;
+  --accent: #0b57d0;
+  --accent-fg: #ffffff;
+  --danger: #b3261e;
+  --ok: #1e7a34;
+  --font-scale: 1;
+  --touch-min: 44px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111318; --fg: #e7e9ee; --muted: #a3a9b5; --border: #33394a; --accent: #7cacf8; --accent-fg: #111318;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111318; --fg: #e7e9ee; --muted: #a3a9b5; --border: #33394a; --accent: #7cacf8; --accent-fg: #111318;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: calc(16px * var(--font-scale));
+}
+button, input, select {
+  min-height: var(--touch-min);
+  font-size: inherit;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+[data-font="besar"] { --font-scale: 1.15; }
+[data-font="sangat_besar"] { --font-scale: 1.35; }
