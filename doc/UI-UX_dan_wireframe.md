@@ -1,9 +1,9 @@
 # UI/UX dan Wireframe
-**Kasir Warung** · Versi 2.1 · 3 Desember 2026
+**Kasir Warung** · Status: Final · Desember 2026
 
 Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warung - Kontras tegas", "Bayar & kembalian", "Kembalian receh", "Kasir (HP)") tidak ada di repositori ini. Yang mengikat adalah token, aturan, dan wireframe di dokumen ini; bila mockup ditemukan kembali dan berbeda, dokumen ini yang berlaku.
 
-**Perangkat utama v2.x: HP Android portrait (393 × 764).** Tablet dan desktop memakai tata letak yang sama dengan ruang lebih luas. Wireframe tablet di bawah tetap berlaku untuk tablet.
+**Perangkat utama: HP Android portrait (393 × 764).** Tablet dan desktop memakai tata letak yang sama dengan ruang lebih luas. Wireframe tablet di bawah tetap berlaku untuk tablet.
 
 ---
 
@@ -14,7 +14,7 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 4. **Angka uang paling menonjol.** Total dan kembalian adalah elemen terbesar di layarnya.
 5. **Selalu tahu keadaan.** Nama kasir, laci, dan status koneksi selalu tertulis.
 6. **Aman dari salah ketuk.** Tindakan yang menghapus atau mengubah uang meminta konfirmasi; tombol berbahaya dipisah jauh dari tombol utama.
-7. **Bahasa warung.** "Uang Pas", "Kasbon", "Laci", "Tutup shift"; tanpa istilah teknis.
+7. **Bahasa warung.** "Uang Pas", "Kasbon", "Laci", "Tutup laci"; tanpa istilah teknis.
 8. **Dua mode.** Mode Sederhana (bawaan untuk lansia & penjaga baru) menampilkan maksimal 5 tombol: JUAL, KASBON & SALDO, BARANG MASUK, CEK HARGA, TUTUP LACI. Mode Lengkap menampilkan semua menu sesuai izin.
 9. **Satu tangan.** Di HP, tombol utama di sepertiga bawah layar.
 10. **Tidak monoton.** Warna strip kategori memberi irama visual tanpa mengurangi keterbacaan.
@@ -37,7 +37,7 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 Warna strip kategori (contoh): Beras #F5C400 · Minyak #E8A317 · Gula #2F6FED · Mie #E5372B · Rokok #8B5A2B. Pemilik dapat memilih dari palet 10 warna yang sudah diuji kontrasnya.
 
 ### 2.2 Tipografi
-- Huruf: **Archivo** (Google Fonts), berat 600–900.
+- Huruf: **Archivo** (dihosting sendiri, woff2 subset Latin, masuk precache), berat 600–900.
 | Peran | Ukuran / berat |
 |---|---|
 | Angka total & kembalian | HP 48–72 px · tablet 56–96 px / 900 |
@@ -89,6 +89,7 @@ flowchart TD
   H --> PM[Pos pemilik & uang aman diambil]
   H --> S[Pengaturan · anggota & izin · perangkat · cadangan]
   H --> TU[Tutorial & data latihan]
+  H --> PP[Perlu perhatian: catatan tertunda]
 ```
 
 Menu hanya menampilkan item sesuai izin anggota (Aturan bisnis BR-ROL).
@@ -146,6 +147,8 @@ Tombol MENU (ikon + tulisan "Menu") di bilah atas kiri.
 └──────────────────────────────────┴─────────────────────────────┘
 ```
 
+Sketsa di atas hanya menampilkan sebagian tombol uang cepat; semua pecahan BR-TRX-03 tersedia dalam dua baris.
+
 ### 4.4 Kembalian receh
 ```
 ┌────────────────────────────────────────────────────────────────┐
@@ -153,9 +156,10 @@ Tombol MENU (ikon + tulisan "Menu") di bilah atas kiri.
 ├───────────────────────────────┬────────────────────────────────┤
 │ KEMBALIAN Rp5.500             │ Barang receh                   │
 │ Receh Rp500 mau diapakan?     │ [Permen 500][Masako 500]       │
-│ [Berikan semua]               │ [Royco 500] [Kerupuk 1.000]    │
-│ [Ganti dengan barang] ✓       │ Permen x1  [−][+]  Rp500       │
-│ [Pembeli ikhlaskan]           │ Kembalian baru  Rp5.000        │
+│ [Kembalian pas]               │ [Royco 500] [Kerupuk 1.000]    │
+│ [Dibulatkan]                  │ Permen x1  [−][+]  Rp500       │
+│ [+ barang pengganti] ✓        │ Kembalian baru  Rp5.000        │
+│ [Simpan ke saldo]             │                                │
 ├───────────────────────────────┴────────────────────────────────┤
 │ [                         SELESAI                            ] │
 └────────────────────────────────────────────────────────────────┘
@@ -183,18 +187,19 @@ Tombol MENU (ikon + tulisan "Menu") di bilah atas kiri.
 ```
 Mengetuk ringkasan membuka keranjang layar penuh. Grid HP selalu 2 kolom × 3 baris (6 kotak); pengaturan 8 kotak berlaku di tablet.
 
-### 4.6 Tutup shift pegawai (tutup buta)
+### 4.6 Tutup laci (tutup buta)
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ Tutup shift · Laci Darto                                   │
+│ Tutup laci · Laci Darto                                    │
 │ Hitung semua uang di laci, lalu isi jumlahnya.             │
 │ Rp100.000 [−] 2 [+]     Rp10.000 [−] 5 [+]                 │
 │ Rp50.000  [−] 3 [+]     Rp5.000  [−] 4 [+]                 │
 │ Rp20.000  [−] 6 [+]     Rp2.000/1.000/koin  [ Rp7.500 ]    │
 │ TOTAL DIHITUNG  Rp547.500                                  │
-│ [              TUTUP SHIFT              ]                  │
+│ [              TUTUP LACI               ]                  │
 └────────────────────────────────────────────────────────────┘
-→ "Shift selesai. 42 transaksi · Penjualan Rp1.235.000"
+→ "Laci ditutup. 42 transaksi · Penjualan Rp1.235.000"
+Berlaku untuk laci pribadi maupun bersama bagi anggota tanpa izin lihat selisih (BR-SEL-02).
    (tanpa uang seharusnya/selisih, kecuali diizinkan)
 ```
 
@@ -267,7 +272,7 @@ Judul "Perlu persetujuan pemilik/kerabat", alasan (contoh "Kasbon Bu Ani melewat
 Contoh baris "Di bawah modal" hanya untuk mode turun; tanda selalu berupa ikon + tulisan merah, tidak hanya warna.
 
 ### 4.13 Uang keluar dan masuk laci (pemilik/kerabat)
-Satu layar "Uang laci" dengan empat tombol besar: **Bayar supplier/sales**, **Pengeluaran warung**, **Ambil untuk pribadi**, **Tambah uang**, ditambah **Pindah ke laci lain**. Pegawai hanya melihat Bayar supplier/sales dan Tambah uang (dengan PIN). Di bawahnya keterangan: "Tukar receh dengan orang lain tidak perlu dicatat."
+Satu layar "Uang laci" dengan tombol sesuai izin: **Kas keluar harian**, **Bayar supplier/sales**, **Pengeluaran warung**, **Ambil untuk pribadi**, **Tambah uang**, dan **Pindah ke laci lain**. Pegawai hanya melihat Kas keluar harian, Bayar supplier/sales, dan Tambah uang (dengan PIN).
 
 ### 4.14 Suara kasir
 Di Pengaturan perangkat: sakelar besar "Suara sebut total & kembalian", pilihan kecepatan (Pelan/Normal), tombol "Coba suara" yang mengucapkan "Total dua puluh empat ribu lima ratus rupiah". Saat suara aktif, bilah atas kasir menampilkan ikon speaker berlabel "Suara".
@@ -286,8 +291,10 @@ Di Pengaturan perangkat: sakelar besar "Suara sebut total & kembalian", pilihan 
 ### 4.16 Beranda Mode Sederhana (HP)
 ```
 ┌──────────────────────────┐
-│ [foto] Mbah Sri  ONLINE  │
+│ [foto] Bu Sri    ONLINE  │
 │ Laci Utama · dibuka 06.10│
+│ Untung hari ini Rp412.000│
+│ Aman diambil Rp1.250.000 │
 │ ┌──────────────────────┐ │
 │ │        JUAL          │ │  hijau, tinggi 120
 │ └──────────────────────┘ │
@@ -303,14 +310,17 @@ Di Pengaturan perangkat: sakelar besar "Suara sebut total & kembalian", pilihan 
 └──────────────────────────┘
 ```
 
+Dua baris di bawah nama adalah kartu ringkasan, bukan tombol. Anggota tanpa izin lihat laba melihat "Penjualan hari ini" sebagai gantinya (BR-MOD-01).
+
 ### 4.17 Bayar (HP)
 ```
 ┌──────────────────────────┐
 │ ← Bayar        Bu Siti ▾ │  pelanggan opsional
 │ TOTAL                    │
 │ Rp24.500                 │  56 px
-│ [Uang pas][25rb][30rb]   │
-│ [50rb]   [100rb][Ketik]  │
+│ [Uang pas][2rb][5rb]     │
+│ [10rb][20rb][50rb]       │
+│ [100rb][Ketik] Saran:25rb│
 │ Tunai Rp30.000           │
 │ ┌──────────────────────┐ │
 │ │ KEMBALIAN Rp5.500    │ │  panel navy, angka kuning
@@ -364,7 +374,7 @@ Perangkat yang dikunci di mode ini hanya bisa keluar dengan PIN anggota berizin.
 │ [Lewati hitung]          │  hanya bila diizinkan
 └──────────────────────────┘
 ```
-Laci tetap terbuka; perangkat lain yang tergabung tetap berjualan.
+Laci tetap terbuka; perangkat lain yang tergabung tetap berjualan. Anggota tanpa izin lihat selisih menghitung buta (uang seharusnya tidak tampil); "Lewati hitung" hanya untuk anggota ber-`see_selisih` atau dengan persetujuan PIN (BR-LAC-08).
 
 ### 4.21 Barang dicari
 ```
@@ -394,6 +404,8 @@ Juga tersedia dari hasil pencarian kosong di kasir: tombol "Catat barang dicari"
 └──────────────────────────┘
 ```
 
+Di bawah angka aman diambil tampil "Kas tunai di laci Rp..." dan "Kasbon belum tertagih Rp..."; bila aman diambil lebih besar dari kas tunai di laci, tampil "Sebagian untung ada di kasbon atau rekening, bukan di laci" (BR-PMK-08). Layar ini hanya online dan meminta PIN pemilik (langkah PIN server).
+
 ### 4.23 Tutorial & data latihan
 - Pita oranye permanen "MODE LATIHAN – tidak tersimpan" di atas setiap layar; struk bertanda "LATIHAN".
 - Tutorial interaktif 7 langkah (jual, bayar, kembalian, kasbon, barang masuk, cek harga, tutup laci) dengan sorotan elemen.
@@ -404,13 +416,16 @@ Menu "Jasa" → "Tarik tunai" atau "Transfer tunai" (FR-PPB-02, BR-PPB-05/06). B
 - Kolom besar: nominal, biaya admin (bawaan dari pengaturan), pilihan "Admin dipotong dari uang" atau "Admin dibayar tunai".
 - Ringkasan sebelum simpan: "Laci −Rp95.000 · Rekening toko +Rp100.000 · Pendapatan admin Rp5.000".
 - Tombol SIMPAN sebesar tombol SELESAI di kasir; setelah tersimpan muncul "Tersimpan" dan kembali ke menu Jasa.
-- Hanya anggota berizin `sell` yang melihat menu ini; pendapatan admin tampil di laporan sebagai "pendapatan lain", bukan omzet.
+- Hanya anggota berizin `cash_service` yang melihat menu ini; pendapatan admin tampil di laporan sebagai "pendapatan lain", bukan omzet.
 
 ### 4.25 Pesanan DP dan bayar kasbon lama di layar bayar
 - Layar bayar (4.3 dan 4.17) memiliki baris tambahan "Sekalian bayar kasbon Rp… (pilih utang)" bila pelanggan dipilih dan punya kasbon (FR-BYR-06 AC5). Baris ini menambah "Total yang harus dibayar" dan tidak dihitung dua kali pada uang seharusnya laci.
 - Pada pesanan DP yang diselesaikan, layar bayar menampilkan baris "DP diterima −Rp…" sebelum "Sisa tagihan"; DP terpakai sebagai pembayaran `dp` (FR-KSR-04 AC4).
-- Tombol uang cepat (BR-TRX-03) tetap pecahan 2rb sampai 100rb; tombol seperti "25rb" atau "30rb" pada sketsa HP adalah saran dinamis dari total (pembulatan ke atas ke 5rb/10rb) dan bukan pengganti pecahan.
+- Tombol uang cepat (BR-TRX-03) tetap pecahan 2rb sampai 100rb; satu chip "Saran" dinamis (pembulatan ke atas dari total) tampil terpisah dan bukan pengganti pecahan.
 - Bila pajak dinyalakan, baris "Termasuk pajak Rp…" tampil di bawah total; angka total tidak berubah (FR-KSR-08 AC4).
+
+### 4.26 Perlu perhatian (pemilik)
+Daftar catatan tertunda dan catatan "Perlu ditinjau". Tiap baris memuat jenis, nominal, perangkat, waktu, dan alasan. Tiga tombol besar per baris: **Terima apa adanya**, **Perbaiki dan kirim ulang**, **Buang dengan alasan** (BR-OFF-14). Hanya online dan meminta PIN pemilik (langkah PIN server).
 
 ## 5. Status dan Pesan
 | Situasi | Tampilan |
@@ -428,12 +443,14 @@ Menu "Jasa" → "Tarik tunai" atau "Transfer tunai" (FR-PPB-02, BR-PPB-05/06). B
 | Jam HP salah | Pita kuning "Jam HP tidak sesuai. Waktu transaksi memakai jam server." |
 | Saldo PPOB menipis | Toast + notifikasi pemilik |
 | Data kosong | Contoh: "Belum ada kasbon. Kasbon muncul di sini saat pembeli berutang." |
+| Catatan tertunda | Pita kuning "2 catatan perlu perhatian" di Hari ini; ketuk membuka layar 4.26 |
+| Perlu ditinjau | Label "Perlu ditinjau" pada transaksi dan laporan laci |
 
 ## 6. Responsif
 | Perangkat | Kanvas acuan | Tata letak |
 |---|---|---|
 | **HP portrait (utama)** | 393 × 764 | Grid 2 kolom × 3 baris (6), bar keranjang bawah, mode satu tangan |
-| Tablet portrait | 744 × 1133 | Grid 3 kolom × 3 (9) atau 8, keranjang ringkas bawah |
+| Tablet portrait | 744 × 1133 | Grid 6 atau 8 kotak (2 kolom × 3 atau 4 baris), keranjang ringkas bawah |
 | Tablet landscape | 1133 × 744 | Grid 60% + keranjang 40%, grid 6/8 |
 | Desktop | 1280 × 832 | Seperti tablet landscape, lebar maksimum 1280 px |
 

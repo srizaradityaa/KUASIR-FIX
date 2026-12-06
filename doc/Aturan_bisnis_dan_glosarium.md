@@ -1,8 +1,8 @@
 # Aturan Bisnis dan Glosarium
 **Aplikasi Kasir Web untuk Warung Sembako/Kelontong (Ramah Lansia)**
-Versi: 2.1 (3 Desember 2026) · sudah menggabungkan seluruh isi "Spesifikasi Fitur Aplikasi POS Warung Kelontong" (Revisi 2); dokumen sumber itu tidak lagi menjadi rujukan terpisah. Gaya visual tetap **Kontras tegas**.
-Status: Disetujui (perbaikan konsistensi 2.1, lihat README.md).
-Dokumen terkait: README.md (urutan prioritas dokumen), PRD.md, Spesifikasi_fungsional___acceptance_criteria.md, Model_data.md, Spesifikasi_API.md, UI-UX_dan_wireframe.md, Tech_stack_dan_arsitektur.md, Dokumen_non-fungsional.md, Roadmap_implementasi.md, Rencana_pengujian.md.
+Dokumen ini adalah satu-satunya sumber aturan bisnis dan istilah produk. Gaya visual: **Kontras tegas**.
+Status: Final.
+Dokumen terkait: README.md (urutan prioritas dokumen), PRD.md, Spesifikasi_fungsional___acceptance_criteria.md, Model_data.md, Spesifikasi_API.md, UI-UX_dan_wireframe.md, Tech_stack_dan_arsitektur.md, Dokumen_non-fungsional.md, Roadmap_implementasi.md, Milestone.md, Rencana_pengujian.md.
 
 ---
 
@@ -79,6 +79,10 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 | **Perangkat terdaftar** | HP/tablet yang sudah disetujui pemilik untuk tokonya. |
 | **Antrean kirim** | Data yang dibuat saat offline dan menunggu dikirim ke server. |
 | **Masa tenggang** | 7 hari setelah masa aktif toko habis; aplikasi berjalan dengan peringatan. |
+| **Langkah PIN server** | Aksi sensitif milik pemilik yang hanya dapat dilakukan saat online: PIN pemilik diperiksa oleh server, bukan hanya oleh perangkat (BR-ROL-08). |
+| **Perlu ditinjau** | Tanda pada catatan keuangan yang diterima server tetapi perlu dilihat pemilik (penyetuju tidak sah, sesi digabung, jam berubah, nomor struk bentrok). Catatan tetap berlaku (BR-OFF-11). |
+| **Catatan tertunda** | Catatan yang ditolak server dan belum diselesaikan pemilik (BR-OFF-11, BR-OFF-14). |
+| **Kas tunai di laci** | Jumlah saldo laci perkiraan semua laci yang sedang terbuka (BR-PMK-08). |
 
 ## 3. Peran dan Izin
 ### 3.1 Peran platform
@@ -90,8 +94,8 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 
 | Izin | Kunci izin | Pemilik | Kerabat | Pegawai | Pembantu |
 |---|---|---|---|---|---|
-| Berjualan, terima pembayaran, kasbon di bawah batas | `sell` | ✔ | ✔ | ✔ | ✔ |
-| Terima pembayaran kasbon | `sell` | ✔ | ✔ | ✔ | ✔ |
+| Berjualan, terima pembayaran, kasbon di bawah batas, terima pembayaran kasbon, jual PPOB/jasa/barang titipan | `sell` | ✔ | ✔ | ✔ | ✔ |
+| Tarik tunai dan transfer tunai | `cash_service` | ✔ | ✔ | ✔ | – |
 | Kasbon di atas batas / menyetujuinya | `kasbon_over_limit` | ✔ | ✔ | Butuh persetujuan | Butuh persetujuan |
 | Ubah harga manual di kasir | `price_override` | ✔ | ✔ | – | – |
 | Beri diskon | `discount` | ✔ | ✔ | – | – |
@@ -112,21 +116,23 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 | Lihat semua laporan, ekspor Excel/PDF | `see_reports_export` | ✔ | ✔ | – | – |
 | Lihat selisih laci & stok | `see_selisih` | ✔ | ✔ | Bila diizinkan per orang | Bila diizinkan per orang |
 | Lihat rekap pribadi (penjualan sendiri) | `see_own_recap` | ✔ | ✔ | ✔ | Bila diizinkan |
-| PPOB, jasa, barang titipan (jual) | `sell` | ✔ | ✔ | ✔ | ✔ |
 | Kelola penitip, setoran titipan, saldo PPOB | `manage_consignment_ppob` | ✔ | ✔ | – | – |
 | Kelola anggota, perangkat, pengaturan (P) | `manage_members_settings` | ✔ | – | – | – |
 | Lihat log aktivitas | `see_activity_log` | ✔ | – | – | – |
 
 - **BR-ROL-04** Persetujuan PIN dapat diberikan oleh anggota yang memiliki izin terkait. Persetujuan tercatat dengan nama penyetuju.
-- **BR-ROL-05** Mode tampilan (sederhana/lengkap) diatur terpisah dari peran. Bawaan: **mode sederhana** untuk anggota baru, Kerabat, Pegawai, dan Pembantu; **mode lengkap** untuk Pemilik.
-- **BR-ROL-06** Kolom "Kunci izin" pada tabel di atas adalah kunci di `members.permissions`. Istilah "anggota berizin" di dokumen lain berarti anggota yang memiliki kunci berikut: persetujuan PIN → kunci izin terkait aksi (BR-ROL-04); daftarkan barcode tak dikenal → `register_barcode`; batalkan/retur → `void_return`; lihat modal dan laba (termasuk di Cek Harga) → `see_cost_profit`; kunci atau keluar dari mode Cek Harga → `manage_products`; lihat saldo laci perkiraan dan selisih → `see_selisih`. "Bayar supplier/sales" memakai `cash_out_daily`; "kulakan dan pesanan ke supplier" memakai `purchase`.
+- **BR-ROL-05** Mode tampilan (sederhana/lengkap) diatur terpisah dari peran. Bawaan: **mode sederhana** untuk semua anggota baru, termasuk Pemilik (pengguna utama adalah lansia); Pemilik dan Kerabat dapat pindah ke mode lengkap dengan satu ketuk.
+- **BR-ROL-06** Kolom "Kunci izin" pada tabel di atas adalah kunci di `members.permissions`. Istilah "anggota berizin" di dokumen lain berarti anggota yang memiliki kunci berikut: persetujuan PIN → kunci izin terkait aksi (BR-ROL-04); daftarkan barcode tak dikenal → `register_barcode`; batalkan/retur → `void_return`; lihat modal dan laba (termasuk di Cek Harga) → `see_cost_profit`; kunci atau keluar dari mode Cek Harga → `manage_products`; lihat saldo laci perkiraan dan selisih → `see_selisih`. "Bayar supplier/sales" memakai `cash_out_daily`; "kulakan dan pesanan ke supplier" memakai `purchase`. Kunci `cash_service` untuk tarik dan transfer tunai (BR-PPB-08); kunci `sell` mencakup semua baris berjualan di tabel (jual, terima pembayaran kasbon, PPOB, jasa, titipan).
+- **BR-ROL-07** **Data di perangkat bersama.** Perangkat menyimpan data sesuai gabungan izin anggota yang masuk di perangkat itu dalam 30 hari terakhir (`device_members`); tampilan tetap disaring per anggota yang sedang masuk. Data pos pemilik tidak pernah dikirim ke perangkat (BR-PMK-01). Ini batas yang diterima secara sadar (Tech_stack 3.5), bukan jaminan kerahasiaan terhadap pengguna teknis yang menguasai perangkat.
+- **BR-ROL-08** **Langkah PIN server.** Aksi pemilik berikut hanya dapat dilakukan saat online dengan PIN pemilik yang diperiksa server: melihat pos pemilik dan laporan pemilik, ekspor semua data, kelola anggota dan PIN, anonimisasi pelanggan, dan menyelesaikan catatan tertunda. PIN salah 5 kali mengunci langkah ini 5 menit di server.
+- **BR-ROL-09** **Anggota di bawah 18 tahun** ditandai (`is_minor`). Foto anggota tersebut hanya boleh diunggah bila pemilik mencatat persetujuan orang tua/wali. Anggota di bawah umur tidak dapat diberi izin `cash_service`.
 
 ## 4. Toko dan Paket
 - **BR-TOK-01** Membuat akun pemilik sama dengan membuat satu toko baru.
 - **BR-TOK-02** Paket per toko: **Gratis**, **Langganan otomatis** (bulanan lewat payment gateway), atau **Manual** (admin mengatur masa aktif setelah dibayar).
 - **BR-TOK-03** Masa aktif habis → **masa tenggang 7 hari** dengan peringatan di setiap layar.
 - **BR-TOK-04** Setelah masa tenggang, toko **terkunci total**; pemilik tetap bisa login melihat cara perpanjangan.
-- **BR-TOK-05** Data **tidak pernah dihapus** karena masa aktif habis; transaksi offline yang dibuat sebelum terkunci tetap diterima.
+- **BR-TOK-05** Data **tidak pernah dihapus** karena masa aktif habis; transaksi offline yang dibuat sebelum terkunci tetap diterima. Batas "sebelum terkunci": waktu kejadian terkoreksi lebih awal dari waktu kunci, atau perangkat belum berkontak dengan server sejak sebelum waktu kunci; jam perangkat yang salah tidak menyebabkan penolakan.
 - **BR-TOK-06** Diperpanjang → semua fitur langsung terbuka.
 - **BR-TOK-07** Profil toko: nama, alamat, telepon, logo, jam buka, zona waktu, **jam mulai hari buku** (bawaan 04.00).
 - **BR-TOK-08** Pajak (PPN) opsional, **mati secara bawaan**. Bila dinyalakan, harga jual dianggap sudah termasuk pajak dan nilai pajak ditampilkan di struk: pajak = total × tarif ÷ (100% + tarif), dibulatkan ke rupiah; total yang dibayar tidak bertambah.
@@ -138,10 +144,14 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 - **BR-LOG-04** PIN tidak pernah disimpan dalam bentuk asli.
 - **BR-LOG-05** Salah PIN 5 kali → anggota terkunci di perangkat itu 5 menit.
 - **BR-LOG-06** Pemilik dapat **mencabut perangkat** (HP hilang/anggota keluar); data lokalnya dihapus setelah antrean terkirim.
-- **BR-LOG-07** PIN tidak boleh 0000, 1111, 1234, dan tidak boleh sama dengan anggota lain di toko.
+- **BR-LOG-07** PIN tidak boleh 0000, 1111, 1234, dan tidak boleh sama dengan anggota lain di toko. Pemeriksaan kesamaan dilakukan server saat PIN disetel dan pesan galatnya tidak menyebut pemilik PIN lain (BR-LOG-11).
 - **BR-LOG-08** Kembali ke layar pilih foto setelah 10 menit tanpa sentuhan (dapat diatur/dimatikan).
 - **BR-LOG-09** Pemilik memiliki akun password untuk memulihkan toko di perangkat baru; kerabat dapat diberi akun password opsional.
 - **BR-LOG-10** **Pulihkan ke perangkat baru**: pemilik login di perangkat baru, mendaftarkannya, dan semua data toko diunduh dari server.
+- **BR-LOG-11** **Ganti dan setel ulang PIN.** Pemilik dapat mengganti PIN anggota mana pun kapan saja (online, langkah PIN server); anggota dapat mengganti PIN sendiri dengan memasukkan PIN lama (online). Pemilik yang lupa PIN masuk dengan password lalu menyetel PIN baru.
+- **BR-LOG-12** **Pembatasan kode undangan.** Maksimal 5 percobaan kode salah per perangkat dan 20 per toko dalam 15 menit; kode berlaku sekali pakai. Layar persetujuan pemilik menampilkan nama perangkat, jenis, dan waktu permintaan dengan kalimat "Setujui hanya bila HP ini ada di depan Anda."
+- **BR-LOG-13** **Pemulihan password pemilik.** Password disetel ulang oleh admin setelah verifikasi manual, atau lewat tautan email bila pemilik mengisi email. SMS/OTP tidak dipakai pada rilis pertama.
+- **BR-LOG-14** **Kode perangkat** (A1, A2, ...) unik seumur toko dan tidak pernah dipakai ulang, termasuk setelah perangkat dicabut atau dipulihkan (perangkat baru = kode baru).
 
 ## 6. Laci
 - **BR-LAC-01** Toko memiliki minimal satu **laci bersama**; pemilik dapat menambah laci bersama lain.
@@ -151,7 +161,7 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 - **BR-LAC-05** Satu laci hanya memiliki **satu sesi terbuka**. Modal awal dan hitung akhir dilakukan untuk laci, siapa pun yang menjaga.
 - **BR-LAC-06** Laci pribadi hanya dipakai pemiliknya, di satu perangkat pada satu waktu.
 - **BR-LAC-07** **Saldo laci perkiraan** tampil di semua perangkat yang memakai laci tersebut, dengan penanda "menunggu sinkronisasi" bila ada perangkat yang belum mengirim data.
-- **BR-LAC-08** **Serah terima** (opsional, ringan): saat penjaga berganti, hitung uang cepat atau tekan "Lanjut tanpa hitung". Bila dihitung, selisih dicatat untuk segmen tersebut.
+- **BR-LAC-08** **Serah terima** (opsional, ringan): saat penjaga berganti, hitung uang cepat atau tekan "Lanjut tanpa hitung". Bila dihitung, selisih dicatat untuk segmen tersebut. Anggota tanpa izin `see_selisih` menghitung buta (BR-SEL-02); "Lanjut tanpa hitung" hanya tersedia untuk anggota ber-`see_selisih` atau dengan persetujuan PIN anggota berizin.
 - **BR-LAC-09** Stok tetap satu milik toko, dipakai semua laci.
 - **BR-LAC-10** Penerimaan non-tunai (QRIS, transfer, e-wallet) dicatat ke sesi tetapi **tidak** menambah uang seharusnya.
 - **BR-LAC-11** Bila dua perangkat sama-sama membuka sesi untuk laci yang sama saat offline, server memakai sesi yang diterima pertama; transaksi dari sesi kedua **dipindahkan otomatis** ke sesi pertama dan ditandai untuk dicek pemilik. Tidak ada transaksi yang ditolak atau hilang.
@@ -160,7 +170,7 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 
 ## 7. Selisih
 - **BR-SEL-01** Selisih dihitung sistem saat sesi ditutup dan saat serah terima yang dihitung.
-- **BR-SEL-02** Pemegang laci pribadi yang tidak memiliki izin `see_selisih` menutup dengan **tutup buta**: ia menghitung uang tanpa melihat uang seharusnya dan selisih; yang berizin melihatnya setelah menghitung.
+- **BR-SEL-02** Anggota yang tidak memiliki izin `see_selisih` menutup laci (pribadi maupun bersama) atau menghitung saat serah terima dengan **hitung buta**: ia menghitung uang tanpa melihat uang seharusnya dan selisih; yang berizin melihatnya setelah menghitung.
 - **BR-SEL-03** Izin melihat selisih diatur **per anggota**; bawaan hanya Pemilik dan Kerabat.
 - **BR-SEL-04** Selisih laci bersama dihitung di **tingkat laci/segmen**, bukan per orang, agar keluarga tidak saling menyalahkan. Rekap penjualan per orang tetap tersedia.
 - **BR-SEL-05** Selisih ≥ ambang (bawaan Rp5.000) → notifikasi pemilik.
@@ -185,6 +195,7 @@ Aplikasi kasir berbasis web (PWA) untuk warung sembako/kelontong dengan pengguna
 - **BR-TRX-16** Transaksi tidak pernah dihapus; koreksi melalui pembatalan, retur, atau penyesuaian.
 - **BR-TRX-17** Setiap transaksi mencatat toko, laci, sesi, perangkat, pengguna, waktu kejadian, dan waktu diterima server.
 - **BR-TRX-18** Pembulatan harga total transaksi **tidak dipakai**; harga warung sudah bulat per barang.
+- **BR-TRX-19** **Invarian tunai penjualan** (Model_data 14.1): uang tunai bersih yang diterima sebuah transaksi (`cash_received − change_given`) sama dengan jumlah pembayaran tunainya ditambah kasbon yang dibayar tunai di layar bayar yang sama. Transaksi yang melanggarnya ditolak sebagai galat klien (`INVARIANT_VIOLATION`), tidak dibulatkan diam-diam.
 
 ## 9. Kembalian Receh
 Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
@@ -222,7 +233,7 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-PLG-02** Riwayat belanja, barang yang sering dibeli, total belanja, total kasbon, saldo, dan deposit per pelanggan.
 - **BR-PLG-03** Nomor telepon dinormalkan ke format internasional (08xx → 628xx) untuk tautan WhatsApp.
 - **BR-PLG-04** Pengingat hari spesial (opsional) tampil di "Hari ini" dengan tombol ucapan WhatsApp.
-- **BR-PLG-05** **Anonimisasi** (permintaan hapus data pribadi, UU PDP): pemilik dapat menganonimkan pelanggan. Nama menjadi "Pelanggan dihapus"; telepon, alamat, catatan, hari spesial, dan preferensi dikosongkan. Riwayat transaksi, kasbon, saldo, dan deposit tetap karena catatan keuangan bersifat tambah-saja; pelanggan tidak muncul lagi di pencarian.
+- **BR-PLG-05** **Anonimisasi** (permintaan hapus data pribadi, UU PDP): pemilik dapat menganonimkan pelanggan. Nama menjadi "Pelanggan dihapus"; telepon, alamat, catatan, hari spesial, dan preferensi dikosongkan. Riwayat transaksi, kasbon, saldo, dan deposit tetap karena catatan keuangan bersifat tambah-saja; pelanggan tidak muncul lagi di pencarian. Pembersihan juga berlaku pada salinan nama, telepon, alamat, dan catatan pelanggan itu di `master_changes`, `audit_log`, `unmet_request_events` serta `sales.buyer_name` dan `sales.note` yang terhubung ke pelanggan tersebut; nilai lama tidak disimpan. Ini satu-satunya pengecualian atas sifat tambah-saja, dilakukan server dan dicatat tanpa nilai lama. Nama pembeli cepat yang tidak terhubung ke pelanggan tidak ikut dibersihkan. Salinan di perangkat diperbarui saat sinkron.
 
 ## 12. Produk
 - **BR-PRD-01** Data: nama, kode singkat, kategori & sub-kategori (urutan manual), merek, foto, deskripsi singkat, tag (promo, titipan, musiman), status aktif.
@@ -258,6 +269,8 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-HPP-03** Harga modal per satuan dasar disimpan dengan presisi **1/100 rupiah** (contoh Rp25.000 per 12 pcs = Rp2.083,33/pcs) dan baru dibulatkan di tampilan.
 - **BR-HPP-04** Laba baris = total baris − jumlah satuan dasar × harga modal yang berlaku saat transaksi.
 - **BR-HPP-05** Diskon dan ongkir pembelian dibagi ke barang sebanding nilainya dan masuk ke harga modal.
+- **BR-HPP-06** **Modal yang berlaku saat transaksi.** Metode beli terakhir: modal dengan waktu berlaku (waktu kejadian barang masuk final) terakhir yang tidak lebih baru dari waktu kejadian penjualan. Metode rata-rata: modal rata-rata menurut urutan akuntansi server (`server_seq`) saat penjualan diterima. Nilai disimpan di baris penjualan dan tidak berubah lagi.
+- **BR-HPP-07** **Tanpa penghitungan ulang.** Koreksi atau penolakan harga beli hanya memengaruhi modal dan stok untuk penjualan sesudahnya; laba penjualan yang sudah tercatat tidak dihitung ulang (konsisten dengan BR-HPP-02).
 
 ## 16. Barang Masuk dan Supplier
 - **BR-BMS-01** Data supplier: nama, kontak, nama sales yang biasa datang, hari kunjungan.
@@ -280,7 +293,7 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-STK-05** Pegawai menghitung buta; hasil opname pegawai berlaku setelah disetujui.
 - **BR-STK-06** **Kedaluwarsa** dilacak untuk barang yang ditandai "lacak kedaluwarsa" (contoh susu, roti, mi instan). Barang masuk barang tersebut mencatat tanggal kedaluwarsa per batch. Penjualan mengurangi batch paling cepat kedaluwarsa (**FEFO**). Pengingat bawaan H-7.
 - **BR-STK-07** **Daftar kulakan otomatis** dari stok ≤ minimum, saran = stok target − stok (bawaan target 2 × minimum), dibulatkan ke satuan beli terakhir, dikelompokkan per supplier; dapat dicetak, diunduh, dikirim lewat WhatsApp, atau dijadikan barang masuk.
-- **BR-STK-08** **Selisih stok mencurigakan**: barang ditandai bila selisih negatif terjadi di 2 dari 3 opname terakhir atau nilai selisih ≥ ambang (bawaan Rp20.000). Skor: rendah (1 tanda), sedang (2), tinggi (berulang dan bernilai besar).
+- **BR-STK-08** **Selisih stok mencurigakan**: barang ditandai bila terpenuhi salah satu **tanda**: (T1) selisih negatif di ≥ 2 dari 3 opname terakhir; (T2) nilai selisih negatif pada satu opname ≥ ambang (bawaan Rp20.000). Tingkat: **rendah** = tepat satu tanda; **sedang** = T1 dan T2 terpenuhi bersamaan; **tinggi** = selisih negatif di 3 dari 3 opname terakhir dan total nilai selisihnya ≥ ambang.
 - **BR-STK-09** Tanda bersifat **saran, bukan tuduhan**: aplikasi menampilkan kemungkinan penyebab netral (salah satuan/konversi, barang titipan tercampur, konsumsi sendiri tidak dicatat, barang rusak tidak dicatat, salah input kulakan, kehilangan) dan saran tindakan. Rincian per penjaga hanya terlihat Pemilik.
 
 ## 18. Barang Isi Ulang dan Wadah
@@ -305,10 +318,11 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-PPB-05** **Tarik tunai**: pelanggan mentransfer ke rekening toko sebesar X; toko memberi tunai X − biaya admin (atau X, dengan admin dibayar tunai terpisah). Laci berkurang sebesar tunai yang diberikan (X − admin; pada varian admin dibayar tunai terpisah, selisih bersihnya sama); pendapatan = biaya admin, dicatat sebagai pendapatan lain, bukan omzet. Dicatat dari layar jasa sendiri (`cash_services`).
 - **BR-PPB-06** **Transfer tunai**: pelanggan membayar tunai X + biaya admin; toko mentransfer X dari rekening toko. Laci bertambah X + admin; pendapatan = biaya admin, dicatat sebagai pendapatan lain, bukan omzet.
 - **BR-PPB-07** **Jasa** (fotokopi, cetak) dijual sebagai produk tanpa stok.
+- **BR-PPB-08** Tarik tunai dan transfer tunai memerlukan izin `cash_service`; anggota tanpa izin tidak melihat menu Jasa tunai.
 
 ## 21. Buku Kas (Uang Masuk dan Keluar Laci)
 - **BR-KAS-K01** Semua uang masuk/keluar laci di luar penjualan dicatat di **buku kas** dengan kategori, nominal, keterangan, dan pencatat.
-- **BR-KAS-K02** Kategori keluar: **kas keluar harian** (es batu, kurir, belanja kecil), **bayar supplier/sales**, **pengeluaran operasional** (listrik, sewa, gaji, plastik, kardus, lainnya; kategori dapat ditambah), **setoran titipan**, **isi saldo PPOB**, **pindah ke laci lain**, **pengambilan pemilik**.
+- **BR-KAS-K02** Kategori keluar: **kas keluar harian** (es batu, kurir, belanja kecil), **bayar supplier/sales**, **pengeluaran operasional** (listrik, sewa, gaji pegawai, plastik, kardus, lainnya; kategori dapat ditambah), **setoran titipan**, **isi saldo PPOB**, **pindah ke laci lain**, **pengambilan pemilik**.
 - **BR-KAS-K03** Kategori masuk: **tambah uang/modal receh**, **pindah dari laci lain**, **setoran modal pemilik**, **kas masuk lain**.
 - **BR-KAS-K04** Izin mengikuti bagian 3. Tambah uang oleh Pegawai memerlukan persetujuan agar tidak menutupi kekurangan.
 - **BR-KAS-K05** Tukar receh dengan pihak luar tidak mengubah jumlah uang dan tidak perlu dicatat.
@@ -321,9 +335,10 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-PMK-02** Jenis: **gaji pemilik**, **pengambilan pribadi**, **konsumsi barang sendiri** (dinilai harga modal), **setoran modal**, **pinjaman pribadi ke usaha** dan pengembaliannya.
 - **BR-PMK-03** Pengambilan dari laci tercatat sekaligus di buku kas laci dan di pos pemilik. Bila diambil dari laci pegawai, Pemilik memasukkan PIN di perangkat itu, dan rekap pegawai menampilkan "Diambil pemilik", sehingga tidak menjadi selisih pegawai.
 - **BR-PMK-04** Pengambilan pribadi dan gaji pemilik **bukan biaya operasional** dan tidak mengurangi laba rugi.
-- **BR-PMK-05** Laporan **"Uang yang aman diambil"** = laba bersih bulan berjalan − utang supplier jatuh tempo sampai akhir bulan − perkiraan kebutuhan kulakan (nilai daftar kulakan saat ini) − pengambilan bulan ini; tidak pernah ditampilkan negatif (minimal Rp0, dengan keterangan).
-- **BR-PMK-06** **Peringatan lembut** bila total pengambilan bulan ini melebihi laba bersih bulan ini: "Pengambilan bulan ini lebih besar dari laba. Modal usaha mulai berkurang."
+- **BR-PMK-05** Laporan **"Uang yang aman diambil"** = laba bersih bulan berjalan − utang supplier jatuh tempo sampai akhir bulan − perkiraan kebutuhan kulakan (nilai daftar kulakan saat ini) − pengambilan bulan ini; tidak pernah ditampilkan negatif (minimal Rp0, dengan keterangan). **Pengambilan** di rumus ini = pengambilan pribadi + gaji pemilik; konsumsi barang sendiri tidak ikut dan ditampilkan terpisah.
+- **BR-PMK-06** **Peringatan lembut** bila total pengambilan (pribadi + gaji pemilik) bulan ini melebihi laba bersih bulan ini: "Pengambilan bulan ini lebih besar dari laba. Modal usaha mulai berkurang."
 - **BR-PMK-07** **Grafik modal usaha** per bulan: setoran modal + laba bersih − pengambilan & gaji pemilik, kumulatif.
+- **BR-PMK-08** Di bawah angka "Uang yang aman diambil" selalu tampil dua pembanding: **Kas tunai di laci** dan **Kasbon belum tertagih**. Bila aman diambil lebih besar dari kas tunai di laci, tampil keterangan "Sebagian untung ada di kasbon atau rekening, bukan di laci". Angka tidak dipotong otomatis karena saldo rekening toko tidak dicatat aplikasi.
 
 ## 23. Retur Penjualan dan Pembatalan
 - **BR-RTR-01** Retur dipilih dari riwayat: barang dan jumlah, tidak melebihi sisa yang belum diretur.
@@ -377,7 +392,7 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-TGT-06** Target laba hanya terlihat anggota yang boleh melihat laba.
 
 ## 28. Mode Sederhana dan Tutorial
-- **BR-MOD-01** Mode sederhana: grid favorit besar, keranjang, tombol Bayar, struk; menu lain di balik "Lainnya". Beranda mode sederhana memuat paling banyak 5 tombol: JUAL, KASBON & SALDO, BARANG MASUK, CEK HARGA, TUTUP LACI (UI-UX prinsip 8). Huruf dan tombol lebih besar.
+- **BR-MOD-01** Mode sederhana: grid favorit besar, keranjang, tombol Bayar, struk; menu lain di balik "Lainnya". Beranda mode sederhana memuat paling banyak 5 tombol: JUAL, KASBON & SALDO, BARANG MASUK, CEK HARGA, TUTUP LACI (UI-UX prinsip 8). Di atas tombol tampil kartu ringkasan (bukan tombol): untung hari ini dan uang aman diambil bagi anggota yang boleh melihat laba, atau penjualan hari ini bagi yang lain. Huruf dan tombol lebih besar.
 - **BR-MOD-02** Diatur per anggota; satu ketuk pindah ke mode lengkap (bila diizinkan pemilik).
 - **BR-MOD-03** Di layar kasir, diskon, ubah harga, ganti satuan, dan tahan transaksi berada di menu "⋯" pada item/keranjang (tanpa tekan lama).
 - **BR-TUT-01** Tur pertama dengan sorotan langkah demi langkah saat aplikasi pertama dibuka; tombol "Lewati" selalu ada.
@@ -401,11 +416,11 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-WA-02** Dipakai untuk: struk, pengingat tagih, kartu piutang, kabar barang dicari tersedia, pesanan ke supplier, undangan perangkat, ucapan hari spesial.
 
 ## 31. Notifikasi
-- **BR-NTF-01** Notifikasi aplikasi ke Pemilik (dan Kerabat bila diatur): transaksi bernilai besar (ambang), kasbon baru, selisih kas besar, pembatalan/retur, stok menipis, kedaluwarsa dekat, kasbon jatuh tempo/terlambat, utang supplier jatuh tempo, saldo PPOB rendah, selisih rekonsiliasi QRIS, ringkasan harian.
+- **BR-NTF-01** Notifikasi aplikasi ke Pemilik (dan Kerabat bila diatur): transaksi bernilai besar (ambang), kasbon baru, selisih kas besar, pembatalan/retur, stok menipis, kedaluwarsa dekat, kasbon jatuh tempo/terlambat, utang supplier jatuh tempo, saldo PPOB rendah, selisih rekonsiliasi QRIS, catatan tertunda atau "Perlu ditinjau" baru, ringkasan harian.
 - **BR-NTF-02** Setiap jenis notifikasi dapat dinyalakan/dimatikan.
 
 ## 32. Offline dan Sinkronisasi
-- **BR-OFF-01** Semua fitur kasir berjalan tanpa internet.
+- **BR-OFF-01** Semua fitur kasir berjalan tanpa internet. Pengecualian (online saja) tercantum di matriks Tech_stack bagian 12.
 - **BR-OFF-02** **Fakta transaksi** (penjualan, pembayaran, mutasi stok, buku kas, buku pelanggan, pos pemilik) disimpan sebagai **kejadian tambah-saja**; koreksi lewat kejadian pembalik.
 - **BR-OFF-03** Setiap kejadian punya **ID unik dari perangkat**, ID perangkat, dan ID pengguna.
 - **BR-OFF-04** Server hanya menyimpan ID yang belum ada; kiriman ulang **tidak menghasilkan data ganda**.
@@ -415,9 +430,11 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 - **BR-OFF-08** Stok minus dan batas kasbon yang terlampaui karena offline tetap sah dan ditandai saat sinkron.
 - **BR-OFF-09** **Urutan akuntansi** ditentukan server saat menerima. Jam perangkat tidak dipercaya mentah: perangkat menyimpan selisih jamnya terhadap server dari kontak terakhir dan memakai **waktu terkoreksi** untuk hari buku. Bila jam perangkat terdeteksi diubah, server memakai waktu diterima dan menandai transaksi.
 - **BR-OFF-10** Perangkat boleh offline maksimal **7 hari**.
-- **BR-OFF-11** Catatan yang ditolak server tampil di menu "Perlu perhatian".
+- **BR-OFF-11** Catatan yang ditolak server tampil di menu "Perlu perhatian" sebagai **catatan tertunda**. Server hanya menolak: perangkat dicabut; toko terkunci untuk catatan yang dibuat setelah perangkat tahu toko terkunci (BR-TOK-05); struktur tidak valid atau melanggar invarian (BR-TRX-19); izin khusus pemilik dipakai non-pemilik. Fakta uang yang sudah terjadi di dunia nyata tidak ditolak karena penyetuju atau izin tidak sah, jam salah, sesi ganda, atau nomor struk bentrok: catatan **diterima dan diberi tanda "Perlu ditinjau"** beserta alasannya.
 - **BR-OFF-12** Status koneksi dan jumlah antrean selalu tampil sebagai tulisan.
 - **BR-OFF-13** Saldo laci, stok, dan kasbon di perangkat lain diperbarui hampir seketika saat online: paling lambat satu siklus sinkron, 30 detik setelah diterima server (NFR-PRF-11).
+- **BR-OFF-14** **Penyelesaian catatan tertunda** hanya oleh Pemilik (langkah PIN server): (a) **Terima apa adanya** (melewati validasi, tercatat di log), (b) **Perbaiki dan kirim ulang** (klien membuat catatan baru yang merujuk catatan lama), atau (c) **Buang dengan alasan**. Catatan tertunda bernilai tunai tampil sebagai baris "Catatan tertunda Rp..." di laporan laci dan ikut menjelaskan selisih sampai diselesaikan.
+- **BR-OFF-15** Nomor struk bentrok dengan ID berbeda tidak ditolak: server menambahkan akhiran `-R` dan menandai "Perlu ditinjau".
 
 ## 33. Perangkat dan Platform
 - **BR-DEV-01** Perangkat utama **HP Android** (Chrome); tablet Android didukung penuh dengan tata letak lebar.
@@ -429,9 +446,10 @@ Contoh: total Rp24.500, dibayar Rp30.000, kembalian Rp5.500.
 ## 34. Keamanan dan Data
 - **BR-DAT-01** **Backup otomatis** harian ke cloud; **ekspor manual** semua data ke Excel oleh Pemilik.
 - **BR-DAT-02** **Log aktivitas**: siapa mengubah apa dan kapan, dapat dilihat Pemilik.
-- **BR-DAT-03** **Hapus data akun** atas permintaan Pemilik melalui admin, setelah masa simpan yang diwajibkan hukum.
+- **BR-DAT-03** **Hapus data akun** atas permintaan Pemilik melalui admin, setelah masa simpan yang diwajibkan hukum (usulan 10 tahun untuk pembukuan; perlu dikonfirmasi penasihat hukum/pajak sebelum dipakai).
+- **BR-DAT-04** **Pemulihan server dan kirim ulang.** Bila database dipulihkan dari cadangan, operator menaikkan `restore_epoch`; perangkat yang melihat nilai baru mengirim ulang kejadian lokal 60 hari terakhir yang lebih baru dari titik pemulihan. Aman karena idempoten (BR-OFF-04). Perubahan data master dalam jendela pemulihan dapat hilang dan pemilik diminta memeriksa harga/produk terbaru.
 
-## 35. Di Luar Lingkup Versi 1 (Rilis Berikutnya)
+## 35. Di Luar Lingkup Rilis Pertama
 - Integrasi API penyedia PPOB.
 - Timbangan digital dan scanner khusus di luar mode keyboard.
 - Katalog produk bawaan untuk merek umum.

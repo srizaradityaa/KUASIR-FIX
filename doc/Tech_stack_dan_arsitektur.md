@@ -1,5 +1,5 @@
 # Tech Stack dan Arsitektur
-**Kasir Warung** · Versi 2.1 · 3 Desember 2026
+**Kasir Warung** · Status: Final · Desember 2026
 
 ---
 
@@ -12,7 +12,7 @@
 | Database lokal | IndexedDB melalui Dexie.js | Kueri cepat, transaksi atomik, cocok untuk ribuan barang dan transaksi |
 | State & data | TanStack Query (data server) + Zustand (state kasir) | Pemisahan jelas data server vs keranjang |
 | Validasi | Zod | Skema sama untuk form, antrean kirim, dan payload sinkron |
-| Platform | PWA untuk **Chrome Android (HP utama)**, tablet & desktop didukung; iPhone sebisanya | Keputusan platform spesifikasi Revisi 2 |
+| Platform | PWA untuk **Chrome Android (HP utama)**, tablet & desktop didukung; iPhone sebisanya | Keputusan produk |
 | Pencarian | MiniSearch di klien (fuzzy, prefix, kode singkat) | Toleran salah ketik, berjalan offline |
 | Scan barcode | BarcodeDetector API, cadangan @zxing/browser; scanner eksternal mode keyboard | Kamera HP tanpa pustaka berat bila didukung |
 | Cetak struk | Web Bluetooth (printer BLE) + ESC/POS 58/80 mm; cadangan `window.print()` dengan CSS thermal, atau aplikasi perantara cetak | Printer Bluetooth klasik tidak dapat diakses langsung dari browser |
@@ -71,7 +71,7 @@ flowchart LR
 | Identitas | Cara login | Dipakai untuk |
 |---|---|---|
 | Admin | Email + password (Supabase Auth), MFA disarankan | Konsol admin |
-| Pemilik | Email/nomor HP + password (Supabase Auth) | Mendaftarkan perangkat, pengaturan, laporan dari perangkat mana pun |
+| Pemilik | Email atau nama pengguna + password (Supabase Auth; tanpa SMS/OTP pada rilis pertama; reset lewat admin, BR-LOG-13) | Mendaftarkan perangkat, pengaturan, laporan dari perangkat mana pun |
 | Kerabat (opsional) | Email/nomor HP + password, bila diberi akun oleh pemilik | Melihat laporan dari HP pribadi |
 | **Perangkat** | Akun Supabase khusus perangkat, dibuat Edge Function saat undangan disetujui | Semua akses data dari HP/tablet warung |
 | Anggota toko di perangkat | Ketuk foto + PIN 4 digit, diverifikasi **lokal** | Menandai siapa pelaku setiap catatan |
@@ -82,17 +82,19 @@ flowchart LR
 3. Pemilik menyetujui (`device-invite-approve`); Edge Function membuat akun perangkat (`app_metadata: { role: 'device', toko_id, device_id }`) dan baris `devices`.
 4. HP baru menerima sesi perangkat saat *polling*, lalu mengunduh data awal ke IndexedDB.
 5. Pemulihan: pemilik login dengan password di perangkat baru (`device-register-owner`).
+6. Pembatasan: percobaan kode salah dibatasi (BR-LOG-12); layar persetujuan menampilkan nama, jenis, dan waktu permintaan perangkat.
 
 ### 3.3 PIN dan offline
 - Hash PIN (PBKDF2-SHA256, salt per anggota) disinkronkan ke perangkat toko; verifikasi dilakukan lokal sehingga berjalan offline.
 - Setiap catatan membawa `member_id` pelaku dan, bila perlu, `approver_id`. Izin per anggota (`members.permissions`) disinkronkan ke perangkat agar tampilan dan persetujuan berjalan offline; server memeriksa ulang izin saat menerima. Izin khusus pemilik ditolak untuk anggota lain.
 - Batas offline 7 hari (BR-OFF-10): perangkat menyimpan `last_server_contact`; jika lebih dari 7 hari, layar jualan dikunci hingga sinkron berhasil.
 - Mencabut perangkat: `devices.revoked_at` diisi dan akun perangkat diblokir; RLS menolak semua akses perangkat tersebut.
+- **Risiko PIN 4 digit (diterima):** hash PIN ada di semua perangkat toko, sehingga pengguna teknis dapat mencoba menebak PIN dari IndexedDB (10.000 kemungkinan × 210.000 iterasi). Dimitigasi dengan pencabutan perangkat, log aktivitas, dan **langkah PIN server** (BR-ROL-08) untuk aksi pemilik yang paling sensitif, yang diperiksa terhadap hash di server dengan kunci 5 menit. Aksi lain tetap memakai PIN lokal.
 
 ### 3.4 Row Level Security (prinsip)
 - Setiap tabel toko memiliki kolom `toko_id`.
 - Fungsi `auth_toko_id()` membaca `toko_id` dari JWT (perangkat) atau dari keanggotaan (`members.auth_user_id`) untuk pemilik/kerabat yang login dengan password.
-- Kebijakan: baca/tulis hanya bila `toko_id = auth_toko_id()` dan perangkat tidak dicabut.
+- Kebijakan: baca/tulis hanya bila `toko_id = auth_toko_id()` dan perangkat tidak dicabut. Peran perangkat tidak diberi SELECT/INSERT/UPDATE langsung pada tabel; semua lewat RPC `SECURITY DEFINER`. Baca langsung (PostgREST) hanya untuk JWT password pemilik/kerabat. `owner_entries` hanya terbaca lewat `report_owner` (langkah PIN server).
 - Penulisan transaksi hanya melalui RPC `sync_push` (SECURITY DEFINER) yang menjalankan validasi bisnis; tabel transaksi tidak dapat di-INSERT langsung oleh klien.
 - Status toko terkunci (BR-TOK-04) diperiksa di `sync_push`: catatan yang dibuat sebelum waktu kunci tetap diterima, catatan baru ditolak.
 
@@ -100,7 +102,7 @@ flowchart LR
 - Server mengautentikasi **perangkat** (JWT perangkat), bukan anggota. PIN diverifikasi lokal, sehingga server mempercayai `member_id` yang dikirim perangkat terdaftar dan hanya memeriksa izin anggota itu, bukan keasliannya.
 - Penyaringan izin di server (kolom selisih, modal dan laba, laporan, ekspor) melindungi dari anggota yang memakai aplikasi dengan identitasnya sendiri. Pengguna teknis yang memalsukan `member_id` di perangkat toko tidak dicegah. Risiko ini diterima agar kasir tetap berjalan offline dan sederhana.
 - Mitigasi: log aktivitas mencatat `member_id` dan `device_id` pada setiap catatan, perangkat dapat dicabut seketika (BR-DEV), dan izin khusus pemilik (P) ditolak server untuk `member_id` non-pemilik.
-- Perangkat yang dipakai bergantian menerima data dengan izin tertinggi dari anggota yang terdaftar memakainya (agar persetujuan dan tampilan berjalan offline); tampilan menyaring per anggota yang sedang masuk (NFR-SEC-10).
+- Perangkat menerima data sesuai gabungan izin anggota yang masuk di perangkat itu dalam 30 hari terakhir (`device_members`, BR-ROL-07), agar persetujuan dan tampilan berjalan offline; tampilan menyaring per anggota yang sedang masuk. Jadi NFR-SEC-10 menjamin penyaringan di server dan tampilan, bukan kerahasiaan data di perangkat terhadap pengguna teknis.
 
 ## 4. Strategi Offline-First
 ### 4.1 Prinsip
@@ -111,6 +113,7 @@ flowchart LR
 5. **Data master per kolom:** perubahan master dikirim sebagai catatan per kolom; kolom yang diterima server terakhir menang; nilai yang tertimpa disimpan di `master_changes` (BR-OFF-07). Tidak memakai CRDT.
 6. **Waktu terkoreksi:** perangkat menyimpan `clock_offset_ms` dari `server_time` setiap sinkron dan memakai jam monotonik (`performance.now`) untuk mendeteksi jam yang diubah; `occurred_at = device_time + offset`. Urutan akuntansi = `server_seq`.
 7. **Bilangan bulat:** uang rupiah, modal 1/100 rupiah, stok satuan terkecil; satu pustaka `money.ts`/`qty.ts` dipakai klien dan diuji dengan uji properti (fast-check).
+8. **Tanda, bukan penolakan:** fakta uang yang sudah terjadi diterima dan diberi `review_flag`; penolakan hanya untuk kasus di BR-OFF-11.
 
 ### 4.2 Antrean kirim (outbox)
 | Kolom | Isi |
@@ -125,14 +128,14 @@ flowchart LR
 1. Pemicu: kembali online, aplikasi dibuka, setiap 30 detik saat online, setelah transaksi selesai.
 2. **Push:** kirim antrean urut `created_at` dalam batch ≤ 50 ke `sync_push`.
 3. Server memasukkan setiap catatan dengan `INSERT … ON CONFLICT (id) DO NOTHING`, lalu mengembalikan status per ID: `accepted`, `duplicate` (dianggap sukses), atau `rejected` beserta alasan.
-4. Perangkat menghapus entri antrean hanya untuk `accepted`/`duplicate` (BR-OFF-05). `rejected` dicatat di tabel server `sync_rejections` (Model data §13) agar pemilik dapat melihatnya di "Perlu perhatian" dari perangkat mana pun, ditindaklanjuti, dan tidak dikirim ulang otomatis. Perubahan di satu perangkat tampil di perangkat lain yang online paling lambat satu siklus sinkron (30 detik) setelah diterima server (NFR-PRF-11).
-5. **Pull:** `sync_pull(cursor)` mengembalikan baris yang berubah sejak `cursor` (kolom `change_seq` bigint per toko, diisi trigger). Perangkat menyimpan cursor terakhir.
+4. Perangkat menghapus entri antrean hanya untuk `accepted`/`duplicate` (BR-OFF-05). `rejected` dicatat di tabel server `sync_rejections` (Model data §13) agar pemilik dapat melihatnya di "Perlu perhatian" dari perangkat mana pun, ditindaklanjuti sesuai BR-OFF-14, dan tidak dikirim ulang otomatis. Perubahan di satu perangkat tampil di perangkat lain yang online paling lambat satu siklus sinkron (30 detik) setelah diterima server (NFR-PRF-11).
+5. **Pull:** `sync_pull(cursor)` mengembalikan baris yang berubah sejak `cursor` (kolom `change_seq` bigint per toko dari `toko_counters` yang dikunci, Model data §1). Perangkat menyimpan cursor terakhir.
 6. Kegagalan jaringan: percobaan ulang dengan jeda bertahap (2 s, 4 s, 8 s … maks 5 menit).
 
 ### 4.4 Anti data ganda — lapisan pengaman
 - Kunci utama UUID dari perangkat + `ON CONFLICT DO NOTHING`.
 - Satu proses sinkron aktif per perangkat (kunci di IndexedDB + Web Locks API) agar dua tab tidak mengirim bersamaan.
-- Nomor struk unik per perangkat: `{kode_perangkat}-{urutan}` (contoh `A1-000123`), dengan indeks unik di server.
+- Nomor struk unik per perangkat: `{kode_perangkat}-{urutan}` (contoh `A1-000123`), dengan indeks unik di server. Kode perangkat tidak pernah dipakai ulang (BR-LOG-14); bentrok dengan ID berbeda diberi akhiran `-R` dan ditandai, tidak ditolak (BR-OFF-15).
 - Uji khusus: putus jaringan setelah server menerima tetapi sebelum perangkat menerima jawaban (Rencana pengujian TS-SYN).
 
 ### 4.5 Konflik dan aturan penyelesaian
@@ -146,6 +149,9 @@ flowchart LR
 | FEFO saat offline | Perangkat memperkirakan batch; server mengalokasikan batch final saat menerima |
 | Jam perangkat salah | Waktu terkoreksi; jam mundur → `clock_suspect`, pakai waktu diterima |
 | Toko terkunci saat offline | Catatan sebelum waktu kunci diterima |
+
+### 4.6 Pemulihan server dan kirim ulang
+Bila database dipulihkan dari cadangan (RPO ≤ 24 jam), operator menaikkan `platform_state.restore_epoch` dan mengisi `restored_to`. Perangkat membaca `restore_epoch` dari `sync_pull`; bila berubah, perangkat mengirim ulang semua kejadian di store `facts` (60 hari) yang lebih baru dari `restored_to` lewat `sync_push`. Karena idempoten (`ON CONFLICT DO NOTHING`), kejadian yang sudah ada dijawab `duplicate`. Batas: perubahan data master dalam jendela pemulihan dapat hilang (antrean master dihapus setelah diterima), sehingga pemilik diminta memeriksa harga dan produk terbaru (BR-DAT-04).
 
 ## 5. Media (Cloudflare R2)
 - Jenis media: foto barang, gambar QRIS statis, foto nota, foto anggota, logo toko, foto barang dicari, berkas impor produk.
@@ -215,6 +221,7 @@ Variabel lingkungan frontend hanya berisi URL Supabase dan anon key. Kunci servi
 - Waktu disimpan UTC (`timestamptz`); tampilan mengikuti zona waktu toko.
 - Semua perhitungan uang di klien dan server memakai fungsi yang sama dan diuji dengan kasus yang sama.
 - Pustaka berat (SheetJS, pdfmake, @zxing/browser) dimuat malas (*lazy*) dan di-precache oleh service worker setelah pemasangan pertama sehingga tetap berjalan offline; ukurannya tidak dihitung pada batas unduhan awal NFR-PRF-07.
+- Font Archivo (berat 600–900) dihosting sendiri (woff2 subset Latin) dan masuk precache; tidak dimuat dari Google Fonts agar berjalan offline dan masuk anggaran NFR-PRF-07.
 
 ## 11. Batasan yang Diketahui
 - Web Bluetooth tidak tersedia di Safari iOS/iPadOS dan hanya mendukung printer BLE; printer Bluetooth klasik memakai cetak browser/aplikasi perantara (BR-STR-01).
@@ -222,3 +229,32 @@ Variabel lingkungan frontend hanya berisi URL Supabase dan anon key. Kunci servi
 - Kualitas dan ketersediaan suara Indonesia bergantung pada perangkat; beberapa tablet murah tidak memiliki suara `id-ID` sampai pengguna mengunduhnya.
 - Paket gratis Supabase: tanpa backup otomatis, batas ukuran database, dan proyek dijeda bila tidak aktif; ping 2 hari mencegah jeda, dan backup wajib sebelum penggunaan sungguhan.
 - Browser dapat menghapus penyimpanan lokal bila ruang perangkat sangat penuh; dimitigasi dengan permintaan persistent storage dan peringatan ruang penyimpanan.
+
+- Toko sungguhan hanya berjalan di proyek Supabase berbayar (backup dan tanpa jeda proyek); paket Gratis hanya untuk staging dan uji (NFR-REL-07).
+
+## 12. Matriks Kemampuan Offline
+Satu-satunya daftar resmi tentang apa yang berjalan tanpa internet (BR-OFF-01, NFR-OFF-01). Klien menghitung sendiri angka perkiraan memakai satu modul rumus yang sama dengan server (NFR-MNT-05); server menentukan hasil akhir.
+
+| Kemampuan | Offline | Catatan |
+|---|---|---|
+| Kasir: jual, semua metode bayar, kasbon, saldo, DP, tahan transaksi | Penuh | Kode QRIS tampil dari cache |
+| Login, ganti penjaga, persetujuan PIN | Penuh | PIN lokal |
+| Buka, serah terima, tutup laci; saldo laci perkiraan; selisih | Penuh | Angka final dihitung server |
+| Produk, harga satuan, pelanggan, supplier: tambah dan ubah | Penuh | Konflik per kolom (§4.5) |
+| Barang masuk, bayar supplier, retur supplier, pesanan supplier, daftar kulakan | Penuh | Daftar kulakan dihitung lokal |
+| Stok: penyesuaian, opname (termasuk bergilir), kedaluwarsa | Penuh | Opname bergilir dipilih lokal |
+| Persetujuan barang masuk pegawai | Penuh | Kejadian `purchase_review` |
+| Persetujuan opname (`stock_count_approve`) | Online saja | RPC |
+| Kas keluar/masuk, pindah laci, mencatat pos pemilik | Penuh (menulis) | Membaca pos pemilik online saja |
+| Titipan (setoran, pratinjau), PPOB, tarik/transfer tunai, jasa | Penuh | |
+| Retur dan pembatalan | Penuh | Server menjadi penentu sisa retur |
+| Barang dicari: catat | Penuh | Penggabungan online saja |
+| Cek harga, layar pelanggan, struk, cetak | Penuh | Struk WhatsApp butuh internet di HP |
+| Laporan Hari ini, rekap pribadi, kas per laci | Sebagian | Dihitung lokal dari 60 hari, berlabel "perkiraan" |
+| Laporan detail, ekspor Excel/PDF | Online saja | |
+| Membaca pos pemilik, uang aman diambil, grafik modal | Online saja | Langkah PIN server |
+| Harga massal, impor produk, cetak label dari data | Online saja | |
+| Kelola anggota, PIN, izin, undangan, cabut perangkat | Online saja | Langkah PIN server |
+| Catatan tertunda: lihat dan selesaikan | Online saja | Langkah PIN server |
+| Ekspor semua data, anonimisasi, hapus akun | Online saja | Langkah PIN server |
+| Notifikasi push, pembaruan aplikasi | Online saja | Pembaruan ditunda sampai aman (FR-SYN-05) |

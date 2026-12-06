@@ -1,5 +1,5 @@
 # Spesifikasi Fungsional & Acceptance Criteria
-**Kasir Warung** · Versi 2.1 · 3 Desember 2026
+**Kasir Warung** · Status: Final · Desember 2026
 
 Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki acceptance criteria (AC) bergaya *Diberikan / Ketika / Maka*. Data contoh: toko "Warung Bu Sri"; anggota Sri (Pemilik), Harjo & Rina (Kerabat), Darto (Pegawai), Dimas (Pembantu); perangkat HP-Sri (A1), HP-Harjo (A2), HP-Darto (A3).
 
@@ -21,9 +21,15 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC5** Diperpanjang → status aktif paling lambat pada sinkron berikutnya.
 
 ### FR-ADM-03 Pemantauan dan dukungan
+(BR-ROL-01, BR-DAT-03)
 - **AC1** Admin melihat daftar toko: status, paket, tanggal habis, jumlah perangkat, sinkron terakhir.
 - **AC2** Admin hanya membuka data transaksi bila "Izinkan akses dukungan" aktif.
 - **AC3** Admin memproses permintaan hapus akun dan mencatat tanggal penghapusan (BR-DAT-03).
+
+### FR-ADM-04 Reset password pemilik
+(BR-LOG-13)
+- **AC1** Admin memilih toko dan mengisi password baru; pemilik login dengan password itu dan diminta menggantinya.
+- **AC2** Tindakan tercatat di log admin (nama admin, waktu); pemilik yang aplikasinya terpasang menerima notifikasi.
 
 ## M02 — Perangkat dan Login
 
@@ -33,6 +39,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Perangkat baru membuka tautan/memindai QR/mengetik kode, memberi nama perangkat, lalu menunggu.
 - **AC3** Pemilik melihat permintaan "HP-Harjo ingin bergabung" dan menekan "Setujui"; perangkat mendapat kode (A2) dan mengunduh data toko.
 - **AC4** Kode kedaluwarsa menampilkan "Kode sudah tidak berlaku, minta kode baru".
+- **AC5** Percobaan kode salah dibatasi (5 per perangkat, 20 per toko dalam 15 menit); layar persetujuan memuat nama, jenis, dan waktu permintaan serta peringatan "Setujui hanya bila HP ini ada di depan Anda" (BR-LOG-12).
 
 ### FR-LOG-02 Login foto + PIN
 (BR-LOG-02, 03, 05, 07)
@@ -73,13 +80,26 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 
 ### FR-USR-03 Mode sederhana/lengkap
 (BR-ROL-05, BR-MOD-01..03)
-- **AC1** Anggota baru, Kerabat, Pegawai, Pembantu memulai di mode sederhana; Pemilik di mode lengkap.
+- **AC1** Semua anggota baru, termasuk Pemilik, memulai di mode sederhana; Pemilik dan Kerabat dapat pindah ke mode lengkap dengan satu ketuk (BR-ROL-05).
 - **AC2** Mode sederhana menampilkan grid favorit besar, keranjang, Bayar, dan tombol "Lainnya"; menu admin tersembunyi.
 - **AC3** Bila diizinkan, satu ketuk "Mode lengkap" berpindah mode; pilihan tersimpan per anggota.
+- **AC4** Beranda mode sederhana menampilkan kartu ringkasan (bukan tombol): untung hari ini dan uang aman diambil bagi anggota yang boleh melihat laba, atau penjualan hari ini bagi yang lain; jumlah tombol tetap 5 (BR-MOD-01).
 
 ### FR-USR-04 Log aktivitas
 (BR-DAT-02)
 - **AC1** Pemilik membuka "Log aktivitas" dan dapat menyaring per anggota, jenis aksi, dan tanggal; setiap baris berisi siapa, apa, kapan, perangkat.
+
+### FR-USR-05 Ganti dan setel ulang PIN
+(BR-LOG-07, BR-LOG-11)
+- **AC1** Pemilik membuka anggota → "Setel PIN baru" (online, langkah PIN server); PIN lama tidak berlaku lagi setelah perangkat menyinkron.
+- **AC2** Anggota membuka "Ganti PIN saya", memasukkan PIN lama dan PIN baru (online).
+- **AC3** PIN baru yang bentrok dengan anggota lain ditolak dengan pesan "PIN ini tidak dapat dipakai, pilih yang lain" tanpa menyebut siapa.
+- **AC4** Pemilik yang lupa PIN login dengan password di perangkat, lalu menyetel PIN baru.
+
+### FR-USR-06 Anggota di bawah umur
+(BR-ROL-09)
+- **AC1** Menandai anggota "di bawah 18 tahun" mewajibkan isian persetujuan orang tua/wali sebelum foto dapat diunggah.
+- **AC2** Izin `cash_service` tidak dapat diberikan kepada anggota tersebut.
 
 ## M04 — Produk, Satuan, Harga
 
@@ -208,8 +228,8 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 
 ### FR-BYR-03 Potongan kecil
 (BR-KMB-05)
-- **AC1** Total Rp24.500, uang Rp24.000, kasir menekan "Ikhlaskan Rp500" → transaksi selesai dengan baris potongan Rp500 alasan "diikhlaskan".
-- **AC2** Kekurangan di atas batas (Rp1.000) tidak menampilkan tombol ikhlaskan.
+- **AC1** Total Rp24.500, uang Rp24.000, kasir menekan "Potong Rp500" → transaksi selesai dengan baris potongan Rp500 alasan "diikhlaskan".
+- **AC2** Kekurangan di atas batas (Rp1.000) tidak menampilkan tombol Potong.
 
 ### FR-BYR-04 QRIS statis dan rekonsiliasi
 (BR-TRX-04, 05)
@@ -218,6 +238,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC3** Pemilik membuka "Cocokkan QRIS" untuk satu hari, mengetik total dari aplikasi merchant; selisih ≠ 0 ditandai dan memunculkan notifikasi.
 
 ### FR-BYR-05 Transfer/e-wallet
+(BR-TRX-02, BR-TRX-04)
 - **AC1** Menampilkan rekening/e-wallet toko dan "Sudah diterima"; tidak menambah uang seharusnya.
 
 ### FR-BYR-06 Kasbon, saldo, campuran
@@ -227,7 +248,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC3** Pelanggan punya saldo Rp10.000 → pilihan "Pakai saldo Rp10.000" tampil di atas.
 - **AC4** Melewati batas kasbon: peringatan; tanpa izin → persetujuan PIN.
 - **AC5** "Sekalian bayar kasbon" menambahkan pembayaran kasbon lama ke layar bayar yang sama; total yang harus dibayar = belanja + kasbon dibayar.
-- **AC6** Contoh: belanja Rp24.500 + kasbon lama Rp10.000, uang Rp50.000 → total bayar Rp34.500, kembalian Rp15.500; uang seharusnya laci naik Rp34.500, bukan Rp44.500 (kasbon yang dibayar di layar yang sama tidak dihitung dua kali).
+- **AC6** Contoh: belanja Rp24.500 + kasbon lama Rp10.000, uang Rp50.000 → total bayar Rp34.500, kembalian Rp15.500; uang seharusnya laci naik Rp34.500, bukan Rp44.500 (kasbon yang dibayar di layar yang sama tidak dihitung dua kali). Invarian: `cash_received − change_given` = Rp34.500 = tunai belanja Rp24.500 + kasbon dibayar tunai Rp10.000 (BR-TRX-19).
 
 ## M07 — Laci dan Sesi
 
@@ -245,17 +266,18 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 
 ### FR-LAC-03 Serah terima
 (BR-LAC-08, BR-SEL-01, 04)
-- **AC1** "Serah terima" menawarkan "Hitung uang" atau "Lanjut tanpa hitung".
+- **AC1** "Serah terima" menawarkan "Hitung uang" atau "Lanjut tanpa hitung". "Lanjut tanpa hitung" hanya muncul untuk anggota ber-`see_selisih`; lainnya memerlukan persetujuan PIN. Anggota tanpa `see_selisih` menghitung buta (BR-LAC-08).
 - **AC2** Hitung uang → segmen baru dimulai; selisih segmen tercatat dan terlihat oleh anggota berizin.
 - **AC3** Laporan sesi menampilkan segmen dengan jam, penjaga yang tercatat, dan selisih per segmen.
 
 ### FR-LAC-04 Tutup sesi
 (BR-SEL-01..05)
 - **AC1** Hitung uang per pecahan atau total.
-- **AC2** Laci pribadi tanpa izin lihat selisih → tutup buta; setelahnya "Shift selesai" dengan jumlah transaksi dan penjualan.
+- **AC2** Anggota tanpa izin lihat selisih (laci pribadi maupun bersama) → tutup buta; setelahnya "Laci ditutup" dengan jumlah transaksi dan penjualan (BR-SEL-02).
 - **AC3** Anggota berizin melihat uang seharusnya, terhitung, selisih.
 - **AC4** Selisih ≥ ambang → notifikasi pemilik.
 - **AC5** Laci bersama belum ditutup sampai jam mulai hari buku → pengingat saat aplikasi dibuka.
+- **AC6** Catatan tertunda bernilai tunai tampil sebagai baris "Catatan tertunda Rp..." di laporan penutupan, dan selisih yang dapat dijelaskan olehnya diberi keterangan (BR-OFF-14).
 
 ### FR-LAC-05 Pecahan receh
 (BR-LAC-13)
@@ -301,7 +323,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC1** Lebih bayar/sisa kembalian/prabayar menambah saldo; dipakai di belanja berikutnya.
 - **AC2** Pelanggan dengan saldo Rp10.000 dan kasbon Rp25.000 → tawaran "Potong saldo ke kasbon" → kasbon Rp15.000, saldo Rp0.
 - **AC3** "Cairkan saldo" mengurangi uang seharusnya laci aktif.
-- **AC4** Pemilik "Anonimkan pelanggan" (BR-PLG-05) → nama menjadi "Pelanggan dihapus", telepon/alamat/catatan/hari spesial kosong; riwayat transaksi, kasbon, saldo, deposit tetap; pelanggan tidak muncul di pencarian.
+- **AC4** Pemilik "Anonimkan pelanggan" (BR-PLG-05) → nama menjadi "Pelanggan dihapus", telepon/alamat/catatan/hari spesial kosong; riwayat transaksi, kasbon, saldo, deposit tetap; salinan nama/telepon/alamat/catatan di riwayat perubahan, log aktivitas, dan catatan transaksi terhubung ikut dibersihkan; pelanggan tidak muncul di pencarian.
 
 ### FR-KAS-06 Deposit wadah
 (BR-KAS-14, BR-ISI-02, 03)
@@ -321,6 +343,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Diskon Rp10.000 dan ongkir Rp5.000 pada dua barang bernilai Rp100.000 dan Rp50.000 → modal tambahan dibagi Rp−3.333 dan Rp−1.667 (bersih) sesuai nilai.
 - **AC3** Oleh Pegawai: stok bertambah, harga menunggu persetujuan; ditolak/dikoreksi → stok dan modal disesuaikan.
 - **AC4** Harga beli baru memperbarui modal (cara hitung toko); margin di bawah target → barang bertanda "Tinjau harga".
+- **AC5** Koreksi atau penolakan harga beli tidak menghitung ulang laba penjualan yang sudah tercatat; hanya modal dan stok ke depan yang disesuaikan (BR-HPP-07).
 
 ### FR-BMS-02 Pesanan ke supplier dan terima parsial
 (BR-BMS-04, 10)
@@ -377,10 +400,11 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 
 ### FR-STK-06 Selisih stok mencurigakan
 (BR-STK-08, 09)
-- **AC1** Barang dengan selisih negatif pada 2 dari 3 opname terakhir → tanda "Sedang".
+- **AC1** Satu tanda saja (selisih negatif pada 2 dari 3 opname terakhir, atau satu opname bernilai ≥ ambang) → tanda "Rendah".
 - **AC2** Detail tanda: jumlah kejadian, total selisih, nilai rupiah, tren, kemungkinan penyebab netral, saran tindakan.
 - **AC3** Rincian per penjaga hanya tampil untuk Pemilik.
 - **AC4** Ambang nilai dapat diubah Pemilik.
+- **AC5** Kedua tanda terpenuhi bersamaan → "Sedang"; selisih negatif pada 3 dari 3 opname terakhir dengan total nilai ≥ ambang → "Tinggi" (BR-STK-08).
 
 ### FR-ISI-01 Isi ulang dan wadah
 (BR-ISI-01..05)
@@ -411,6 +435,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC1** Tarik tunai Rp100.000, admin Rp5.000 dipotong → laci −Rp95.000, rekening toko +Rp100.000, pendapatan Rp5.000.
 - **AC2** Transfer tunai Rp200.000, admin Rp5.000 → laci +Rp205.000, rekening toko −Rp200.000, pendapatan Rp5.000.
 - **AC3** Keduanya dicatat dari layar jasa tersendiri (`cash_services`), bukan keranjang; pendapatan admin masuk "pendapatan lain", bukan omzet.
+- **AC4** Menu Jasa tunai hanya terlihat anggota dengan izin `cash_service` (BR-PPB-08).
 
 ### FR-JSA-01 Jasa
 (BR-PPB-07)
@@ -421,7 +446,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 ### FR-KSK-01 Buku kas
 (BR-KAS-K01..07)
 - **AC1** "Uang laci" menampilkan tombol sesuai izin: Kas keluar harian, Bayar supplier/sales, Pengeluaran operasional, Tambah uang, Pindah ke laci lain, Ambil untuk pemilik (khusus Pemilik).
-- **AC2** Pengeluaran operasional memilih kategori (listrik, sewa, gaji, plastik, kardus, lainnya, atau kategori baru).
+- **AC2** Pengeluaran operasional memilih kategori (listrik, sewa, gaji pegawai, plastik, kardus, lainnya, atau kategori baru).
 - **AC3** Tambah uang oleh Pegawai meminta persetujuan PIN.
 - **AC4** Pindah Rp50.000 Laci Utama → Laci Darto: asal −50.000, tujuan +50.000, satu nomor pemindahan; berfungsi offline.
 - **AC5** Keterangan "Tukar receh dengan orang lain tidak perlu dicatat" tampil di layar.
@@ -436,6 +461,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Jenis: gaji pemilik, pengambilan pribadi, konsumsi barang sendiri, setoran modal, pinjaman pribadi ke usaha & pengembaliannya.
 - **AC3** Ambil Rp100.000 dari Laci Utama → laci −Rp100.000; laba rugi tidak berubah.
 - **AC4** Ambil dari laci Darto dengan PIN Sri di HP Darto → rekap Darto menampilkan "Diambil pemilik Rp100.000"; selisih Darto tidak terpengaruh.
+- **AC5** Membuka "Uang pribadi" memerlukan koneksi internet dan PIN pemilik yang diperiksa server; mencatat pengambilan tetap dapat dilakukan offline lewat antrean (BR-ROL-08).
 
 ### FR-PMK-02 Uang aman diambil, peringatan, grafik modal
 (BR-PMK-05..07)
@@ -443,6 +469,8 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Hasil negatif ditampilkan Rp0 dengan keterangan "Belum ada yang aman diambil bulan ini".
 - **AC3** Pengambilan bulan ini > laba bersih → peringatan lembut di "Uang pribadi" dan "Hari ini".
 - **AC4** Grafik modal usaha per bulan, 12 bulan terakhir.
+- **AC5** Di bawah angka aman diambil tampil "Kas tunai di laci" dan "Kasbon belum tertagih"; bila aman diambil lebih besar dari kas tunai di laci, tampil "Sebagian untung ada di kasbon atau rekening, bukan di laci" (BR-PMK-08).
+- **AC6** Pengambilan dalam rumus = pengambilan pribadi + gaji pemilik; konsumsi barang sendiri ditampilkan terpisah dan tidak mengurangi angka aman diambil (BR-PMK-05).
 
 ## M13 — Retur dan Pembatalan
 
@@ -543,7 +571,7 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Pelanggan tanpa nomor → tombol meminta nomor atau membuka WhatsApp tanpa tujuan.
 
 ## M17 — Notifikasi
-### FR-NTF-01
+### FR-NTF-01 Notifikasi ke pemilik
 (BR-NTF-01, 02)
 - **AC1** Pemilik menerima notifikasi aplikasi untuk jenis di BR-NTF-01, termasuk saat aplikasi tertutup (setelah izin notifikasi diberikan).
 - **AC2** Setiap jenis dapat dimatikan; ambang transaksi besar dapat diatur.
@@ -561,6 +589,8 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Respons hilang setelah server menyimpan → kirim ulang dijawab "duplicate"; jumlah data tidak bertambah.
 - **AC3** Antrean dihapus hanya setelah accepted/duplicate.
 - **AC4** Catatan ditolak tampil di "Perlu perhatian".
+- **AC5** Penjualan dengan penyetuju tidak sah, jam berubah, sesi ganda, atau nomor struk bentrok diterima dengan tanda "Perlu ditinjau" dan tidak muncul sebagai ditolak (BR-OFF-11, BR-OFF-15).
+- **AC6** Pemilik menyelesaikan catatan tertunda dengan "Terima apa adanya", "Perbaiki dan kirim ulang", atau "Buang dengan alasan" (BR-OFF-14).
 
 ### FR-SYN-03 Data master offline
 (BR-OFF-07)
@@ -573,7 +603,17 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC2** Jam perangkat diubah mundur saat offline → transaksi ditandai "Jam perangkat berubah" dan memakai waktu diterima server.
 
 ### FR-SYN-05 Pembaruan aplikasi
+(NFR-OFF-05)
 - **AC1** Versi baru dipasang hanya saat keranjang kosong, tidak ada transaksi tertahan yang sedang dibuka, dan antrean kosong.
+
+### FR-SYN-06 Kursor sinkron tanpa celah
+(NFR-CAP-07, NFR-OFF-03)
+- **AC1** Tiga perangkat mengirim `sync_push` bersamaan ke satu toko; setelah selesai, `sync_pull` dari kursor lama mengembalikan semua baris tanpa ada yang terlewat.
+
+### FR-SYN-07 Pemulihan server dan kirim ulang
+(BR-DAT-04)
+- **AC1** Setelah `restore_epoch` dinaikkan, perangkat mengirim ulang kejadian lokal yang lebih baru dari titik pemulihan; server menjawab `accepted` untuk yang hilang dan `duplicate` untuk yang masih ada.
+- **AC2** Pemilik melihat peringatan agar memeriksa harga dan produk yang diubah sekitar waktu pemulihan.
 
 ## M19 — Pengaturan, Tutorial, Data
 

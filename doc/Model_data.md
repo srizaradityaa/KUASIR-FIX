@@ -1,7 +1,7 @@
 # Model Data
-**Kasir Warung** · Versi 2.1 · 3 Desember 2026
+**Kasir Warung** · Status: Final · Desember 2026
 
-Database server: Postgres (Supabase). Database lokal: IndexedDB (Dexie) dengan subset tabel yang sama. Rujukan aturan: Aturan_bisnis_dan_glosarium.md v2.1.
+Database server: Postgres (Supabase). Database lokal: IndexedDB (Dexie) dengan subset tabel yang sama. Rujukan aturan: Aturan_bisnis_dan_glosarium.md.
 
 ## 1. Konvensi
 - **ID**: `uuid` v7 (urut waktu, setara ULID). Kejadian dibuat ID-nya oleh perangkat.
@@ -12,7 +12,9 @@ Database server: Postgres (Supabase). Database lokal: IndexedDB (Dexie) dengan s
 - **Hari buku**: `business_date date` dihitung server dari `occurred_at`, zona waktu, dan `day_start_hour` toko.
 - **Kejadian (tambah-saja)**: tidak ada UPDATE/DELETE dari klien; koreksi lewat kejadian pembalik. Ditandai **[K]**.
 - **Data master**: dapat diubah offline; setiap kolom punya versi (`field_versions jsonb`: kolom → `server_seq` perubahan terakhir); perubahan terakhir yang diterima server menang (BR-OFF-07). Riwayat di `master_changes`. Ditandai **[M]**.
-- **Sinkron**: `change_seq bigint` per toko diisi trigger pada INSERT/UPDATE untuk `sync_pull`.
+- **Sinkron**: `change_seq bigint` per toko diambil dari baris penghitung `toko_counters` yang dikunci (`FOR UPDATE`) dalam transaksi penulisan yang sama, sehingga urutan commit = urutan `change_seq` dan kursor `sync_pull` tidak melompati baris. Semua penulisan lewat RPC/Edge Function yang memakai penghitung ini; klien tidak menulis tabel langsung.
+- **Tanda tinjau**: setiap tabel kejadian [K] memiliki `review_flag text null` (`penyetuju_tidak_sah`, `sesi_digabung`, `jam_berubah`, `struk_bentrok`, `diselesaikan_pemilik`); catatan tetap berlaku (BR-OFF-11).
+- **Pembersihan data pribadi** adalah satu-satunya pengecualian atas sifat tambah-saja (BR-PLG-05).
 - **Data latihan**: tidak pernah ada di server; hanya di database lokal terpisah `kasir_latihan` (BR-TUT-02).
 
 ## 2. Diagram Relasi (ringkas)
@@ -105,6 +107,12 @@ erDiagram
 | hpp_method_changes: id | toko_id | method `last`\|`average` | effective_from | changed_by |
 | subscriptions: id | toko_id | source `manual`\|`gateway` | period_start | period_end | amount | gateway_ref unik null | recorded_by | created_at |
 
+### 3.5 `toko_counters`, `platform_state`
+| Tabel | Kolom | Catatan |
+|---|---|---|
+| `toko_counters` | toko_id PK, change_seq bigint, server_seq bigint | dikunci `FOR UPDATE` saat menulis (§1) |
+| `platform_state` (satu baris) | restore_epoch int, restored_to timestamptz null | dinaikkan operator saat database dipulihkan (BR-DAT-04) |
+
 ## 4. Anggota, Izin, Perangkat
 ### 4.1 `members` [M]
 | Kolom | Tipe | Keterangan |
@@ -118,19 +126,27 @@ erDiagram
 | default_drawer_id | uuid null | laci bersama yang dipakai |
 | view_mode | text | `sederhana` \| `lengkap` (BR-ROL-05) |
 | theme, font_scale | text null | null = ikut bawaan `toko_settings`; `font_scale`: `normal` \| `besar` \| `sangat_besar` |
-| photo_key | text null | |
+| photo_key | text null | wajib `guardian_consent_at` bila `is_minor` (BR-ROL-09) |
+| is_minor | bool | BR-ROL-09 |
+| guardian_consent_at | timestamptz null | persetujuan orang tua/wali dicatat pemilik |
 | pin_hash, pin_salt | text | PBKDF2-SHA256, 210.000 iterasi |
 | auth_user_id | uuid null | pemilik wajib |
 | active | bool | |
 | field_versions, created_at, updated_at, change_seq | | |
 
-Daftar kunci izin: `sell`, `kasbon_over_limit`, `price_override`, `discount`, `small_discount`, `void_return`, `manage_products`, `register_barcode`, `purchase`, `approve_purchase_count`, `adjust_stock`, `stock_count`, `cash_out_daily`, `cash_out_operational`, `cash_in_transfer`, `owner_entries`(P), `writeoff_kasbon`(P), `see_cost_profit`, `see_reports_export`, `see_selisih`, `see_own_recap`, `manage_consignment_ppob`, `manage_members_settings`(P), `see_activity_log`(P). Server menolak izin (P) pada selain pemilik.
+Daftar kunci izin: `sell`, `kasbon_over_limit`, `price_override`, `discount`, `small_discount`, `void_return`, `manage_products`, `register_barcode`, `purchase`, `approve_purchase_count`, `adjust_stock`, `stock_count`, `cash_out_daily`, `cash_out_operational`, `cash_in_transfer`, `owner_entries`(P), `writeoff_kasbon`(P), `see_cost_profit`, `see_reports_export`, `see_selisih`, `see_own_recap`, `manage_consignment_ppob`, `cash_service`, `manage_members_settings`(P), `see_activity_log`(P). Server menolak izin (P) pada selain pemilik dan `cash_service` pada anggota `is_minor`.
+
+Hash PIN dikirim ke perangkat toko untuk verifikasi offline; pemeriksaan kesamaan PIN antaranggota dan langkah PIN server (BR-ROL-08) dikerjakan server terhadap `pin_hash` ini.
 
 ### 4.2 `devices`
-| id | toko_id | nama | code (A1…) | auth_user_id unik | approved_by | last_seen_at | clock_offset_ms | pending_outbox | app_version | locked_mode `none`\|`cek_harga` | revoked_at | created_at | change_seq |
+| id | toko_id | nama | code (A1…, unik seumur toko, BR-LOG-14) | auth_user_id unik | approved_by | last_seen_at | clock_offset_ms | pending_outbox | receipt_seq_high | app_version | locked_mode `none`\|`cek_harga` | revoked_at | created_at | change_seq |
+
+### 4.2a `device_members`
+| device_id | member_id | last_login_at | — dibuat saat anggota pertama kali masuk dengan PIN di perangkat itu; `sync_pull` mengirim data sesuai gabungan izin anggota dengan `last_login_at` ≤ 30 hari (BR-ROL-07) |
 
 ### 4.3 `device_invites`
 | id | toko_id | code 6 digit | token | expires_at | requested_device_name null | status `open`\|`requested`\|`approved`\|`expired` | created_by |
+Percobaan kode salah dicatat per perangkat dan per toko (`invite_attempts`: toko_id, device_fingerprint, at) untuk pembatasan BR-LOG-12.
 
 ### 4.4 `push_subscriptions`
 | id | toko_id | device_id | member_id (anggota penerima) | subscription jsonb | created_at | revoked_at null |
@@ -227,7 +243,7 @@ Eceran = price list `Umum`. Contoh: Indomie pcs Umum (1, 3500), (10, 3300); Rese
 | id | uuid PK (perangkat) | |
 | toko_id, session_id, segment_id, device_id | uuid | |
 | member_id | uuid | yang melayani |
-| receipt_no | text | `{device.code}-{urutan}` |
+| receipt_no | text | `{device.code}-{urutan}`; indeks unik (toko_id, receipt_no); bentrok dengan ID berbeda diberi akhiran `-R` dan `review_flag = struk_bentrok` (BR-OFF-15) |
 | customer_id | uuid null | |
 | buyer_name, note | text null | BR-TRX-11 |
 | kind | text | `jual` \| `pesanan` (DP) |
@@ -265,7 +281,7 @@ Satu jenis penyesuaian pembayaran dengan alasan (BR-KMB-06). Hubungan dengan pem
 ## 8. Pelanggan dan Buku Pelanggan
 ### 8.1 `customers` [M]
 | id | toko_id | nama | phone_e164 null | alamat | catatan | price_list_id | receh_pref `mau`\|`tidak_mau`\|null | kasbon_limit null | special_date null | special_label null | kasbon_balance, saldo_balance, deposit_balance (turunan) | anonymized_at null | field_versions | change_seq |
-Anonimisasi (BR-PLG-05): `nama` menjadi "Pelanggan dihapus"; `phone_e164`, `alamat`, `catatan`, `special_date`, `special_label`, dan `receh_pref` dikosongkan; `customer_ledger` dan penjualan tetap.
+Anonimisasi (BR-PLG-05): `nama` menjadi "Pelanggan dihapus"; `phone_e164`, `alamat`, `catatan`, `special_date`, `special_label`, dan `receh_pref` dikosongkan; `customer_ledger` dan penjualan tetap. Server juga membersihkan salinan data pribadi pelanggan itu di `master_changes`, `audit_log`, `unmet_request_events.customer_name`, `sales.buyer_name`, dan `sales.note` yang terhubung (pengecualian sifat tambah-saja; tanpa nilai lama).
 
 ### 8.2 `customer_ledger` [K]
 | Kolom | Tipe | Keterangan |
@@ -354,10 +370,11 @@ Dihitung ulang server setiap opname disetujui (BR-STK-08). Rincian per penjaga h
 | occurred_at, received_at, server_seq, change_seq | | |
 
 ### 12.2 `expense_categories` [M]
-| id | toko_id | nama | — bawaan: listrik, sewa, gaji, plastik, kardus, lainnya |
+| id | toko_id | nama | — bawaan: listrik, sewa, gaji pegawai, plastik, kardus, lainnya |
 
 ### 12.3 `owner_entries` [K] (hanya pemilik, RLS)
 | id | toko_id | type `gaji`\|`ambil_pribadi`\|`konsumsi`\|`setoran_modal`\|`pinjaman_masuk`\|`pinjaman_kembali` | amount | cash_entry_id null | stock_movement_id null | supplier_ledger_id null | note | occurred_at |
+**Tidak dikirim ke perangkat**: `sync_pull` tidak pernah memuat `owner_entries`; klien hanya menulis (kejadian `owner_entry`) dan membaca lewat `report_owner` (online, langkah PIN server; BR-ROL-08).
 
 ## 13. Fitur Pendukung
 | `unmet_requests` [M]: id | toko_id | nama | product_id null | status `baru`\|`dipertimbangkan`\|`tersedia`\|`ditolak` | merged_into null | est_price null |
@@ -366,7 +383,7 @@ Dihitung ulang server setiap opname disetujui (BR-STK-08). Rincian per penjaga h
 | `target_snapshots`: toko_id | business_date | metric | target | actual |
 | `notifications`: id | toko_id | member_id | type | payload jsonb | created_at | read_at |
 | `audit_log` [K]: id | toko_id | member_id | device_id | action | entity | entity_id | data jsonb | occurred_at |
-| `sync_rejections`: id | toko_id | device_id | record_id | entity | code | message | payload jsonb | created_at | resolved_at null | resolved_by null | — catatan yang ditolak `sync_push`, tampil di "Perlu perhatian" (BR-OFF-11) |
+| `sync_rejections`: id | toko_id | device_id | record_id | entity | code | message | payload jsonb | created_at | resolved_at null | resolved_by null | resolution null `terima`\|`perbaiki`\|`buang` | resolution_reason null | replacement_id null | — catatan yang ditolak `sync_push`, tampil di "Perlu perhatian" (BR-OFF-11) |
 | `client_errors`: id | toko_id | device_id | app_version | message | stack | context jsonb (tanpa data pribadi) | occurred_at | — NFR-MNT-03 |
 | `tutorial_progress` (lokal): member_id | step | done_at |
 
@@ -383,23 +400,34 @@ Dihitung ulang server setiap opname disetujui (BR-STK-08). Rincian per penjaga h
 - **Omzet** = Σ `line_total` baris penjualan `kind = jual` berstatus `completed`, tanpa baris deposit, dikurangi retur. Pesanan (`kind = pesanan`) masuk omzet pada hari buku penyelesaiannya, bukan saat DP diterima.
 - **Pajak** (BR-TOK-08): harga sudah termasuk pajak; `tax_amount = round(total × tax_rate_bp ÷ (10000 + tax_rate_bp))`, hanya informasi untuk struk dan laporan.
 - **Harga dari margin** (BR-HRG-10): `harga = modal per satuan jual ÷ (1 − margin_bp ÷ 10000)`, dibulatkan ke atas ke kelipatan `price_rounding`. Margin = (harga − modal) ÷ harga.
-- **Harga modal beli terakhir** = `allocated_cost_c100` barang masuk final terakhir.
-- **Harga modal rata-rata** = (stok × modal lama + qty masuk × biaya masuk) ÷ (stok + qty masuk); stok ≤ 0 → biaya masuk.
+- **Harga modal beli terakhir** = `allocated_cost_c100` barang masuk final terakhir yang waktu kejadiannya ≤ waktu kejadian penjualan (BR-HPP-06).
+- **Harga modal rata-rata** = (stok × modal lama + qty masuk × biaya masuk) ÷ (stok + qty masuk); stok ≤ 0 → biaya masuk. Urutan hitung menurut `server_seq` (BR-HPP-06).
 - **Alokasi diskon/ongkir pembelian**: per baris sebanding `qty × unit_cost`; sisa pembulatan ke baris terbesar.
 - **Total baris timbang** = round(gram × harga_per_kg ÷ 1000) sekali per baris. Bila kasir mengetik nominal (`entered_by_amount`): `line_total` = nominal itu dan `qty` = round(nominal × 1000 ÷ harga_per_kg) gram; stok berkurang sebesar `qty`.
 - **Laba baris** = `line_total` − `qty_base × cost_c100 ÷ 100` (titipan: `consign_price`; layanan: harga beli, untuk nominal bebas `ppob_amount`; item bebas: 0 bila modal kosong).
 - **Laba bersih** = laba kotor − operasional − kerugian (buang, pemutihan) + pendapatan lain (pembulatan bila `pendapatan_lain`, `admin_fee` jasa tarik/transfer tunai) − biaya promosi (pembulatan bila `biaya_promosi`) − potongan kecil.
-- **Uang aman diambil** (BR-PMK-05) = max(0, laba bersih bulan berjalan − utang supplier jatuh tempo ≤ akhir bulan − nilai daftar kulakan − (ambil_pribadi + gaji) bulan ini).
+- **Uang aman diambil** (BR-PMK-05) = max(0, laba bersih bulan berjalan − utang supplier jatuh tempo ≤ akhir bulan − nilai daftar kulakan − (ambil_pribadi + gaji) bulan ini); konsumsi barang sendiri tidak ikut. Pembanding yang ditampilkan di sampingnya (BR-PMK-08): **kas tunai di laci** = Σ saldo laci perkiraan semua laci terbuka; **kasbon belum tertagih** = Σ `kasbon_balance` pelanggan.
 - **Modal usaha** kumulatif = Σ setoran_modal + Σ laba bersih − Σ (ambil_pribadi + gaji + konsumsi) + Σ pinjaman_masuk − Σ pinjaman_kembali.
 - **Umur piutang**: dari `occurred_at` utang yang belum lunas setelah alokasi FIFO.
 - **Nilai persediaan** = Σ `stock_qty × current_cost_c100 ÷ 100` untuk `kind in (stok, isi_ulang, wadah)`.
 - **Saran kulakan** = ceil((target_stock ?? 2 × min_stock) − stock_qty) ke kelipatan `factor` satuan beli.
 - **Penjualan hilang** = Σ qty peristiwa barang dicari × harga jual (produk katalog) atau `est_price`.
 
+### 14.1 Invarian akuntansi (divalidasi `sync_push`, diuji berbasis properti)
+1. **Tunai transaksi**: `cash_received − change_given` = Σ `sale_payments.amount` metode `tunai` + Σ `customer_ledger.amount` bertipe `kasbon/bayar` metode tunai yang ber-`sale_id` penjualan itu. Baris deposit isi ulang tidak ditambahkan lagi karena sudah ada di `total` (BR-TRX-19).
+2. **Pembayaran**: `Σ sale_payments.amount = total + Σ ke_saldo` (penjualan); untuk pesanan DP, Σ pembayaran ≤ `total`.
+3. **Total**: `total = Σ line_total − discount_total + adjustments_total`.
+4. **Stok**: `stock_qty` = Σ `stock_movements.qty_base` (per batch bila dilacak).
+5. **Saldo pelanggan** (kasbon, saldo, deposit) = Σ `customer_ledger` per akun.
+6. **Pindah laci**: Σ `pindah_keluar` = Σ `pindah_masuk` per `transfer_id`.
+7. **Uang seharusnya** sesi dapat direkonstruksi dari kejadian dengan rumus di atas dan sama dengan nilai yang tersimpan.
+
+Pelanggaran nomor 1–3 adalah galat klien: ditolak `INVARIANT_VIOLATION`, tampil di catatan tertunda, dan dicatat di `client_errors`. Nomor 4–7 dihitung ulang server, dan server yang menentukan hasil akhir.
+
 ## 15. Database Lokal (IndexedDB)
 | Store | Isi |
 |---|---|
-| meta | toko, perangkat, cursor, last_server_contact, clock_offset_ms, urutan struk |
+| meta | toko, perangkat, cursor, last_server_contact, clock_offset_ms, urutan struk, restore_epoch |
 | members | anggota + hash PIN + izin |
 | settings | toko_settings |
 | master | categories, products, product_units, price_lists, price_tiers, customer_prices, promo_prices, product_barcodes, customers, suppliers, consignors, ppob_providers, expense_categories, drawers |
@@ -410,3 +438,5 @@ Dihitung ulang server setiap opname disetujui (BR-STK-08). Rincian per penjaga h
 | media_pending | foto belum terunggah |
 | device_prefs | suara, printer, mode satu tangan (tidak disinkron) |
 | Database terpisah `kasir_latihan` | data latihan tutorial |
+
+`owner_entries` dan data pos pemilik tidak pernah disimpan di IndexedDB (kecuali antrean tulis di `outbox` sampai terkirim).
