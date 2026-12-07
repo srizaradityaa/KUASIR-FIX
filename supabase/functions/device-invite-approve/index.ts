@@ -37,10 +37,12 @@ Deno.serve(async (req: Request) => {
     return err("VALIDATION_FAILED", "invite_id, decision, actor_member_id, pin wajib", 422);
   }
 
-  const { data: actor } = await admin.from("members").select("id, role, permissions, pin_hash, pin_salt, active")
+  const { data: actor } = await admin.from("members").select("id, role, permissions, active")
     .eq("id", actor_member_id).eq("toko_id", device.toko_id).maybeSingle();
   if (!actor || !actor.active) return err("VALIDATION_FAILED", "anggota tidak ditemukan", 422);
-  const { data: pinOk } = await admin.rpc("verify_member_pin", { pin, hash: actor.pin_hash, salt: actor.pin_salt });
+  // MS-1.6/TS-SEC-08: verify_member_pin_stepup mengunci server 5 menit setelah 5x salah.
+  const { data: pinOk, error: pinErr } = await admin.rpc("verify_member_pin_stepup", { pin, member_id: actor.id });
+  if (pinErr) return err("STEPUP_LOCKED", pinErr.message, 403);
   if (!pinOk) return err("STEPUP_REQUIRED", "PIN salah", 403);
   const canManage = actor.role === "pemilik" || !!(actor.permissions ?? {})["manage_members_settings"];
   if (!canManage) return err("PERMISSION_REQUIRED", "tidak berizin mengelola anggota/perangkat", 403);
