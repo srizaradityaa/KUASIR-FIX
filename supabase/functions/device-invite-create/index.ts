@@ -1,0 +1,43 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+
+function err(code: string, message: string, status: number) {
+  return new Response(JSON.stringify({ error: { code, message } }), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function randomCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+Deno.serve(async (req: Request) => {
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const caller = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
+  const { data: userData, error: userErr } = await caller.auth.getUser();
+  if (userErr || !userData?.user) return err("UNAUTHENTICATED", "JWT tidak ada/kedaluwarsa", 401);
+
+  const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
+  const { data: member } = await admin.from("members").select("id, toko_id, role").eq("auth_user_id", userData.user.id).eq("active", true).maybeSingle();
+  if (!member) return err("PERMISSION_REQUIRED", "bukan anggota toko (login password)", 403);
+
+  let code = "";
+  for (let i = 0; i < 10; i++) {
+    code = randomCode();
+    const { data: clash } = await admin.from("device_invites").select("id").eq("toko_id", member.toko_id).eq("code", code).in("status", ["open", "requested"]).maybeSingle();
+    if (!clash) break;
+  }
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  const { data: invite, error } = await admin.from("device_invites").insert({
+    toko_id: member.toko_id, code, expires_at: expiresAt, status: "open", created_by: member.id,
+  }).select("id, token").single();
+  if (error) return err("VALIDATION_FAILED", error.message, 422);
+
+  const url = `https://app.kuasir.app/gabung/${invite.token}`;
+  const waUrl = `https://wa.me/?text=${encodeURIComponent(`Gabung ke Kuasir dengan kode ${code} atau tautan ${url} (berlaku 15 menit)`)}`;
+  return new Response(JSON.stringify({
+    invite_id: invite.id, code, url, qr_payload: url, wa_url: waUrl, expires_at: expiresAt,
+  }), { headers: { "Content-Type": "application/json" } });
+});
