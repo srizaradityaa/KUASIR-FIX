@@ -1,23 +1,39 @@
-/* Token desain dasar (MS-0.3, versi ringkas). Font Archivo self-host BELUM dikerjakan (perlu unduh berkas font; deviation). */
+/* Token desain "Kontras tegas" (UI-UX_dan_wireframe.md §2, nilai mengikat, bukan perkiraan).
+   Font Archivo self-host BELUM dikerjakan -- perlu unduh berkas woff2, tidak bisa diakses
+   dari sandbox build ini (hanya registry paket yang diizinkan). Fallback system-ui dipakai
+   sementara; diberi catatan sebagai penyimpangan terbuka sampai sesi dgn akses jaringan penuh. */
 :root {
   --bg: #ffffff;
-  --fg: #111318;
-  --muted: #5b6270;
-  --border: #d8dbe2;
-  --accent: #0b57d0;
+  --ink: #0b0f1a;
+  --line: #0b0f1a;
+  --navy: #0a1f5c;
+  --navy-2: #132d7a;
+  --go: #16c75a;
+  --warn: #ffd21f;
+  --danger: #e5372b;
+  --muted: #6b7280;
+  /* alias lama dipakai oleh bbrp layar awal; akan dibersihkan saat layar itu ditulis ulang */
+  --fg: var(--ink);
+  --border: var(--line);
+  --accent: var(--navy);
   --accent-fg: #ffffff;
-  --danger: #b3261e;
-  --ok: #1e7a34;
-  --font-scale: 1;
-  --touch-min: 44px;
+  --ok: var(--go);
+
+  --font-scale: 1; /* Besar = bawaan */
+  --touch-min: 56px;
+  --touch-main: 64px;
+  --radius: 14px;
+  --edge: 3px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #111318; --fg: #e7e9ee; --muted: #a3a9b5; --border: #33394a; --accent: #7cacf8; --accent-fg: #111318;
+    --bg: #0b0f1a; --ink: #ffffff; --line: #ffffff; --navy: #132d7a; --navy-2: #1b3a9c;
+    --fg: var(--ink); --border: var(--line); --accent-fg: #0b0f1a;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #111318; --fg: #e7e9ee; --muted: #a3a9b5; --border: #33394a; --accent: #7cacf8; --accent-fg: #111318;
+  --bg: #0b0f1a; --ink: #ffffff; --line: #ffffff; --navy: #132d7a; --navy-2: #1b3a9c;
+  --fg: var(--ink); --border: var(--line); --accent-fg: #0b0f1a;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -29,12 +45,20 @@ body {
 button, input, select {
   min-height: var(--touch-min);
   font-size: inherit;
-  border-radius: 10px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  border: var(--edge) solid var(--line);
   background: var(--bg);
   color: var(--fg);
 }
-button { cursor: pointer; }
-button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-[data-font="besar"] { --font-scale: 1.15; }
-[data-font="sangat_besar"] { --font-scale: 1.35; }
+button { cursor: pointer; font-weight: 700; }
+button.primary { background: var(--go); color: #0b0f1a; border-color: var(--go); }
+button.primary.main { min-height: var(--touch-main); font-size: calc(28px * var(--font-scale)); text-transform: uppercase; }
+button.danger { color: var(--danger); border-color: var(--danger); }
+
+/* Skala huruf pengguna (UI-UX §2.2): Normal 0,9x; Besar 1x (bawaan); Sangat besar 1,2x. */
+[data-font="normal"] { --font-scale: 0.9; }
+[data-font="besar"] { --font-scale: 1; }
+[data-font="sangat_besar"] { --font-scale: 1.2; }
+
+.money { font-weight: 900; }
+.pin-pad button { min-height: 72px; min-width: 72px; font-size: calc(28px * var(--font-scale)); }
