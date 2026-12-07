@@ -3,7 +3,7 @@
 import { h, render } from 'https://esm.sh/preact@10.23.1';
 import { useEffect, useState, useCallback } from 'https://esm.sh/preact@10.23.1/hooks';
 import htm from 'https://esm.sh/htm@3.1.1';
-import { requestPersistentStorage, getMeta, setMeta } from './db.js';
+import { db, requestPersistentStorage, getMeta, setMeta } from './db.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
 import {
@@ -13,7 +13,8 @@ import {
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired } from './pairing.js';
 import { createInvite, listRequested, approveInvite } from './devices.js';
-import { listMembersRemote, saveMember, listActivityLog } from './members.js';
+import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
+import { isWeakPin } from '../../../packages/shared/pin.mjs';
 import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } from '../../../packages/shared/roles.mjs';
 
 const html = htm.bind(h);
@@ -240,6 +241,19 @@ function MembersScreen({ member, onBack }) {
   const setRole = (role) => setEdit((m) => ({ ...m, role, permissions: { ...ROLE_PRESETS[role] }, drawer_mode: defaultDrawerModeFor(role) }));
   const togglePerm = (k) => setEdit((m) => ({ ...m, permissions: { ...m.permissions, [k]: !m.permissions[k] } }));
 
+  // FR-USR-05: Pemilik setel PIN baru utk anggota mana pun (BR-LOG-11), lewat langkah-PIN sendiri.
+  const resetPin = async (target) => {
+    const newPin = prompt(`PIN baru untuk ${target.nama} (4 digit):`);
+    if (!newPin) return;
+    if (isWeakPin(newPin)) { setMsg('PIN terlalu mudah ditebak, pilih yang lain.'); return; }
+    const actorPin = prompt('Masukkan PIN Anda untuk mengonfirmasi:');
+    if (!actorPin) return;
+    try {
+      await changePin({ memberId: target.id, newPin, actorMemberId: member.id, actorPin });
+      setMsg('PIN berhasil diganti.');
+    } catch (e) { setMsg(e.message); }
+  };
+
   if (edit) {
     const lockP = edit.role !== 'pemilik';
     return html`
@@ -258,15 +272,28 @@ function MembersScreen({ member, onBack }) {
             <option value="pribadi">Laci pribadi</option>
           </select>
         </label>
+        <label style="display:block;margin-top:8px">
+          <input type="checkbox" checked=${!!edit.is_minor}
+            onChange=${(e) => setEdit({ ...edit, is_minor: e.target.checked, permissions: e.target.checked ? { ...edit.permissions, cash_service: false } : edit.permissions })} />
+          Anggota di bawah 18 tahun (BR-ROL-09)
+        </label>
+        ${edit.is_minor ? html`
+          <label style="display:block;margin-top:4px">
+            <input type="checkbox" checked=${!!edit.guardian_consent} onChange=${(e) => setEdit({ ...edit, guardian_consent: e.target.checked })} />
+            Persetujuan orang tua/wali dicatat (wajib sebelum unggah foto)
+          </label>` : null}
         <h3>Izin</h3>
         ${PERMISSION_KEYS.map((k) => html`
-          <label style="display:flex;align-items:center;gap:8px;opacity:${lockP && OWNER_ONLY_KEYS.includes(k) ? 0.4 : 1}">
+          <label style="display:flex;align-items:center;gap:8px;opacity:${(lockP && OWNER_ONLY_KEYS.includes(k)) || (edit.is_minor && k === 'cash_service') ? 0.4 : 1}">
             <input type="checkbox" checked=${!!edit.permissions[k]}
-              disabled=${lockP && OWNER_ONLY_KEYS.includes(k)}
+              disabled=${(lockP && OWNER_ONLY_KEYS.includes(k)) || (edit.is_minor && k === 'cash_service')}
               onChange=${() => togglePerm(k)} /> ${k}${OWNER_ONLY_KEYS.includes(k) ? ' (P)' : ''}
           </label>
         `)}
-        <button class="primary" onClick=${save} style="margin-top:12px">Simpan</button>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="primary" onClick=${save}>Simpan</button>
+          ${edit.id ? html`<button onClick=${() => resetPin(edit)}>Setel PIN baru</button>` : null}
+        </div>
         ${msg ? html`<p>${msg}</p>` : null}
       </div>
     `;
@@ -297,7 +324,8 @@ function MembersScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers }) {
+function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers, onToggleMode, onChangeMyPin }) {
+  const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--navy);color:#fff">
@@ -305,6 +333,9 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMemb
           <${Avatar} member=${member} size=${32} /> <span>${member.nama}</span>
         </button>
         <span style="display:flex;align-items:center;gap:12px">
+          ${canSwitchMode ? html`<button onClick=${onToggleMode} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">
+            Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
+          <button onClick=${onChangeMyPin} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Ganti PIN saya</button>
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
             ? html`<button onClick=${onOpenMembers} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Anggota</button>
               <button onClick=${onOpenDevices} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Perangkat</button>` : null}
@@ -398,9 +429,28 @@ function App() {
     return html`<${MembersScreen} member=${active} onBack=${() => setShowMembers(false)} />`;
   }
 
+  const toggleMode = async () => {
+    const next = active.view_mode === 'lengkap' ? 'sederhana' : 'lengkap';
+    try {
+      await setViewMode(active.id, next);
+      await db.members.update(active.id, { view_mode: next });
+      setActive({ ...active, view_mode: next });
+    } catch (e) { alert(e.message); }
+  };
+
+  const changeMyPin = async () => {
+    const oldPin = prompt('PIN lama Anda:');
+    if (!oldPin) return;
+    const newPin = prompt('PIN baru (4 digit):');
+    if (!newPin) return;
+    if (isWeakPin(newPin)) { alert('PIN terlalu mudah ditebak, pilih yang lain.'); return; }
+    try { await changePin({ memberId: active.id, newPin, oldPin }); alert('PIN berhasil diganti.'); }
+    catch (e) { alert(e.message); }
+  };
+
   return html`<${Home} member=${active} online=${online} offline=${offline}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
-    onOpenMembers=${() => setShowMembers(true)} />`;
+    onOpenMembers=${() => setShowMembers(true)} onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
