@@ -3,13 +3,14 @@
 import { h, render } from 'https://esm.sh/preact@10.23.1';
 import { useEffect, useState, useCallback } from 'https://esm.sh/preact@10.23.1/hooks';
 import htm from 'https://esm.sh/htm@3.1.1';
-import { requestPersistentStorage, correctedNow } from './db.js';
+import { requestPersistentStorage, correctedNow, getMeta } from './db.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
 import {
   listMembers, attemptLogin, getActiveMember, gantiOrang, touchActivity, checkIdleTimeout,
   getLockStatus, IDLE_LOGOUT_MS,
 } from './auth.js';
+import { offlineStatus } from '../../../packages/shared/offline.mjs';
 
 const html = htm.bind(h);
 
@@ -113,7 +114,7 @@ function PinScreen({ member, onBack, onSuccess }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, onGantiOrang }) {
+function Home({ member, online, offline, onGantiOrang }) {
   return html`
     <div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--navy);color:#fff">
@@ -122,6 +123,14 @@ function Home({ member, online, onGantiOrang }) {
         </button>
         <span style=${{ color: online ? '#fff' : 'var(--warn)' }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
       </div>
+      ${offline.level === 'warn' ? html`
+        <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700">
+          Offline ${offline.days} hari. Sambungkan ke internet dalam ${offline.daysLeft} hari lagi agar jualan tidak terkunci.
+        </div>` : null}
+      ${offline.level === 'locked' ? html`
+        <div style="background:var(--danger);color:#fff;padding:8px 16px;font-weight:700">
+          Offline lebih dari 7 hari (BR-OFF-10). Jualan dikunci sampai perangkat tersambung internet.
+        </div>` : null}
       <div style="padding:16px;max-width:480px;margin:0 auto">
         <p style="color:var(--muted)">Kasir, laci, dan menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
       </div>
@@ -135,6 +144,7 @@ function App() {
   const [picking, setPicking] = useState(null); // member yang sedang masukkan PIN
   const [active, setActive] = useState(null);
   const [ready, setReady] = useState(false);
+  const [offline, setOffline] = useState({ days: 0, level: 'none' });
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -164,6 +174,14 @@ function App() {
     return () => { ['pointerdown', 'keydown'].forEach((ev) => window.removeEventListener(ev, onActivity)); clearInterval(t); };
   }, [active]);
 
+  // FR-LOG-05 / BR-OFF-10: hitung lama offline dari kontak server terakhir.
+  useEffect(() => {
+    const tick = async () => setOffline(offlineStatus(await getMeta('last_server_contact')));
+    tick();
+    const t = setInterval(tick, 60000);
+    return () => clearInterval(t);
+  }, []);
+
   if (!ready) return html`<div style="padding:24px">Memuat…</div>`;
 
   if (!active) {
@@ -174,7 +192,7 @@ function App() {
     return html`<${PhotoPicker} members=${members} onPick=${setPicking} />`;
   }
 
-  return html`<${Home} member=${active} online=${online} onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} />`;
+  return html`<${Home} member=${active} online=${online} offline=${offline} onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

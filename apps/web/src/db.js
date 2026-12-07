@@ -59,3 +59,11 @@ export async function recordServerTime(serverTimeIso) {
 export async function enqueueOutbox(record) {
   return db.outbox.add({ ...record, status: 'pending', created_at: new Date().toISOString() });
 }
+
+/** BR-LOG-06: perangkat dicabut -> hapus semua data lokal (dipanggil saat RPC apa pun
+ *  mengembalikan DEVICE_REVOKED, setelah antrean terkirim/dibuang). Memaksa pendaftaran ulang. */
+export async function wipeLocalData() {
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all(db.tables.map((t) => t.clear()));
+  });
+}
