@@ -13,6 +13,8 @@ import {
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired } from './pairing.js';
 import { createInvite, listRequested, approveInvite } from './devices.js';
+import { listMembersRemote, saveMember, listActivityLog } from './members.js';
+import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } from '../../../packages/shared/roles.mjs';
 
 const html = htm.bind(h);
 
@@ -203,8 +205,99 @@ function DevicesScreen({ member, onBack }) {
   `;
 }
 
+const ROLE_OPTIONS = ['pemilik', 'kerabat', 'pegawai', 'pembantu'];
+
+function emptyMember(role = 'pegawai') {
+  return { nama: '', role, permissions: { ...ROLE_PRESETS[role] }, drawer_mode: defaultDrawerModeFor(role), active: true };
+}
+
+/** MS-1.5 / FR-USR-01: kelola anggota, peran, izin. FR-USR-04 AC1: log aktivitas. */
+function MembersScreen({ member, onBack }) {
+  const [list, setList] = useState([]);
+  const [edit, setEdit] = useState(null); // member sedang diedit/ditambah
+  const [log, setLog] = useState(null);
+  const [msg, setMsg] = useState(null);
+
+  const refresh = async () => {
+    const pin = prompt('Masukkan PIN Anda untuk memuat daftar anggota:');
+    if (!pin) return;
+    try { setList(await listMembersRemote(member.id, pin)); setMsg(null); } catch (e) { setMsg(e.message); }
+  };
+
+  const save = async () => {
+    const pin = prompt('Masukkan PIN Anda untuk menyimpan:');
+    if (!pin) return;
+    try { await saveMember(member.id, pin, edit); setEdit(null); setMsg('Tersimpan.'); await refresh(); }
+    catch (e) { setMsg(e.message); }
+  };
+
+  const loadLog = async () => {
+    const pin = prompt('Masukkan PIN Anda untuk melihat log aktivitas:');
+    if (!pin) return;
+    try { setLog(await listActivityLog(member.id, pin)); } catch (e) { setMsg(e.message); }
+  };
+
+  const setRole = (role) => setEdit((m) => ({ ...m, role, permissions: { ...ROLE_PRESETS[role] }, drawer_mode: defaultDrawerModeFor(role) }));
+  const togglePerm = (k) => setEdit((m) => ({ ...m, permissions: { ...m.permissions, [k]: !m.permissions[k] } }));
+
+  if (edit) {
+    const lockP = edit.role !== 'pemilik';
+    return html`
+      <div style="padding:16px;max-width:480px;margin:0 auto">
+        <button onClick=${() => setEdit(null)} style="min-height:auto;border:none">← Batal</button>
+        <h2>${edit.id ? 'Ubah anggota' : 'Tambah anggota'}</h2>
+        <label>Nama<br/><input value=${edit.nama} onInput=${(e) => setEdit({ ...edit, nama: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Peran<br/>
+          <select value=${edit.role} onChange=${(e) => setRole(e.target.value)}>
+            ${ROLE_OPTIONS.map((r) => html`<option value=${r}>${r}</option>`)}
+          </select>
+        </label>
+        <label style="display:block;margin-top:8px">Laci<br/>
+          <select value=${edit.drawer_mode} onChange=${(e) => setEdit({ ...edit, drawer_mode: e.target.value })}>
+            <option value="bersama">Laci bersama</option>
+            <option value="pribadi">Laci pribadi</option>
+          </select>
+        </label>
+        <h3>Izin</h3>
+        ${PERMISSION_KEYS.map((k) => html`
+          <label style="display:flex;align-items:center;gap:8px;opacity:${lockP && OWNER_ONLY_KEYS.includes(k) ? 0.4 : 1}">
+            <input type="checkbox" checked=${!!edit.permissions[k]}
+              disabled=${lockP && OWNER_ONLY_KEYS.includes(k)}
+              onChange=${() => togglePerm(k)} /> ${k}${OWNER_ONLY_KEYS.includes(k) ? ' (P)' : ''}
+          </label>
+        `)}
+        <button class="primary" onClick=${save} style="margin-top:12px">Simpan</button>
+        ${msg ? html`<p>${msg}</p>` : null}
+      </div>
+    `;
+  }
+
+  return html`
+    <div style="padding:16px;max-width:480px;margin:0 auto">
+      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <h2>Anggota</h2>
+      <button onClick=${refresh}>Muat ulang</button>
+      <button class="primary" onClick=${() => setEdit(emptyMember())}>Tambah anggota</button>
+      ${list.map((m) => html`
+        <div key=${m.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0">
+          <span>${m.nama} <small style="color:var(--muted)">(${m.role}${m.active ? '' : ', nonaktif'})</small></span>
+          <button onClick=${() => setEdit(m)}>Ubah</button>
+        </div>
+      `)}
+      <h3>Log aktivitas</h3>
+      <button onClick=${loadLog}>Muat log</button>
+      ${(log || []).map((a) => html`
+        <div key=${a.id} style="font-size:0.85em;border-bottom:1px solid var(--line);padding:4px 0">
+          ${new Date(a.occurred_at).toLocaleString()} — ${a.action} ${a.entity}
+        </div>
+      `)}
+      ${msg ? html`<p>${msg}</p>` : null}
+    </div>
+  `;
+}
+
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, onGantiOrang, onOpenDevices }) {
+function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers }) {
   return html`
     <div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--navy);color:#fff">
@@ -213,7 +306,8 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices }) {
         </button>
         <span style="display:flex;align-items:center;gap:12px">
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
-            ? html`<button onClick=${onOpenDevices} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Perangkat</button>` : null}
+            ? html`<button onClick=${onOpenMembers} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Anggota</button>
+              <button onClick=${onOpenDevices} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Perangkat</button>` : null}
           <span style=${{ color: online ? '#fff' : 'var(--warn)' }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
         </span>
       </div>
@@ -241,6 +335,7 @@ function App() {
   const [offline, setOffline] = useState({ days: 0, level: 'none' });
   const [paired, setPaired] = useState(null); // null = belum dicek
   const [showDevices, setShowDevices] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -299,8 +394,13 @@ function App() {
     return html`<${DevicesScreen} member=${active} onBack=${() => setShowDevices(false)} />`;
   }
 
+  if (showMembers) {
+    return html`<${MembersScreen} member=${active} onBack=${() => setShowMembers(false)} />`;
+  }
+
   return html`<${Home} member=${active} online=${online} offline=${offline}
-    onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)} />`;
+    onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
+    onOpenMembers=${() => setShowMembers(true)} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
