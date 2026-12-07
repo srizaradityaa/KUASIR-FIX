@@ -8,15 +8,16 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 function err(code: string, message: string, status: number) {
   return new Response(JSON.stringify({ error: { code, message } }), { status, headers: { "Content-Type": "application/json" } });
 }
-
 function randomPassword() {
   return crypto.randomUUID() + crypto.randomUUID();
 }
 
 // FR-LOG-01 AC3: pemilik/kerabat (manage_members_settings) menyetujui permintaan 'requested'.
-// Membuat akun Supabase Auth untuk PERANGKAT (bukan anggota) -- KP-06/BR-LOG-01: peran device,
-// app_metadata {role:'device', toko_id, device_id}. Kredensial diserahkan lewat device-invite-poll
-// (dipanggil perangkat peminta dengan poll_token), bukan lewat respons ini.
+// PERBAIKAN: caller diautentikasi lewat JWT PERANGKATnya sendiri (devices.auth_user_id),
+// lalu membuktikan diri dgn actor_member_id+pin (langkah PIN server, pola sama dgn
+// member_upsert/device_revoke) -- BUKAN lewat login password (itu cuma utk BR-LOG-10).
+// Membuat akun Supabase Auth untuk PERANGKAT BARU yg diundang (role=device, KP-06/BR-LOG-01).
+// Kredensial diserahkan lewat device-invite-poll (poll_token), bukan lewat respons ini.
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const authHeader = req.headers.get("Authorization") ?? "";
@@ -25,30 +26,35 @@ Deno.serve(async (req: Request) => {
   if (userErr || !userData?.user) return err("UNAUTHENTICATED", "JWT tidak ada/kedaluwarsa", 401);
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
-  const { data: member } = await admin.from("members").select("id, toko_id, role, permissions, active")
-    .eq("auth_user_id", userData.user.id).eq("active", true).maybeSingle();
-  if (!member) return err("PERMISSION_REQUIRED", "bukan anggota toko (login password)", 403);
-  const canManage = member.role === "pemilik" || !!(member.permissions ?? {})["manage_members_settings"];
-  if (!canManage) return err("PERMISSION_REQUIRED", "tidak berizin mengelola anggota/perangkat", 403);
+  const { data: device } = await admin.from("devices").select("id, toko_id, revoked_at")
+    .eq("auth_user_id", userData.user.id).maybeSingle();
+  if (!device || device.revoked_at) return err("DEVICE_REVOKED", "perangkat tidak dikenal/dicabut", 403);
 
   let body: any;
   try { body = await req.json(); } catch { return err("VALIDATION_FAILED", "JSON tidak valid", 422); }
-  const { invite_id, decision } = body ?? {};
-  if (!invite_id || !["approve", "reject"].includes(decision)) {
-    return err("VALIDATION_FAILED", "invite_id dan decision ('approve'|'reject') wajib", 422);
+  const { invite_id, decision, actor_member_id, pin } = body ?? {};
+  if (!invite_id || !["approve", "reject"].includes(decision) || !actor_member_id || !pin) {
+    return err("VALIDATION_FAILED", "invite_id, decision, actor_member_id, pin wajib", 422);
   }
 
+  const { data: actor } = await admin.from("members").select("id, role, permissions, pin_hash, pin_salt, active")
+    .eq("id", actor_member_id).eq("toko_id", device.toko_id).maybeSingle();
+  if (!actor || !actor.active) return err("VALIDATION_FAILED", "anggota tidak ditemukan", 422);
+  const { data: pinOk } = await admin.rpc("verify_member_pin", { pin, hash: actor.pin_hash, salt: actor.pin_salt });
+  if (!pinOk) return err("STEPUP_REQUIRED", "PIN salah", 403);
+  const canManage = actor.role === "pemilik" || !!(actor.permissions ?? {})["manage_members_settings"];
+  if (!canManage) return err("PERMISSION_REQUIRED", "tidak berizin mengelola anggota/perangkat", 403);
+
   const { data: invite } = await admin.from("device_invites").select("id, toko_id, status, requested_device_name")
-    .eq("id", invite_id).eq("toko_id", member.toko_id).maybeSingle();
+    .eq("id", invite_id).eq("toko_id", device.toko_id).maybeSingle();
   if (!invite) return err("VALIDATION_FAILED", "undangan tidak ditemukan", 422);
   if (invite.status !== "requested") return err("VALIDATION_FAILED", `undangan berstatus '${invite.status}', bukan 'requested'`, 422);
 
   if (decision === "reject") {
-    await admin.from("device_invites").update({ status: "rejected", approved_by: member.id, approved_at: new Date().toISOString() }).eq("id", invite.id);
+    await admin.from("device_invites").update({ status: "rejected", approved_by: actor.id, approved_at: new Date().toISOString() }).eq("id", invite.id);
     return new Response(JSON.stringify({ ok: true, status: "rejected" }), { headers: { "Content-Type": "application/json" } });
   }
 
-  // decision === 'approve'
   const deviceLogin = `device-${crypto.randomUUID()}@device.kuasir.local`;
   const devicePassword = randomPassword();
   const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
@@ -57,8 +63,8 @@ Deno.serve(async (req: Request) => {
   if (authErr || !authUser?.user) return err("VALIDATION_FAILED", authErr?.message ?? "gagal membuat akun perangkat", 422);
 
   const { data: deviceRow, error: deviceErr } = await admin.from("devices").insert({
-    toko_id: member.toko_id, nama: invite.requested_device_name ?? "Perangkat",
-    code: authUser.user.id.slice(0, 8), auth_user_id: authUser.user.id, approved_by: member.id,
+    toko_id: device.toko_id, nama: invite.requested_device_name ?? "Perangkat",
+    code: authUser.user.id.slice(0, 8), auth_user_id: authUser.user.id, approved_by: actor.id,
   }).select("id").single();
   if (deviceErr) {
     await admin.auth.admin.deleteUser(authUser.user.id);
@@ -66,16 +72,16 @@ Deno.serve(async (req: Request) => {
   }
 
   await admin.auth.admin.updateUserById(authUser.user.id, {
-    app_metadata: { role: "device", toko_id: member.toko_id, device_id: deviceRow.id },
+    app_metadata: { role: "device", toko_id: device.toko_id, device_id: deviceRow.id },
   });
 
   await admin.from("device_invites").update({
     status: "approved", device_id: deviceRow.id, device_login: deviceLogin, pending_password: devicePassword,
-    approved_by: member.id, approved_at: new Date().toISOString(),
+    approved_by: actor.id, approved_at: new Date().toISOString(),
   }).eq("id", invite.id);
 
   await admin.from("audit_log").insert({
-    toko_id: member.toko_id, member_id: member.id, action: "device-invite-approve",
+    toko_id: device.toko_id, member_id: actor.id, action: "device-invite-approve",
     entity: "devices", entity_id: deviceRow.id, data: { invite_id: invite.id },
   });
 

@@ -8,30 +8,49 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 function err(code: string, message: string, status: number) {
   return new Response(JSON.stringify({ error: { code, message } }), { status, headers: { "Content-Type": "application/json" } });
 }
-
 function randomCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
+// PERBAIKAN: sebelumnya fungsi ini mengharuskan caller login PASSWORD (members.auth_user_id
+// = jwt.sub), padahal sehari-hari pemilik/kerabat beroperasi lewat JWT PERANGKATnya sendiri
+// (KP-06) dan membuktikan diri dgn langkah PIN server (pola yang sama dgn member_upsert/
+// device_revoke), bukan password. Password login HANYA untuk BR-LOG-10 "pulihkan ke
+// perangkat baru" (device-register-owner), bukan jalur sehari-hari ini.
 Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const authHeader = req.headers.get("Authorization") ?? "";
   const caller = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
   const { data: userData, error: userErr } = await caller.auth.getUser();
   if (userErr || !userData?.user) return err("UNAUTHENTICATED", "JWT tidak ada/kedaluwarsa", 401);
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
-  const { data: member } = await admin.from("members").select("id, toko_id, role").eq("auth_user_id", userData.user.id).eq("active", true).maybeSingle();
-  if (!member) return err("PERMISSION_REQUIRED", "bukan anggota toko (login password)", 403);
+  const { data: device } = await admin.from("devices").select("id, toko_id, revoked_at")
+    .eq("auth_user_id", userData.user.id).maybeSingle();
+  if (!device || device.revoked_at) return err("DEVICE_REVOKED", "perangkat tidak dikenal/dicabut", 403);
+
+  let body: any;
+  try { body = await req.json(); } catch { return err("VALIDATION_FAILED", "JSON tidak valid", 422); }
+  const { actor_member_id, pin } = body ?? {};
+  if (!actor_member_id || !pin) return err("VALIDATION_FAILED", "actor_member_id dan pin wajib", 422);
+
+  const { data: actor } = await admin.from("members").select("id, role, permissions, pin_hash, pin_salt, active")
+    .eq("id", actor_member_id).eq("toko_id", device.toko_id).maybeSingle();
+  if (!actor || !actor.active) return err("VALIDATION_FAILED", "anggota tidak ditemukan", 422);
+  const { data: pinOk } = await admin.rpc("verify_member_pin", { pin, hash: actor.pin_hash, salt: actor.pin_salt });
+  if (!pinOk) return err("STEPUP_REQUIRED", "PIN salah", 403);
+  const canManage = actor.role === "pemilik" || !!(actor.permissions ?? {})["manage_members_settings"];
+  if (!canManage) return err("PERMISSION_REQUIRED", "tidak berizin mengundang perangkat", 403);
 
   let code = "";
   for (let i = 0; i < 10; i++) {
     code = randomCode();
-    const { data: clash } = await admin.from("device_invites").select("id").eq("toko_id", member.toko_id).eq("code", code).in("status", ["open", "requested"]).maybeSingle();
+    const { data: clash } = await admin.from("device_invites").select("id").eq("toko_id", device.toko_id).eq("code", code).in("status", ["open", "requested"]).maybeSingle();
     if (!clash) break;
   }
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
   const { data: invite, error } = await admin.from("device_invites").insert({
-    toko_id: member.toko_id, code, expires_at: expiresAt, status: "open", created_by: member.id,
+    toko_id: device.toko_id, code, expires_at: expiresAt, status: "open", created_by: actor.id,
   }).select("id, token").single();
   if (error) return err("VALIDATION_FAILED", error.message, 422);
 

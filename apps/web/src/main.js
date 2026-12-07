@@ -3,7 +3,7 @@
 import { h, render } from 'https://esm.sh/preact@10.23.1';
 import { useEffect, useState, useCallback } from 'https://esm.sh/preact@10.23.1/hooks';
 import htm from 'https://esm.sh/htm@3.1.1';
-import { requestPersistentStorage, correctedNow, getMeta } from './db.js';
+import { requestPersistentStorage, getMeta, setMeta } from './db.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
 import {
@@ -11,6 +11,8 @@ import {
   getLockStatus, IDLE_LOGOUT_MS,
 } from './auth.js';
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
+import { requestJoin, pollJoin, finishPairing, isPaired } from './pairing.js';
+import { createInvite, listRequested, approveInvite } from './devices.js';
 
 const html = htm.bind(h);
 
@@ -113,15 +115,107 @@ function PinScreen({ member, onBack, onSuccess }) {
   `;
 }
 
+/** FR-LOG-01 AC2 (sisi perangkat baru): masukkan kode, tunggu persetujuan pemilik. */
+function PairingScreen({ onPaired, onSkipDev }) {
+  const [code, setCode] = useState('');
+  const [status, setStatus] = useState('idle'); // idle|requesting|waiting|rejected|error
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  const submit = async () => {
+    setStatus('requesting'); setErrorMsg(null);
+    try {
+      const { request_id, poll_token } = await requestJoin(code.trim(), 'Perangkat baru');
+      setStatus('waiting');
+      const tick = async () => {
+        const r = await pollJoin(request_id, poll_token);
+        if (r.status === 'pending') { setTimeout(tick, 3000); return; }
+        if (r.status === 'approved') { await finishPairing(r.login, r.password); onPaired(); return; }
+        if (r.status === 'rejected') { setStatus('rejected'); return; }
+        setStatus('error'); setErrorMsg(`Status: ${r.status}`);
+      };
+      tick();
+    } catch (e) {
+      setStatus('error'); setErrorMsg(e.message);
+    }
+  };
+
+  return html`
+    <div style="padding:24px 16px;text-align:center;max-width:420px;margin:0 auto">
+      <h2>Gabungkan perangkat ini</h2>
+      <p style="color:var(--muted)">Minta kode 6 digit dari pemilik toko, lalu masukkan di sini.</p>
+      <input value=${code} onInput=${(e) => setCode(e.target.value)} maxlength="6" inputmode="numeric"
+        placeholder="123456" style="text-align:center;font-size:28px;letter-spacing:8px;width:100%;margin:12px 0" />
+      <button class="primary main" style="width:100%" disabled=${status === 'requesting' || status === 'waiting' || code.length !== 6} onClick=${submit}>
+        ${status === 'waiting' ? 'Menunggu persetujuan pemilik…' : 'Gabung'}
+      </button>
+      ${status === 'rejected' ? html`<p style="color:var(--danger)">Permintaan ditolak pemilik.</p>` : null}
+      ${status === 'error' ? html`<p style="color:var(--danger)">${errorMsg}</p>` : null}
+      <p style="margin-top:24px"><button onClick=${onSkipDev} style="min-height:auto;border:none;color:var(--muted)">Lewati (mode latihan, data lokal saja)</button></p>
+    </div>
+  `;
+}
+
+/** Layar "Perangkat" (pemilik/kerabat): buat kode undangan + setujui permintaan (FR-LOG-01). */
+function DevicesScreen({ member, onBack }) {
+  const [code, setCode] = useState(null);
+  const [pending, setPending] = useState([]);
+  const [msg, setMsg] = useState(null);
+
+  const refresh = async () => {
+    const pin = prompt('Masukkan PIN Anda untuk memuat daftar permintaan:');
+    if (!pin) return;
+    try { setPending(await listRequested(member.id, pin)); } catch (e) { setMsg(e.message); }
+  };
+
+  const makeInvite = async () => {
+    const pin = prompt('Masukkan PIN Anda untuk membuat kode undangan:');
+    if (!pin) return;
+    try { const r = await createInvite(member.id, pin); setCode(r); } catch (e) { setMsg(e.message); }
+  };
+
+  const decide = async (inviteId, decision) => {
+    const pin = prompt('Masukkan PIN Anda untuk mengonfirmasi:');
+    if (!pin) return;
+    try { await approveInvite(member.id, pin, inviteId, decision); setMsg('Selesai.'); await refresh(); }
+    catch (e) { setMsg(e.message); }
+  };
+
+  return html`
+    <div style="padding:16px;max-width:480px;margin:0 auto">
+      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <h2>Perangkat</h2>
+      <button class="primary" onClick=${makeInvite}>Buat kode undangan</button>
+      ${code ? html`<p style="font-size:32px;font-weight:900;letter-spacing:8px;text-align:center">${code.code}</p>
+        <p style="color:var(--muted)">Berlaku 15 menit, sekali pakai.</p>` : null}
+      <h3>Permintaan menunggu</h3>
+      <button onClick=${refresh}>Muat ulang</button>
+      ${pending.map((p) => html`
+        <div key=${p.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0">
+          <span>${p.requested_device_name}</span>
+          <span>
+            <button class="primary" onClick=${() => decide(p.id, 'approve')}>Setujui</button>
+            <button class="danger" onClick=${() => decide(p.id, 'reject')}>Tolak</button>
+          </span>
+        </div>
+      `)}
+      ${msg ? html`<p>${msg}</p>` : null}
+    </div>
+  `;
+}
+
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, onGantiOrang }) {
+function Home({ member, online, offline, onGantiOrang, onOpenDevices }) {
   return html`
     <div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--navy);color:#fff">
         <button onClick=${onGantiOrang} style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:#fff;min-height:auto">
           <${Avatar} member=${member} size=${32} /> <span>${member.nama}</span>
         </button>
-        <span style=${{ color: online ? '#fff' : 'var(--warn)' }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
+        <span style="display:flex;align-items:center;gap:12px">
+          ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
+            ? html`<button onClick=${onOpenDevices} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Perangkat</button>` : null}
+          <span style=${{ color: online ? '#fff' : 'var(--warn)' }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
+        </span>
       </div>
       ${offline.level === 'warn' ? html`
         <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700">
@@ -145,12 +239,16 @@ function App() {
   const [active, setActive] = useState(null);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState({ days: 0, level: 'none' });
+  const [paired, setPaired] = useState(null); // null = belum dicek
+  const [showDevices, setShowDevices] = useState(false);
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
   useEffect(() => {
     (async () => {
       await requestPersistentStorage();
+      const devSkip = await getMeta('dev_skip_pairing', false);
+      setPaired((await isPaired()) || devSkip);
       await seedDemoMembersIfEmpty();
       await refreshMembers();
       setActive(await getActiveMember());
@@ -184,6 +282,11 @@ function App() {
 
   if (!ready) return html`<div style="padding:24px">Memuat…</div>`;
 
+  if (!paired) {
+    return html`<${PairingScreen} onPaired=${() => setPaired(true)}
+      onSkipDev=${async () => { await setMeta('dev_skip_pairing', true); setPaired(true); }} />`;
+  }
+
   if (!active) {
     if (picking) {
       return html`<${PinScreen} member=${picking} onBack=${() => setPicking(null)}
@@ -192,7 +295,12 @@ function App() {
     return html`<${PhotoPicker} members=${members} onPick=${setPicking} />`;
   }
 
-  return html`<${Home} member=${active} online=${online} offline=${offline} onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} />`;
+  if (showDevices) {
+    return html`<${DevicesScreen} member=${active} onBack=${() => setShowDevices(false)} />`;
+  }
+
+  return html`<${Home} member=${active} online=${online} offline=${offline}
+    onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

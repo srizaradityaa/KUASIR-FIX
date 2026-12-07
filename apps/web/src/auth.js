@@ -4,6 +4,7 @@
 // memverifikasi keaslian member_id, hanya izinnya.
 import { db, getMeta, setMeta } from './db.js';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
+import { supabase } from './supabase.js';
 
 const LOCK_AFTER_FAILS = 5;
 const LOCK_MS = 5 * 60 * 1000;
@@ -59,6 +60,9 @@ export async function attemptLogin(memberId, pin) {
   await setMeta('active_member_id', memberId);
   await setMeta('session_started_at', new Date().toISOString());
   await setMeta('last_activity_at', new Date().toISOString());
+  // MS-1.3 syarat lulus: device_members terisi saat anggota pertama masuk. Offline-tolerant:
+  // gagal diam-diam (coba lagi login berikutnya) -- verifikasi PIN di atas sudah lokal/sah.
+  supabase.rpc('member_touch_login', { p_member_id: memberId }).catch(() => {});
   return { ok: true, member };
 }
 
