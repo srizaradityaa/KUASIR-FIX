@@ -1,17 +1,21 @@
-/* Token desain "Kontras tegas" (UI-UX_dan_wireframe.md §2, nilai mengikat, bukan perkiraan).
-   Font Archivo self-host BELUM dikerjakan -- perlu unduh berkas woff2, tidak bisa diakses
-   dari sandbox build ini (hanya registry paket yang diizinkan). Fallback system-ui dipakai
-   sementara; diberi catatan sebagai penyimpangan terbuka sampai sesi dgn akses jaringan penuh. */
+/* Token desain "Biru pastel + abu-abu, minimalis-modern" (UI-UX_dan_wireframe.md §2.1,
+   diperbarui 2026-12-08 atas permintaan pengguna -- menggantikan arah "Kontras tegas" lama,
+   warna TIDAK lagi mengikuti hex lama di dokumen; ukuran target sentuh/skala huruf tetap sama
+   krn itu syarat aksesibilitas lansia, bukan soal selera warna).
+   Font Archivo self-host BELUM dikerjakan -- perlu unduh woff2, tak bisa diakses dari sandbox
+   build ini (hanya registry paket diizinkan). Fallback system-ui dipakai sementara. */
 :root {
-  --bg: #ffffff;
-  --ink: #0b0f1a;
-  --line: #0b0f1a;
-  --navy: #0a1f5c;
-  --navy-2: #132d7a;
-  --go: #16c75a;
-  --warn: #ffd21f;
-  --danger: #e5372b;
-  --muted: #6b7280;
+  --bg: #f2f5fa;        /* kanvas abu-biru pastel lembut */
+  --surface: #ffffff;   /* kartu/panel */
+  --surface-alt: #e7ecf4; /* panel sekunder abu-biru pastel */
+  --ink: #20242e;       /* teks utama, kontras kuat di atas bg/surface */
+  --line: #d6deea;      /* tepi lembut */
+  --navy: #3b5ba5;      /* aksen biru utama: bar bawah, tab aktif, panel keranjang */
+  --navy-2: #4a6cc0;    /* permukaan sekunder di panel navy */
+  --go: #4fcb89;        /* tombol BAYAR/SELESAI (hijau pastel) */
+  --warn: #ffc94d;      /* status OFFLINE, angka kembalian (kuning pastel) */
+  --danger: #e2574c;    /* hapus/batalkan (merah pastel) */
+  --muted: #717b8c;     /* teks bantu (hanya >= 18px, spt sebelumnya) */
   /* alias lama dipakai oleh bbrp layar awal; akan dibersihkan saat layar itu ditulis ulang */
   --fg: var(--ink);
   --border: var(--line);
@@ -23,17 +27,22 @@
   --touch-min: 56px;
   --touch-main: 64px;
   --radius: 14px;
-  --edge: 3px;
+  --edge: 2px;
+  --shadow-sm: 0 1px 2px rgba(32, 36, 46, 0.06), 0 1px 1px rgba(32, 36, 46, 0.04);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0f1a; --ink: #ffffff; --line: #ffffff; --navy: #132d7a; --navy-2: #1b3a9c;
+    --bg: #171b24; --surface: #20242e; --surface-alt: #262c3a; --ink: #eef1f6; --line: #333a4a;
+    --navy: #5b7fc7; --navy-2: #6c8ed6;
     --fg: var(--ink); --border: var(--line); --accent-fg: #0b0f1a;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0b0f1a; --ink: #ffffff; --line: #ffffff; --navy: #132d7a; --navy-2: #1b3a9c;
+  --bg: #171b24; --surface: #20242e; --surface-alt: #262c3a; --ink: #eef1f6; --line: #333a4a;
+  --navy: #5b7fc7; --navy-2: #6c8ed6;
   --fg: var(--ink); --border: var(--line); --accent-fg: #0b0f1a;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -47,13 +56,25 @@ button, input, select {
   font-size: inherit;
   border-radius: var(--radius);
   border: var(--edge) solid var(--line);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--fg);
 }
-button { cursor: pointer; font-weight: 700; }
-button.primary { background: var(--go); color: #0b0f1a; border-color: var(--go); }
+button {
+  cursor: pointer; font-weight: 700; box-shadow: var(--shadow-sm);
+  transition: transform 80ms ease, filter 80ms ease, box-shadow 80ms ease;
+}
+/* Active state (ditekan/diklik): tombol "masuk ke dalam" + warna menggelap sedikit. */
+button:active {
+  transform: translateY(1px) scale(0.98);
+  filter: brightness(0.90);
+  box-shadow: inset 0 1px 2px rgba(32, 36, 46, 0.18);
+}
+button:disabled { cursor: not-allowed; filter: grayscale(0.4) opacity(0.6); transform: none; }
+
+button.primary { background: var(--go); color: var(--ink); border-color: var(--go); }
 button.primary.main { min-height: var(--touch-main); font-size: calc(28px * var(--font-scale)); text-transform: uppercase; }
-button.danger { color: var(--danger); border-color: var(--danger); }
+button.danger { background: var(--danger); color: #ffffff; border-color: var(--danger); }
+button.secondary { background: var(--surface-alt); color: var(--ink); border-color: var(--line); }
 
 /* Skala huruf pengguna (UI-UX §2.2): Normal 0,9x; Besar 1x (bawaan); Sangat besar 1,2x. */
 [data-font="normal"] { --font-scale: 0.9; }

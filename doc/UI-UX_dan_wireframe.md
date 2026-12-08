@@ -3,6 +3,8 @@
 
 Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warung - Kontras tegas", "Bayar & kembalian", "Kembalian receh", "Kasir (HP)") tidak ada di repositori ini. Yang mengikat adalah token, aturan, dan wireframe di dokumen ini; bila mockup ditemukan kembali dan berbeda, dokumen ini yang berlaku.
 
+> **Perubahan 2026-12-08 (permintaan pengguna):** palet warna di §2.1 diganti ke **"Biru pastel + abu-abu, minimalis-modern"** -- menggantikan hex "Kontras tegas" lama. Tata letak, ukuran target sentuh, skala huruf, dan 10 prinsip di §1 TETAP berlaku tanpa perubahan (itu syarat aksesibilitas lansia, bukan soal warna). Ditambahkan syarat **active/pressed state**: setiap tombol wajib terlihat "masuk ke dalam" (translasi 1px + skala 0,98) dan warnanya menggelap (brightness 0,90) saat ditekan/diklik.
+
 **Perangkat utama: HP Android portrait (393 × 764).** Tablet dan desktop memakai tata letak yang sama dengan ruang lebih luas. Wireframe tablet di bawah tetap berlaku untuk tablet.
 
 ---
@@ -19,20 +21,25 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 9. **Satu tangan.** Di HP, tombol utama di sepertiga bawah layar.
 10. **Tidak monoton.** Warna strip kategori memberi irama visual tanpa mengurangi keterbacaan.
 
-## 2. Token Desain (Kontras tegas)
+## 2. Token Desain (Biru pastel + abu-abu, minimalis-modern)
 ### 2.1 Warna
 | Token | Hex | Pemakaian |
 |---|---|---|
-| `bg` | #FFFFFF | Latar utama |
-| `ink` / `line` | #0B0F1A | Teks utama, tepi tebal |
-| `navy` | #0A1F5C | Panel keranjang, bar bawah HP, tab aktif |
-| `navy-2` | #132D7A | Permukaan sekunder di panel navy |
-| `go` | #16C75A | Tombol BAYAR, SELESAI |
-| `warn` | #FFD21F | Status OFFLINE, angka kembalian di panel navy, pilihan terpilih |
-| `danger` | #E5372B | Hapus, batalkan, selisih kurang |
-| `muted` | #6B7280 | Teks bantu (hanya ≥ 18 px) |
+| `bg` | #F2F5FA | Latar utama (abu-biru pastel lembut) |
+| `surface` | #FFFFFF | Kartu/panel |
+| `surface-alt` | #E7ECF4 | Panel sekunder, tombol sekunder |
+| `ink` | #20242E | Teks utama, tepi tebal |
+| `line` | #D6DEEA | Tepi lembut |
+| `navy` | #3B5BA5 | Panel keranjang, bar bawah HP, tab aktif (aksen biru utama) |
+| `navy-2` | #4A6CC0 | Permukaan sekunder di panel navy |
+| `go` | #4FCB89 | Tombol BAYAR, SELESAI (hijau pastel, teks `ink`) |
+| `warn` | #FFC94D | Status OFFLINE, angka kembalian di panel navy, pilihan terpilih (kuning pastel, teks `ink`) |
+| `danger` | #E2574C | Hapus, batalkan, selisih kurang (merah pastel, teks putih) |
+| `muted` | #717B8C | Teks bantu (hanya ≥ 18 px) |
 
-**Tema gelap** (opsional): `bg` #0B0F1A, `ink` #FFFFFF, `navy` #132D7A, aksen `go`/`warn`/`danger` sama; kontras tetap ≥ 7:1 untuk angka uang.
+**Active/pressed state (wajib, semua tombol):** saat ditekan/diklik, tombol bertransformasi `translateY(1px) scale(0.98)` (terlihat masuk ke dalam) dan `filter: brightness(0.90)` (warna menggelap), transisi ≤ 100ms. Tombol nonaktif: `grayscale(0.4) opacity(0.6)`, tanpa efek tekan.
+
+**Tema gelap** (opsional): `bg` #171B24, `surface` #20242E, `surface-alt` #262C3A, `ink` #EEF1F6, `line` #333A4A, `navy` #5B7FC7, `navy-2` #6C8ED6; kontras tetap dijaga tinggi untuk angka uang (teks besar/tebal di atas permukaan solid, bukan rasio 7:1 literal "Kontras tegas" lama, tapi tujuannya sama: tetap terbaca jelas bagi lansia).
 
 Warna strip kategori (contoh): Beras #F5C400 · Minyak #E8A317 · Gula #2F6FED · Mie #E5372B · Rokok #8B5A2B. Pemilik dapat memilih dari palet 10 warna yang sudah diuji kontrasnya.
 
