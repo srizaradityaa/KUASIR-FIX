@@ -19,6 +19,8 @@ import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } 
 import {
   listCategories, upsertCategory, listProducts, upsertProduct, duplicateProduct, setArchived,
   listProductUnits, upsertProductUnit, removeProductUnit,
+  ensureDefaultPriceList, listPriceTiers, upsertPriceTier, removePriceTier,
+  listPromoPrices, upsertPromoPrice, removePromoPrice,
 } from './products.js';
 import { formatStock, quickWeighSteps } from '../../../packages/shared/money.mjs';
 
@@ -343,6 +345,11 @@ function ProductsScreen({ member, onBack }) {
   const [edit, setEdit] = useState(null);
   const [units, setUnits] = useState([]); // satuan tambahan produk yg sedang diedit (MS-2.2)
   const [newUnit, setNewUnit] = useState({ nama: '', factor: '', price: '' });
+  const [pricingUnit, setPricingUnit] = useState(null); // unit sedang dikelola harga/promo-nya (MS-2.3)
+  const [tiers, setTiers] = useState([]);
+  const [promos, setPromos] = useState([]);
+  const [newTier, setNewTier] = useState({ min_qty: '', price: '' });
+  const [newPromo, setNewPromo] = useState({ nama: '', price: '', starts_at: '', ends_at: '' });
   const [msg, setMsg] = useState(null);
   const canManage = member.role === 'pemilik' || !!member.permissions?.manage_products;
 
@@ -387,6 +394,7 @@ function ProductsScreen({ member, onBack }) {
     setEdit({ ...p, price: unit?.price ?? 0, min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '', barcodes: bcs.map((b) => b.barcode).join(', ') });
     setUnits(p.id ? await listProductUnits(p.id) : []);
     setNewUnit({ nama: '', factor: '', price: '' });
+    setPricingUnit(null);
   };
 
   const addUnit = async () => {
@@ -399,6 +407,31 @@ function ProductsScreen({ member, onBack }) {
   };
   const delUnit = async (id) => {
     try { await removeProductUnit(member, id); setUnits(await listProductUnits(edit.id)); } catch (e) { setMsg(e.message); }
+  };
+
+  const openPricing = async (unit) => {
+    setPricingUnit(unit);
+    const defaultList = await ensureDefaultPriceList();
+    setTiers((await listPriceTiers(unit.id)).map((t) => ({ ...t, isBase: t.price_list_id === defaultList.id && t.min_qty === 1 })));
+    setPromos(await listPromoPrices(unit.id));
+    setNewTier({ min_qty: '', price: '' });
+    setNewPromo({ nama: '', price: '', starts_at: '', ends_at: '' });
+  };
+  const addTier = async () => {
+    try {
+      const defaultList = await ensureDefaultPriceList();
+      await upsertPriceTier(member, pricingUnit.id, { price_list_id: defaultList.id, min_qty: newTier.min_qty, price: newTier.price });
+      await openPricing(pricingUnit);
+    } catch (e) { setMsg(e.message); }
+  };
+  const delTier = async (t) => {
+    try { await removePriceTier(member, t.id, { isDefaultBaseTier: t.isBase }); await openPricing(pricingUnit); } catch (e) { setMsg(e.message); }
+  };
+  const addPromo = async () => {
+    try { await upsertPromoPrice(member, pricingUnit.id, newPromo); await openPricing(pricingUnit); } catch (e) { setMsg(e.message); }
+  };
+  const delPromo = async (id) => {
+    try { await removePromoPrice(member, id); await openPricing(pricingUnit); } catch (e) { setMsg(e.message); }
   };
 
   const doDuplicate = async (id) => {
@@ -448,7 +481,10 @@ function ProductsScreen({ member, onBack }) {
         ${units.map((u) => html`
           <div key=${u.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0">
             <span>${u.nama} = ${u.factor} ${edit.base_unit}${u.is_default ? ' (dasar)' : ''} · Rp${u.price.toLocaleString('id-ID')}</span>
-            ${!u.is_default ? html`<button class="link-danger" onClick=${() => delUnit(u.id)}>Hapus</button>` : null}
+            <span style="display:flex;gap:6px">
+              <button style="min-height:auto" onClick=${() => openPricing(u)}>Harga</button>
+              ${!u.is_default ? html`<button class="link-danger" onClick=${() => delUnit(u.id)}>Hapus</button>` : null}
+            </span>
           </div>
         `)}
         <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
@@ -457,6 +493,38 @@ function ProductsScreen({ member, onBack }) {
           <input type="number" placeholder="harga" value=${newUnit.price} onInput=${(e) => setNewUnit({ ...newUnit, price: e.target.value })} style="width:110px" />
           <button onClick=${addUnit}>Tambah satuan</button>
         </div>
+
+        ${pricingUnit ? html`
+          <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px">
+            <div style="display:flex;justify-content:space-between"><h4>Harga: ${pricingUnit.nama}</h4><button style="min-height:auto" onClick=${() => setPricingUnit(null)}>Tutup</button></div>
+            <p style="color:var(--muted);font-size:0.85em">Grosir bertingkat (BR-HRG-02): tambah jumlah minimum di atas 1 utk harga lebih murah.</p>
+            ${tiers.map((t) => html`
+              <div key=${t.id} style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0">
+                <span>Min ${t.min_qty} → Rp${t.price.toLocaleString('id-ID')}${t.isBase ? ' (eceran dasar)' : ''}</span>
+                ${!t.isBase ? html`<button class="link-danger" onClick=${() => delTier(t)}>Hapus</button>` : null}
+              </div>
+            `)}
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+              <input type="number" placeholder="min. jumlah" value=${newTier.min_qty} onInput=${(e) => setNewTier({ ...newTier, min_qty: e.target.value })} style="width:110px" />
+              <input type="number" placeholder="harga" value=${newTier.price} onInput=${(e) => setNewTier({ ...newTier, price: e.target.value })} style="width:110px" />
+              <button onClick=${addTier}>Tambah tingkat</button>
+            </div>
+            <p style="color:var(--muted);font-size:0.85em;margin-top:10px">Promo berjangka (BR-HRG-05): berlaku otomatis mulai-selesai.</p>
+            ${promos.map((p) => html`
+              <div key=${p.id} style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0">
+                <span>${p.nama ?? 'Promo'}: Rp${p.price.toLocaleString('id-ID')} (${new Date(p.starts_at).toLocaleDateString('id-ID')}–${new Date(p.ends_at).toLocaleDateString('id-ID')})</span>
+                <button class="link-danger" onClick=${() => delPromo(p.id)}>Hapus</button>
+              </div>
+            `)}
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+              <input placeholder="nama promo" value=${newPromo.nama} onInput=${(e) => setNewPromo({ ...newPromo, nama: e.target.value })} style="flex:1;min-width:90px" />
+              <input type="number" placeholder="harga" value=${newPromo.price} onInput=${(e) => setNewPromo({ ...newPromo, price: e.target.value })} style="width:100px" />
+              <input type="datetime-local" value=${newPromo.starts_at} onInput=${(e) => setNewPromo({ ...newPromo, starts_at: e.target.value })} />
+              <input type="datetime-local" value=${newPromo.ends_at} onInput=${(e) => setNewPromo({ ...newPromo, ends_at: e.target.value })} />
+              <button onClick=${addPromo}>Tambah promo</button>
+            </div>
+          </div>
+        ` : null}
       </div>
     `;
   }
@@ -466,7 +534,7 @@ function ProductsScreen({ member, onBack }) {
     <div style="padding:16px;max-width:720px;margin:0 auto">
       <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
       <h2>Produk</h2>
-      ${canManage ? html`<button class="primary" onClick=${() => setEdit(emptyProduct())}>Tambah produk</button>` : null}
+      ${canManage ? html`<button class="primary" onClick=${() => { setEdit(emptyProduct()); setUnits([]); setPricingUnit(null); }}>Tambah produk</button>` : null}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
         <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => setFilter('all')}>Semua</button>
         ${categories.map((c) => html`

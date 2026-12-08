@@ -7,6 +7,7 @@
 import { db, enqueueOutbox, getMeta, setMeta } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { supabase } from './supabase.js';
+import { resolvePrice, activePromoFor } from '../../../packages/shared/pricing.mjs';
 
 async function getTokoId() {
   let id = await getMeta('toko_id');
@@ -166,6 +167,12 @@ export async function upsertProductUnit(member, productId, target) {
   }
   await db.master_product_units.put(row);
   await queueMaster('product_units', row);
+
+  // Harga eceran unit == tingkat min_qty=1 di daftar harga "Umum" (Model data §6.5, BR-HRG-01/02).
+  const defaultList = await ensureDefaultPriceList();
+  const existingBaseTier = (await listPriceTiers(id)).find((t) => t.price_list_id === defaultList.id && t.min_qty === 1);
+  await upsertPriceTier(member, id, { id: existingBaseTier?.id, price_list_id: defaultList.id, min_qty: 1, price: row.price });
+
   return row;
 }
 
@@ -175,6 +182,99 @@ export async function removeProductUnit(member, id) {
   if (!row) return;
   if (row.is_default) throw new Error('VALIDATION_FAILED: satuan dasar tidak bisa dihapus');
   await db.master_product_units.delete(id);
+}
+
+// --- Harga bertingkat & promo (MS-2.3 / FR-PRD-04, BR-HRG-01..06) -------------
+export async function listPriceLists() {
+  return db.master_price_lists.toArray();
+}
+
+/** Daftar harga "Umum" dibuat otomatis sekali per toko (eceran/grosir bawaan, BR-HRG-01/02). */
+export async function ensureDefaultPriceList() {
+  const toko_id = await getTokoId();
+  const existing = (await db.master_price_lists.toArray()).find((l) => l.is_default);
+  if (existing) return existing;
+  const row = { id: uuid7(), toko_id, nama: 'Umum', is_default: true };
+  await db.master_price_lists.put(row);
+  await queueMaster('price_lists', row);
+  return row;
+}
+
+export async function upsertPriceList(member, { id, nama }) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  const toko_id = await getTokoId();
+  const row = { id: id ?? uuid7(), toko_id, nama, is_default: false };
+  await db.master_price_lists.put(row);
+  await queueMaster('price_lists', row);
+  return row;
+}
+
+export async function listPriceTiers(unitId) {
+  return db.master_price_tiers.where('unit_id').equals(unitId).toArray();
+}
+
+/** BR-HRG-02/03: tingkat harga per daftar harga. min_qty=1 di daftar default == harga eceran unit. */
+export async function upsertPriceTier(member, unitId, { id, price_list_id, min_qty, price }) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  const qty = Math.trunc(Number(min_qty));
+  if (!Number.isInteger(qty) || qty < 1) throw new Error('VALIDATION_FAILED: jumlah minimum harus bilangan bulat >= 1');
+  const row = { id: id ?? uuid7(), unit_id: unitId, price_list_id, min_qty: qty, price: Number(price) || 0 };
+  await db.master_price_tiers.put(row);
+  await queueMaster('price_tiers', row);
+  return row;
+}
+
+export async function removePriceTier(member, id, { isDefaultBaseTier = false } = {}) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  if (isDefaultBaseTier) throw new Error('VALIDATION_FAILED: harga eceran dasar tidak bisa dihapus, ubah lewat satuan produk');
+  await db.master_price_tiers.delete(id);
+}
+
+export async function listPromoPrices(unitId) {
+  return db.master_promo_prices.where('unit_id').equals(unitId).toArray();
+}
+
+/** BR-HRG-05: promo berjangka, mulai/selesai otomatis (dicek saat kasir memilih harga, bukan di sini). */
+export async function upsertPromoPrice(member, unitId, { id, price, starts_at, ends_at, nama }) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  if (new Date(starts_at) >= new Date(ends_at)) throw new Error('VALIDATION_FAILED: tanggal selesai promo harus setelah tanggal mulai');
+  const row = { id: id ?? uuid7(), unit_id: unitId, price: Number(price) || 0, starts_at, ends_at, nama: nama ?? null };
+  await db.master_promo_prices.put(row);
+  await queueMaster('promo_prices', row);
+  return row;
+}
+
+export async function removePromoPrice(member, id) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  await db.master_promo_prices.delete(id);
+}
+
+/** FR-PRD-04 / FR-KSR: harga yg berlaku saat ini utk unit+qty+pelanggan (BR-HRG-06). Kasir (MS-2.4+) pakai ini. */
+export async function computePrice(unitId, qty, customer = null) {
+  const [tiers, defaultList, promos] = await Promise.all([
+    listPriceTiers(unitId), ensureDefaultPriceList(), listPromoPrices(unitId),
+  ]);
+  const promo = activePromoFor(promos, Date.now());
+  let customerSpecialPrice = null;
+  if (customer?.id) {
+    const cp = (await db.master_customer_prices.where('customer_id').equals(customer.id).toArray()).find((c) => c.unit_id === unitId);
+    customerSpecialPrice = cp?.price ?? null;
+  }
+  return resolvePrice({
+    qty, tiers, defaultPriceListId: defaultList.id,
+    customerPriceListId: customer?.price_list_id ?? null, customerPriceListName: customer?.price_list_nama ?? null,
+    customerSpecialPrice, activePromoPrice: promo?.price ?? null,
+  });
+}
+
+/** BR-HRG-04: harga khusus satu pelanggan utk satu unit produk. */
+export async function upsertCustomerPrice(member, customerId, unitId, price) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  const existing = (await db.master_customer_prices.where('customer_id').equals(customerId).toArray()).find((c) => c.unit_id === unitId);
+  const row = { id: existing?.id ?? uuid7(), customer_id: customerId, unit_id: unitId, price: Number(price) || 0 };
+  await db.master_customer_prices.put(row);
+  await queueMaster('customer_prices', row);
+  return row;
 }
 
 // --- Barcode tak dikenal (FR-PRD-08) ------------------------------------------
