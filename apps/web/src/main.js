@@ -18,7 +18,9 @@ import { isWeakPin } from '../../../packages/shared/pin.mjs';
 import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } from '../../../packages/shared/roles.mjs';
 import {
   listCategories, upsertCategory, listProducts, upsertProduct, duplicateProduct, setArchived,
+  listProductUnits, upsertProductUnit, removeProductUnit,
 } from './products.js';
+import { formatStock, quickWeighSteps } from '../../../packages/shared/money.mjs';
 
 const html = htm.bind(h);
 
@@ -336,8 +338,11 @@ function ProductsScreen({ member, onBack }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [prices, setPrices] = useState({}); // product_id -> harga satuan dasar
+  const [allUnits, setAllUnits] = useState({}); // product_id -> satuan[] (utk formatStock)
   const [filter, setFilter] = useState('all');
   const [edit, setEdit] = useState(null);
+  const [units, setUnits] = useState([]); // satuan tambahan produk yg sedang diedit (MS-2.2)
+  const [newUnit, setNewUnit] = useState({ nama: '', factor: '', price: '' });
   const [msg, setMsg] = useState(null);
   const canManage = member.role === 'pemilik' || !!member.permissions?.manage_products;
 
@@ -346,11 +351,14 @@ function ProductsScreen({ member, onBack }) {
     setProducts(prods);
     setCategories(cats);
     const priceMap = {};
+    const unitMap = {};
     for (const p of prods) {
-      const unit = await db.master_product_units.where('product_id').equals(p.id).first();
-      priceMap[p.id] = unit?.price ?? 0;
+      const us = await listProductUnits(p.id);
+      unitMap[p.id] = us;
+      priceMap[p.id] = us.find((u) => u.is_default)?.price ?? us[0]?.price ?? 0;
     }
     setPrices(priceMap);
+    setAllUnits(unitMap);
   };
   useEffect(() => { refresh(); }, []);
 
@@ -377,6 +385,20 @@ function ProductsScreen({ member, onBack }) {
     const unit = await db.master_product_units.where('product_id').equals(p.id).first();
     const bcs = await db.master_product_barcodes.where('product_id').equals(p.id).toArray();
     setEdit({ ...p, price: unit?.price ?? 0, min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '', barcodes: bcs.map((b) => b.barcode).join(', ') });
+    setUnits(p.id ? await listProductUnits(p.id) : []);
+    setNewUnit({ nama: '', factor: '', price: '' });
+  };
+
+  const addUnit = async () => {
+    if (!edit.id) { setMsg('Simpan produk dulu sebelum menambah satuan.'); return; }
+    try {
+      await upsertProductUnit(member, edit.id, newUnit);
+      setUnits(await listProductUnits(edit.id));
+      setNewUnit({ nama: '', factor: '', price: '' });
+    } catch (e) { setMsg(e.message); }
+  };
+  const delUnit = async (id) => {
+    try { await removeProductUnit(member, id); setUnits(await listProductUnits(edit.id)); } catch (e) { setMsg(e.message); }
   };
 
   const doDuplicate = async (id) => {
@@ -409,6 +431,11 @@ function ProductsScreen({ member, onBack }) {
         <label style="display:block;margin-top:8px">
           <input type="checkbox" checked=${!!edit.is_weighed} onChange=${(e) => setEdit({ ...edit, is_weighed: e.target.checked })} /> Produk timbang
         </label>
+        ${edit.is_weighed ? html`
+          <label style="display:block;margin-top:4px">Langkah timbang (gram, BR-SAT-04)<br/>
+            <input type="number" value=${edit.weigh_step ?? 250} onInput=${(e) => setEdit({ ...edit, weigh_step: Number(e.target.value) })} /></label>
+          <p style="color:var(--muted);font-size:0.85em">Tombol cepat: ${quickWeighSteps(Number(edit.weigh_step) || 250).map((g) => `${g} g`).join(', ')}</p>
+        ` : null}
         <label style="display:block;margin-top:8px">
           <input type="checkbox" checked=${!!edit.is_favorite} onChange=${(e) => setEdit({ ...edit, is_favorite: e.target.checked })} /> Favorit (tampil atas di kasir)
         </label>
@@ -416,6 +443,20 @@ function ProductsScreen({ member, onBack }) {
           <button class="primary" onClick=${save}>Simpan</button>
         </div>
         ${msg ? html`<p>${msg}</p>` : null}
+
+        <h3 style="margin-top:16px">Satuan (MS-2.2)</h3>
+        ${units.map((u) => html`
+          <div key=${u.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0">
+            <span>${u.nama} = ${u.factor} ${edit.base_unit}${u.is_default ? ' (dasar)' : ''} · Rp${u.price.toLocaleString('id-ID')}</span>
+            ${!u.is_default ? html`<button class="link-danger" onClick=${() => delUnit(u.id)}>Hapus</button>` : null}
+          </div>
+        `)}
+        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+          <input placeholder="nama (mis. slop)" value=${newUnit.nama} onInput=${(e) => setNewUnit({ ...newUnit, nama: e.target.value })} style="flex:1;min-width:100px" />
+          <input type="number" placeholder="faktor" value=${newUnit.factor} onInput=${(e) => setNewUnit({ ...newUnit, factor: e.target.value })} style="width:90px" />
+          <input type="number" placeholder="harga" value=${newUnit.price} onInput=${(e) => setNewUnit({ ...newUnit, price: e.target.value })} style="width:110px" />
+          <button onClick=${addUnit}>Tambah satuan</button>
+        </div>
       </div>
     `;
   }
@@ -440,6 +481,7 @@ function ProductsScreen({ member, onBack }) {
             <div class="chip chip--${catColor(p.category_id)}" style="margin-top:8px">${catName(p.category_id)}</div>
             <div style="font-weight:700;margin-top:4px">${p.nama}</div>
             <div style="color:var(--money);font-weight:900">Rp${(prices[p.id] ?? 0).toLocaleString('id-ID')}</div>
+            <div style="color:var(--muted);font-size:0.8em">${formatStock(p.stock_qty ?? 0, (allUnits[p.id] || []).filter((u) => !u.is_default), p.base_unit)}</div>
             ${canManage ? html`
               <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
                 <button style="min-height:auto" onClick=${() => openEdit(p)}>Ubah</button>

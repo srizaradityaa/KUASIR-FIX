@@ -69,3 +69,25 @@ export function averageCostC100(stockQty, oldCostC100, qtyIn, costInC100) {
   if (totalQty === 0) return costInC100;
   return Math.round((stockQty * oldCostC100 + qtyIn * costInC100) / totalQty);
 }
+
+/**
+ * FR-PRD-03 AC2 / BR-SAT-02: stok (bilangan bulat satuan dasar) jadi label satuan nyaman,
+ * contoh 245 pcs dengan dus isi 40 -> "6 dus 5 pcs". `units`: [{nama, factor}], factor dlm
+ * satuan dasar, bilangan bulat > 0. Dipakai mulai factor terbesar (greedy), sisa dlm satuan dasar.
+ */
+export function formatStock(stockQty, units, baseUnitName) {
+  const sorted = [...units].filter((u) => u.factor > 1).sort((a, b) => b.factor - a.factor);
+  let remaining = Math.abs(stockQty);
+  const parts = [];
+  for (const u of sorted) {
+    const count = Math.floor(remaining / u.factor);
+    if (count > 0) { parts.push(`${count} ${u.nama}`); remaining -= count * u.factor; }
+  }
+  if (remaining > 0 || parts.length === 0) parts.push(`${remaining} ${baseUnitName}`);
+  return (stockQty < 0 ? '-' : '') + parts.join(' ');
+}
+
+/** FR-PRD-03 AC5: tombol cepat timbang = kelipatan 1..4x langkah produk (bawaan 0,25 kg -> ¼,½,¾,1 kg). */
+export function quickWeighSteps(weighStep) {
+  return [1, 2, 3, 4].map((n) => n * weighStep);
+}

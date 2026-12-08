@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   roundUpTo, roundTo, taxFromTotal, priceFromMargin, marginFromPrice,
   allocateProportional, weighedLineTotal, weighedQtyFromAmount, averageCostC100,
+  formatStock, quickWeighSteps,
 } from './money.mjs';
 
 test('roundUpTo kelipatan 100', () => {
@@ -52,6 +53,27 @@ test('averageCostC100: stok 10 modal 500c100, masuk 10 @ 700c100 -> rata-rata 60
 test('averageCostC100: stok <=0 -> pakai biaya masuk', () => {
   assert.equal(averageCostC100(0, 500, 5, 700), 700);
   assert.equal(averageCostC100(-3, 500, 5, 700), 700);
+});
+
+test('formatStock: 245 pcs dgn dus isi 40 -> "6 dus 5 pcs" (contoh Model data FR-PRD-03 AC2)', () => {
+  assert.equal(formatStock(245, [{ nama: 'dus', factor: 40 }], 'pcs'), '6 dus 5 pcs');
+});
+
+test('formatStock: rokok 132 batang dgn slop=120, bungkus=12 -> "1 slop 1 bungkus"', () => {
+  const units = [{ nama: 'slop', factor: 120 }, { nama: 'bungkus', factor: 12 }];
+  assert.equal(formatStock(132, units, 'batang'), '1 slop 1 bungkus');
+});
+
+test('formatStock: habis satuan besar, sisa 0 -> cuma satuan dasar', () => {
+  assert.equal(formatStock(40, [{ nama: 'dus', factor: 40 }], 'pcs'), '1 dus');
+});
+
+test('formatStock: stok 0 -> "0 <satuan dasar>"', () => {
+  assert.equal(formatStock(0, [{ nama: 'dus', factor: 40 }], 'pcs'), '0 pcs');
+});
+
+test('quickWeighSteps: langkah 250g -> ¼,½,¾,1 kg', () => {
+  assert.deepEqual(quickWeighSteps(250), [250, 500, 750, 1000]);
 });
 
 test('uang selalu integer (tidak ada desimal)', () => {

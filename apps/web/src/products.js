@@ -143,6 +143,40 @@ export async function setArchived(member, id, archived) {
   return row;
 }
 
+// --- Satuan & konversi (MS-2.2 / FR-PRD-03, BR-SAT-01..04) --------------------
+export async function listProductUnits(productId) {
+  return db.master_product_units.where('product_id').equals(productId).toArray();
+}
+
+/** AC1: satuan tambahan di atas satuan dasar, factor = jumlah satuan dasar (bilangan bulat > 0). */
+export async function upsertProductUnit(member, productId, target) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  const factor = Math.trunc(Number(target.factor));
+  if (!Number.isInteger(factor) || factor < 1) throw new Error('VALIDATION_FAILED: faktor konversi harus bilangan bulat >= 1 (BR-SAT-01)');
+  const id = target.id ?? uuid7();
+  const row = {
+    id, product_id: productId, nama: target.nama, factor,
+    price: Number(target.price) || 0, cost_price_c100: target.cost_price_c100 ?? null,
+    is_default: !!target.is_default, is_purchase_unit: !!target.is_purchase_unit,
+  };
+  if (row.is_default) {
+    // Hanya satu satuan default per produk (satuan dasar, factor 1).
+    const others = await listProductUnits(productId);
+    for (const u of others) if (u.id !== id && u.is_default) { u.is_default = false; await db.master_product_units.put(u); await queueMaster('product_units', u); }
+  }
+  await db.master_product_units.put(row);
+  await queueMaster('product_units', row);
+  return row;
+}
+
+export async function removeProductUnit(member, id) {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  const row = await db.master_product_units.get(id);
+  if (!row) return;
+  if (row.is_default) throw new Error('VALIDATION_FAILED: satuan dasar tidak bisa dihapus');
+  await db.master_product_units.delete(id);
+}
+
 // --- Barcode tak dikenal (FR-PRD-08) ------------------------------------------
 export async function findByBarcode(barcode) {
   const bc = await db.master_product_barcodes.where('barcode').equals(barcode).first();
