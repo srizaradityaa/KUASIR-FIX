@@ -16,6 +16,9 @@ import { createInvite, listRequested, approveInvite } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
 import { isWeakPin } from '../../../packages/shared/pin.mjs';
 import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } from '../../../packages/shared/roles.mjs';
+import {
+  listCategories, upsertCategory, listProducts, upsertProduct, duplicateProduct, setArchived,
+} from './products.js';
 
 const html = htm.bind(h);
 
@@ -323,8 +326,137 @@ function MembersScreen({ member, onBack }) {
   `;
 }
 
+const CHIP_COLORS = ['amber', 'peach', 'teal', 'rose', 'violet', 'mint', 'sky', 'sand'];
+function emptyProduct() {
+  return { nama: '', category_id: null, kode_singkat: '', barcodes: '', base_unit: 'pcs', price: 0, is_weighed: false, min_stock: '', target_stock: '', is_favorite: false };
+}
+
+/** MS-2.1 / FR-PRD-01 + FR-PRD-08: daftar produk (pola kartu UI-UX §2.1b), tambah/ubah, arsip, barcode tak dikenal. */
+function ProductsScreen({ member, onBack }) {
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [prices, setPrices] = useState({}); // product_id -> harga satuan dasar
+  const [filter, setFilter] = useState('all');
+  const [edit, setEdit] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const canManage = member.role === 'pemilik' || !!member.permissions?.manage_products;
+
+  const refresh = async () => {
+    const [prods, cats] = await Promise.all([listProducts(), listCategories()]);
+    setProducts(prods);
+    setCategories(cats);
+    const priceMap = {};
+    for (const p of prods) {
+      const unit = await db.master_product_units.where('product_id').equals(p.id).first();
+      priceMap[p.id] = unit?.price ?? 0;
+    }
+    setPrices(priceMap);
+  };
+  useEffect(() => { refresh(); }, []);
+
+  const catColor = (id) => {
+    const i = categories.findIndex((c) => c.id === id);
+    return i < 0 ? 'sky' : CHIP_COLORS[i % CHIP_COLORS.length];
+  };
+  const catName = (id) => categories.find((c) => c.id === id)?.nama ?? 'Tanpa kategori';
+
+  const save = async () => {
+    try {
+      await upsertProduct(member, {
+        ...edit,
+        barcodes: edit.barcodes.split(',').map((s) => s.trim()).filter(Boolean),
+        min_stock: edit.min_stock === '' ? null : Number(edit.min_stock),
+        target_stock: edit.target_stock === '' ? null : Number(edit.target_stock),
+        price: Number(edit.price) || 0,
+      });
+      setEdit(null); setMsg('Tersimpan.'); await refresh();
+    } catch (e) { setMsg(e.message); }
+  };
+
+  const openEdit = async (p) => {
+    const unit = await db.master_product_units.where('product_id').equals(p.id).first();
+    const bcs = await db.master_product_barcodes.where('product_id').equals(p.id).toArray();
+    setEdit({ ...p, price: unit?.price ?? 0, min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '', barcodes: bcs.map((b) => b.barcode).join(', ') });
+  };
+
+  const doDuplicate = async (id) => {
+    try { await duplicateProduct(member, id); setMsg('Disalin.'); await refresh(); } catch (e) { setMsg(e.message); }
+  };
+  const toggleArchive = async (p) => {
+    try { await setArchived(member, p.id, !p.archived_at); await refresh(); } catch (e) { setMsg(e.message); }
+  };
+
+  if (edit) {
+    return html`
+      <div style="padding:16px;max-width:480px;margin:0 auto">
+        <button onClick=${() => setEdit(null)} style="min-height:auto;border:none">← Batal</button>
+        <h2>${edit.id ? 'Ubah produk' : 'Tambah produk'}</h2>
+        <label>Nama<br/><input value=${edit.nama} onInput=${(e) => setEdit({ ...edit, nama: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Kategori<br/>
+          <select value=${edit.category_id ?? ''} onChange=${(e) => setEdit({ ...edit, category_id: e.target.value || null })}>
+            <option value="">Tanpa kategori</option>
+            ${categories.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}
+          </select>
+        </label>
+        <label style="display:block;margin-top:8px">Kode singkat<br/>
+          <input value=${edit.kode_singkat ?? ''} onInput=${(e) => setEdit({ ...edit, kode_singkat: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Barcode (pisah koma)<br/>
+          <input value=${edit.barcodes} onInput=${(e) => setEdit({ ...edit, barcodes: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Satuan dasar<br/>
+          <input value=${edit.base_unit} onInput=${(e) => setEdit({ ...edit, base_unit: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Harga jual<br/>
+          <input type="number" value=${edit.price} onInput=${(e) => setEdit({ ...edit, price: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">
+          <input type="checkbox" checked=${!!edit.is_weighed} onChange=${(e) => setEdit({ ...edit, is_weighed: e.target.checked })} /> Produk timbang
+        </label>
+        <label style="display:block;margin-top:8px">
+          <input type="checkbox" checked=${!!edit.is_favorite} onChange=${(e) => setEdit({ ...edit, is_favorite: e.target.checked })} /> Favorit (tampil atas di kasir)
+        </label>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="primary" onClick=${save}>Simpan</button>
+        </div>
+        ${msg ? html`<p>${msg}</p>` : null}
+      </div>
+    `;
+  }
+
+  const shown = products.filter((p) => filter === 'all' || p.category_id === filter);
+  return html`
+    <div style="padding:16px;max-width:720px;margin:0 auto">
+      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <h2>Produk</h2>
+      ${canManage ? html`<button class="primary" onClick=${() => setEdit(emptyProduct())}>Tambah produk</button>` : null}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+        <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => setFilter('all')}>Semua</button>
+        ${categories.map((c) => html`
+          <button key=${c.id} class="filter-pill ${filter === c.id ? 'active' : ''}" onClick=${() => setFilter(c.id)}>${c.nama}</button>
+        `)}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px">
+        ${shown.map((p) => html`
+          <div key=${p.id} class="card" style=${{ opacity: p.archived_at ? 0.5 : 1 }}>
+            <div class="qty-badge">${p.stock_qty ?? 0}</div>
+            <div class="photo">${p.photo_key ? html`<img src=${p.photo_key} />` : (p.nama || '?').trim().slice(0, 1).toUpperCase()}</div>
+            <div class="chip chip--${catColor(p.category_id)}" style="margin-top:8px">${catName(p.category_id)}</div>
+            <div style="font-weight:700;margin-top:4px">${p.nama}</div>
+            <div style="color:var(--money);font-weight:900">Rp${(prices[p.id] ?? 0).toLocaleString('id-ID')}</div>
+            ${canManage ? html`
+              <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+                <button style="min-height:auto" onClick=${() => openEdit(p)}>Ubah</button>
+                <button style="min-height:auto" onClick=${() => doDuplicate(p.id)}>Salin</button>
+                <button class="link-danger" onClick=${() => toggleArchive(p)}>${p.archived_at ? 'Aktifkan' : 'Arsipkan'}</button>
+              </div>` : null}
+          </div>
+        `)}
+      </div>
+      ${shown.length === 0 ? html`<p style="color:var(--muted)">Belum ada produk.</p>` : null}
+      ${msg ? html`<p>${msg}</p>` : null}
+    </div>
+  `;
+}
+
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -336,6 +468,7 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMemb
           ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode} style="min-height:auto">
             Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
           <button class="outline-accent" onClick=${onChangeMyPin} style="min-height:auto">Ganti PIN saya</button>
+          <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
             ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
               <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
@@ -367,6 +500,7 @@ function App() {
   const [paired, setPaired] = useState(null); // null = belum dicek
   const [showDevices, setShowDevices] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
+  const [showProducts, setShowProducts] = useState(false);
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -429,6 +563,10 @@ function App() {
     return html`<${MembersScreen} member=${active} onBack=${() => setShowMembers(false)} />`;
   }
 
+  if (showProducts) {
+    return html`<${ProductsScreen} member=${active} onBack=${() => setShowProducts(false)} />`;
+  }
+
   const toggleMode = async () => {
     const next = active.view_mode === 'lengkap' ? 'sederhana' : 'lengkap';
     try {
@@ -450,7 +588,8 @@ function App() {
 
   return html`<${Home} member=${active} online=${online} offline=${offline}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
-    onOpenMembers=${() => setShowMembers(true)} onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
+    onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
+    onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

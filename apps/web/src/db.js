@@ -22,6 +22,10 @@ db.version(1).stores({
   master_expense_categories: 'id, toko_id',
   master_drawers: 'id, toko_id',
 });
+db.version(2).stores({
+  master_unmet_requests: 'id, toko_id', // MS-2.1 / FR-PRD-08 AC2 "barang dicari"
+  unmet_request_events: 'id, request_id',
+});
 
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {
