@@ -328,18 +328,18 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMemb
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--navy);color:#fff">
-        <button onClick=${onGantiOrang} style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:#fff;min-height:auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint);color:var(--ink)">
+        <button onClick=${onGantiOrang} style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:var(--ink);min-height:auto;box-shadow:none">
           <${Avatar} member=${member} size=${32} /> <span>${member.nama}</span>
         </button>
         <span style="display:flex;align-items:center;gap:12px">
-          ${canSwitchMode ? html`<button onClick=${onToggleMode} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">
+          ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode} style="min-height:auto">
             Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
-          <button onClick=${onChangeMyPin} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Ganti PIN saya</button>
+          <button class="outline-accent" onClick=${onChangeMyPin} style="min-height:auto">Ganti PIN saya</button>
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
-            ? html`<button onClick=${onOpenMembers} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Anggota</button>
-              <button onClick=${onOpenDevices} style="min-height:auto;border:1px solid #fff;color:#fff;background:transparent">Perangkat</button>` : null}
-          <span style=${{ color: online ? '#fff' : 'var(--warn)' }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
+            ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
+              <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
+          <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
         </span>
       </div>
       ${offline.level === 'warn' ? html`

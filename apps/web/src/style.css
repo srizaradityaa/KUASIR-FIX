@@ -1,25 +1,28 @@
 /* Token desain "Biru pastel + abu-abu, minimalis-modern" (UI-UX_dan_wireframe.md §2.1,
-   diperbarui 2026-12-08 atas permintaan pengguna -- menggantikan arah "Kontras tegas" lama,
-   warna TIDAK lagi mengikuti hex lama di dokumen; ukuran target sentuh/skala huruf tetap sama
-   krn itu syarat aksesibilitas lansia, bukan soal selera warna).
+   diperbarui 2026-12-08 atas acuan tangkapan layar pengguna -- kanvas abu netral, kartu
+   putih bertepi biru tipis, panel/nav terisi biru pastel, teks uang berwarna navy tegas.
+   Menggantikan arah "Kontras tegas" lama secara MENYELURUH; ukuran target sentuh/skala
+   huruf tetap sama (syarat aksesibilitas lansia, bukan soal warna).
    Font Archivo self-host BELUM dikerjakan -- perlu unduh woff2, tak bisa diakses dari sandbox
    build ini (hanya registry paket diizinkan). Fallback system-ui dipakai sementara. */
 :root {
-  --bg: #f2f5fa;        /* kanvas abu-biru pastel lembut */
-  --surface: #ffffff;   /* kartu/panel */
-  --surface-alt: #e7ecf4; /* panel sekunder abu-biru pastel */
-  --ink: #20242e;       /* teks utama, kontras kuat di atas bg/surface */
-  --line: #d6deea;      /* tepi lembut */
-  --navy: #3b5ba5;      /* aksen biru utama: bar bawah, tab aktif, panel keranjang */
-  --navy-2: #4a6cc0;    /* permukaan sekunder di panel navy */
-  --go: #4fcb89;        /* tombol BAYAR/SELESAI (hijau pastel) */
-  --warn: #ffc94d;      /* status OFFLINE, angka kembalian (kuning pastel) */
-  --danger: #e2574c;    /* hapus/batalkan (merah pastel) */
-  --muted: #717b8c;     /* teks bantu (hanya >= 18px, spt sebelumnya) */
+  --bg: #eef0f3;          /* kanvas halaman: abu netral lembut */
+  --surface: #ffffff;     /* kartu produk, item aktif di nav, tombol bawaan */
+  --surface-tint: #bbd9f3; /* panel terisi biru pastel: nav samping, bar total bayar, pill terpilih */
+  --surface-alt: #e7ecf4; /* panel sekunder abu-biru pastel (dipakai di layar lama) */
+  --line: #d6deea;        /* tepi netral: input, pemisah baris */
+  --accent: #2f6fbe;      /* biru aksen: tepi kartu 2px, ikon, teks nav aktif, tombol outline */
+  --ink: #1a2230;         /* teks umum, kontras kuat di atas bg/surface */
+  --money: #15294d;       /* angka uang (harga, total) -- selalu paling menonjol, navy tegas+tebal */
+  --go: #4fcb89;          /* tombol BAYAR/SELESAI (hijau pastel) */
+  --warn: #ffc94d;        /* status OFFLINE, angka kembalian (kuning pastel) */
+  --danger: #e2574c;      /* isian tombol hapus/batalkan (merah pastel) */
+  --danger-text: #b3261e; /* teks tautan destruktif spt "Hapus" di atas permukaan terang */
+  --muted: #6b7280;       /* teks bantu (hanya >= 18px, spt sebelumnya) */
   /* alias lama dipakai oleh bbrp layar awal; akan dibersihkan saat layar itu ditulis ulang */
   --fg: var(--ink);
   --border: var(--line);
-  --accent: var(--navy);
+  --navy: var(--accent);  /* alias: kode lama pakai --navy sbg warna aksen biru */
   --accent-fg: #ffffff;
   --ok: var(--go);
 
@@ -28,20 +31,20 @@
   --touch-main: 64px;
   --radius: 14px;
   --edge: 2px;
-  --shadow-sm: 0 1px 2px rgba(32, 36, 46, 0.06), 0 1px 1px rgba(32, 36, 46, 0.04);
+  --shadow-sm: 0 1px 2px rgba(26, 34, 48, 0.06), 0 1px 1px rgba(26, 34, 48, 0.04);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #171b24; --surface: #20242e; --surface-alt: #262c3a; --ink: #eef1f6; --line: #333a4a;
-    --navy: #5b7fc7; --navy-2: #6c8ed6;
-    --fg: var(--ink); --border: var(--line); --accent-fg: #0b0f1a;
+    --bg: #171b24; --surface: #20242e; --surface-tint: #27395c; --surface-alt: #262c3a;
+    --line: #333a4a; --accent: #6fa3e0; --ink: #eef1f6; --money: #cfe0ff;
+    --fg: var(--ink); --border: var(--line); --navy: var(--accent); --accent-fg: #0b0f1a;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
 }
 :root[data-theme="dark"] {
-  --bg: #171b24; --surface: #20242e; --surface-alt: #262c3a; --ink: #eef1f6; --line: #333a4a;
-  --navy: #5b7fc7; --navy-2: #6c8ed6;
-  --fg: var(--ink); --border: var(--line); --accent-fg: #0b0f1a;
+  --bg: #171b24; --surface: #20242e; --surface-tint: #27395c; --surface-alt: #262c3a;
+  --line: #333a4a; --accent: #6fa3e0; --ink: #eef1f6; --money: #cfe0ff;
+  --fg: var(--ink); --border: var(--line); --navy: var(--accent); --accent-fg: #0b0f1a;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 * { box-sizing: border-box; }
@@ -67,7 +70,7 @@ button {
 button:active {
   transform: translateY(1px) scale(0.98);
   filter: brightness(0.90);
-  box-shadow: inset 0 1px 2px rgba(32, 36, 46, 0.18);
+  box-shadow: inset 0 1px 2px rgba(26, 34, 48, 0.18);
 }
 button:disabled { cursor: not-allowed; filter: grayscale(0.4) opacity(0.6); transform: none; }
 
@@ -75,11 +78,55 @@ button.primary { background: var(--go); color: var(--ink); border-color: var(--g
 button.primary.main { min-height: var(--touch-main); font-size: calc(28px * var(--font-scale)); text-transform: uppercase; }
 button.danger { background: var(--danger); color: #ffffff; border-color: var(--danger); }
 button.secondary { background: var(--surface-alt); color: var(--ink); border-color: var(--line); }
+/* Tombol bertepi biru, isi putih/transparan (mis. "Simpan ke Kasbon", nav aktif, filter pill). */
+button.outline-accent { background: var(--surface); color: var(--accent); border-color: var(--accent); }
 
 /* Skala huruf pengguna (UI-UX §2.2): Normal 0,9x; Besar 1x (bawaan); Sangat besar 1,2x. */
 [data-font="normal"] { --font-scale: 0.9; }
 [data-font="besar"] { --font-scale: 1; }
 [data-font="sangat_besar"] { --font-scale: 1.2; }
 
-.money { font-weight: 900; }
+.money { font-weight: 900; color: var(--money); }
 .pin-pad button { min-height: 72px; min-width: 72px; font-size: calc(28px * var(--font-scale)); }
+
+/* Kartu produk (Fase 2: kasir/produk) -- acuan tangkapan layar pengguna 2026-12-08. */
+.card {
+  background: var(--surface); border: var(--edge) solid var(--accent); border-radius: var(--radius);
+  padding: 12px; position: relative;
+}
+.card .photo {
+  background: var(--surface-alt); border-radius: calc(var(--radius) - 4px);
+  aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-size: 2.4em; font-weight: 900; overflow: hidden;
+}
+.card .photo img { width: 100%; height: 100%; object-fit: cover; }
+.card .qty-badge {
+  position: absolute; top: 8px; right: 8px; min-width: 28px; height: 28px; border-radius: 999px;
+  background: var(--surface-tint); border: var(--edge) solid var(--accent); color: var(--money);
+  display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.9em;
+}
+/* Pill tag kategori: tiap kategori pilih salah satu dari palet ini (lihat UI-UX §2.1).
+   Dipakai sbg class ganti warna: chip chip--amber / chip--peach / chip--teal / chip--rose /
+   chip--violet / chip--mint / chip--sky / chip--sand. */
+.chip {
+  display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8em; font-weight: 700;
+}
+.chip--amber  { background: #f6d37a; color: #7a4b00; }
+.chip--peach  { background: #f7c9a8; color: #7a3b12; }
+.chip--teal   { background: #a9dde0; color: #0b4a57; }
+.chip--rose   { background: #f6cfd6; color: #7a1f33; }
+.chip--violet { background: #d9cdef; color: #3e2466; }
+.chip--mint   { background: #c7ead2; color: #1f5c33; }
+.chip--sky    { background: #cfe3f7; color: #163a64; }
+.chip--sand   { background: #ead9b8; color: #5c4420; }
+
+/* Pil filter kategori (mis. "Semua" di atas daftar produk): putih bawaan, biru terisi bila aktif. */
+.filter-pill { border-radius: 999px; padding: 8px 18px; border: var(--edge) solid var(--line); background: var(--surface); color: var(--ink); }
+.filter-pill.active { background: var(--surface-tint); border-color: var(--accent); color: var(--accent); }
+
+/* Penghitung jumlah (-/+) spt di keranjang kasir. */
+.qty-stepper button { min-height: 40px; min-width: 40px; padding: 0; border-radius: 10px; }
+.qty-stepper button.minus { background: var(--surface); border-color: var(--accent); color: var(--accent); }
+.qty-stepper button.plus { background: var(--surface-tint); border-color: var(--accent); color: var(--accent); }
+
+a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: underline; background: none; border: none; box-shadow: none; min-height: auto; font-weight: 700; }

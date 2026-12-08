@@ -3,7 +3,7 @@
 
 Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warung - Kontras tegas", "Bayar & kembalian", "Kembalian receh", "Kasir (HP)") tidak ada di repositori ini. Yang mengikat adalah token, aturan, dan wireframe di dokumen ini; bila mockup ditemukan kembali dan berbeda, dokumen ini yang berlaku.
 
-> **Perubahan 2026-12-08 (permintaan pengguna):** palet warna di §2.1 diganti ke **"Biru pastel + abu-abu, minimalis-modern"** -- menggantikan hex "Kontras tegas" lama. Tata letak, ukuran target sentuh, skala huruf, dan 10 prinsip di §1 TETAP berlaku tanpa perubahan (itu syarat aksesibilitas lansia, bukan soal warna). Ditambahkan syarat **active/pressed state**: setiap tombol wajib terlihat "masuk ke dalam" (translasi 1px + skala 0,98) dan warnanya menggelap (brightness 0,90) saat ditekan/diklik.
+> **Perubahan 2026-12-08 (permintaan pengguna):** palet warna di §2.1 diganti **MENYELURUH** ke **"Biru pastel + abu-abu, minimalis-modern"** -- menggantikan hex "Kontras tegas" lama di SELURUH layar, lama maupun baru. Tata letak, ukuran target sentuh, skala huruf, dan 10 prinsip di §1 TETAP berlaku tanpa perubahan (itu syarat aksesibilitas lansia, bukan soal warna). Ditambahkan syarat **active/pressed state**: setiap tombol wajib terlihat "masuk ke dalam" (translasi 1px + skala 0,98) dan warnanya menggelap (brightness 0,90) saat ditekan/diklik. Revisi kedua (hari sama, acuan tangkapan layar pengguna) menambah **§2.1b Pola komponen kartu** mengikat utk layar kasir/produk Fase 2: kartu putih bertepi biru 2px, foto produk asli (bukan lagi inisial huruf -- inisial hanya placeholder sementara belum ada foto), chip kategori berwarna pastel, lencana jumlah bulat, dan bar total bayar berisi biru pastel.
 
 **Perangkat utama: HP Android portrait (393 × 764).** Tablet dan desktop memakai tata letak yang sama dengan ruang lebih luas. Wireframe tablet di bawah tetap berlaku untuk tablet.
 
@@ -25,23 +25,50 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 ### 2.1 Warna
 | Token | Hex | Pemakaian |
 |---|---|---|
-| `bg` | #F2F5FA | Latar utama (abu-biru pastel lembut) |
-| `surface` | #FFFFFF | Kartu/panel |
-| `surface-alt` | #E7ECF4 | Panel sekunder, tombol sekunder |
-| `ink` | #20242E | Teks utama, tepi tebal |
-| `line` | #D6DEEA | Tepi lembut |
-| `navy` | #3B5BA5 | Panel keranjang, bar bawah HP, tab aktif (aksen biru utama) |
-| `navy-2` | #4A6CC0 | Permukaan sekunder di panel navy |
+| `bg` | #EEF0F3 | Kanvas halaman: abu netral lembut |
+| `surface` | #FFFFFF | Kartu produk, item nav aktif, tombol bawaan |
+| `surface-tint` | #BBD9F3 | Panel terisi biru pastel: nav samping, bar total bayar, pil kategori terpilih |
+| `surface-alt` | #E7ECF4 | Panel sekunder (layar lama sblm revisi kartu) |
+| `line` | #D6DEEA | Tepi netral: input, pemisah baris |
+| `accent` (alias lama: `navy`) | #2F6FBE | Tepi kartu 2px, ikon, teks nav aktif, tombol bertepi biru |
+| `ink` | #1A2230 | Teks umum |
+| `money` | #15294D | Angka uang (harga, total) -- selalu navy tegas + tebal, paling menonjol (prinsip §1.4) |
 | `go` | #4FCB89 | Tombol BAYAR, SELESAI (hijau pastel, teks `ink`) |
-| `warn` | #FFC94D | Status OFFLINE, angka kembalian di panel navy, pilihan terpilih (kuning pastel, teks `ink`) |
-| `danger` | #E2574C | Hapus, batalkan, selisih kurang (merah pastel, teks putih) |
-| `muted` | #717B8C | Teks bantu (hanya ≥ 18 px) |
+| `warn` | #FFC94D | Status OFFLINE, angka kembalian (kuning pastel, teks `ink`) |
+| `danger` | #E2574C | Isian tombol hapus/batalkan (merah pastel, teks putih) |
+| `danger-text` | #B3261E | Tautan destruktif di atas permukaan terang (mis. "Hapus" di baris keranjang) |
+| `muted` | #6B7280 | Teks bantu (hanya ≥ 18 px) |
 
 **Active/pressed state (wajib, semua tombol):** saat ditekan/diklik, tombol bertransformasi `translateY(1px) scale(0.98)` (terlihat masuk ke dalam) dan `filter: brightness(0.90)` (warna menggelap), transisi ≤ 100ms. Tombol nonaktif: `grayscale(0.4) opacity(0.6)`, tanpa efek tekan.
 
-**Tema gelap** (opsional): `bg` #171B24, `surface` #20242E, `surface-alt` #262C3A, `ink` #EEF1F6, `line` #333A4A, `navy` #5B7FC7, `navy-2` #6C8ED6; kontras tetap dijaga tinggi untuk angka uang (teks besar/tebal di atas permukaan solid, bukan rasio 7:1 literal "Kontras tegas" lama, tapi tujuannya sama: tetap terbaca jelas bagi lansia).
+**Tema gelap** (opsional): `bg` #171B24, `surface` #20242E, `surface-tint` #27395C, `surface-alt` #262C3A, `line` #333A4A, `accent` #6FA3E0, `ink` #EEF1F6, `money` #CFE0FF; kontras tetap dijaga tinggi untuk angka uang (teks besar/tebal di atas permukaan solid, bukan rasio 7:1 literal "Kontras tegas" lama, tapi tujuannya sama: tetap terbaca jelas bagi lansia).
 
-Warna strip kategori (contoh): Beras #F5C400 · Minyak #E8A317 · Gula #2F6FED · Mie #E5372B · Rokok #8B5A2B. Pemilik dapat memilih dari palet 10 warna yang sudah diuji kontrasnya.
+### 2.1a Pil kategori (filter di atas daftar produk)
+Pil putih bertepi abu netral bawaan; pil **terpilih** berisi `surface-tint` (biru pastel), tepi & teks `accent`. Contoh: "Semua" (terpilih), "Sembako", "Mie & Instan", "Minuman", "Bumbu", "Rokok", "Sabun".
+
+### 2.1b Pola kartu produk (mengikat utk Fase 2 -- kasir/produk)
+Kartu: putih, tepi 2px `accent`, sudut 14px (`radius`), padding 12px. Isi dari atas ke bawah:
+1. Baris atas: **chip kategori** (kiri, pastel, lihat tabel di bawah) + **lencana jumlah** bulat (kanan, muncul hanya bila barang itu sudah di keranjang; isi `surface-tint`, tepi `accent`, angka `money`, tebal).
+2. **Foto produk** persegi (rasio 1:1), objek `cover`. **Pemilik dapat mengunggah foto produk sungguhan** (FR-PRD-01 sudah mencakup field foto); bila belum ada foto, tampilkan inisial huruf pertama nama barang di atas latar `surface-alt` sbg placeholder sementara -- BUKAN tampilan akhir yang diinginkan, gambar asli dipakai begitu tersedia.
+3. Nama barang (tebal).
+4. **Harga** (`money`, besar, tebal -- prinsip §1.4 "angka uang paling menonjol").
+5. "Stok N" (`muted`, kecil).
+
+Chip kategori -- satu warna tetap per kategori, dipilih pemilik dari palet pastel berikut (menggantikan "palet 10 warna" strip lama dgn versi chip berlabel teks, lebih jelas bagi lansia drpd strip warna polos):
+| Nama | Chip bg | Chip teks | Contoh pemakaian |
+|---|---|---|---|
+| Amber | #F6D37A | #7A4B00 | Sembako |
+| Peach | #F7C9A8 | #7A3B12 | Mie & Instan |
+| Teal | #A9DDE0 | #0B4A57 | Minuman |
+| Rose | #F6CFD6 | #7A1F33 | Bumbu |
+| Violet | #D9CDEF | #3E2466 | Rokok |
+| Mint | #C7EAD2 | #1F5C33 | Sabun |
+| Sky | #CFE3F7 | #163A64 | Kategori lain (bawaan) |
+| Sand | #EAD9B8 | #5C4420 | Kategori lain |
+
+### 2.1c Keranjang & bar total bayar
+Baris keranjang: nama + harga di kanan, penghitung **-/+** (tombol persegi membulat 40px; `-` bertepi `accent` isi `surface`, `+` bertepi `accent` isi `surface-tint`), tautan **"Hapus"** warna `danger-text` bergaris bawah di ujung kanan.
+Bar total bayar: panel isi `surface-tint`, judul "TOTAL BAYAR" + pil putih jumlah barang di kanan atas, angka total `money` paling besar di layar itu, tombol aksi di bawahnya bertepi `accent` isi `surface` (mis. "Simpan ke Kasbon") atau isi `go` utk "BAYAR".
 
 ### 2.2 Tipografi
 - Huruf: **Archivo** (dihosting sendiri, woff2 subset Latin, masuk precache), berat 600–900.
