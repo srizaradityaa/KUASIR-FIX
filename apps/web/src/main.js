@@ -20,9 +20,12 @@ import {
   listCategories, upsertCategory, listProducts, upsertProduct, duplicateProduct, setArchived,
   listProductUnits, upsertProductUnit, removeProductUnit,
   ensureDefaultPriceList, listPriceTiers, upsertPriceTier, removePriceTier,
-  listPromoPrices, upsertPromoPrice, removePromoPrice,
+  listPromoPrices, upsertPromoPrice, removePromoPrice, computePrice, findByBarcode,
 } from './products.js';
-import { formatStock, quickWeighSteps } from '../../../packages/shared/money.mjs';
+import { formatStock, quickWeighSteps, weighedLineTotal, allocateProportional } from '../../../packages/shared/money.mjs';
+import { searchProducts } from '../../../packages/shared/search.mjs';
+import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
+import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 
 const html = htm.bind(h);
 
@@ -565,8 +568,275 @@ function ProductsScreen({ member, onBack }) {
   `;
 }
 
+/** Bunyi bip singkat saat barang berhasil ditambah lewat scan (FR-KSR-01 AC1). */
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = 1500;
+    gain.gain.value = 0.15;
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.08);
+  } catch { /* audio tak tersedia -- bukan kegagalan fatal */ }
+}
+
+/**
+ * FR-KSR-02 AC2/AC3, BR-TRX-10: aksi yg perlu izin (ubah harga, diskon) -- kalau anggota aktif
+ * tak berizin, minta persetujuan PIN anggota lain yg berizin (shortcut: verifikasi PIN langsung
+ * tanpa kunci 5x-gagal; step-up server dgn kunci sudah ada utk aksi sensitif lain di MS-1.6,
+ * tambahkan di sini juga kalau penyalahgunaan jadi masalah nyata).
+ */
+async function requestApproval(member, permKey, label) {
+  if (member.role === 'pemilik' || member.permissions?.[permKey]) return true;
+  const members = await listMembers();
+  const approverName = prompt(`"${label}" perlu persetujuan. Nama anggota berwenang:`);
+  if (!approverName) return false;
+  const approver = members.find((m) => m.nama.toLowerCase() === approverName.trim().toLowerCase() && (m.role === 'pemilik' || m.permissions?.[permKey]));
+  if (!approver) { alert('Anggota tidak ditemukan atau tidak berwenang.'); return false; }
+  const pin = prompt(`PIN ${approver.nama}:`);
+  if (!pin) return false;
+  const ok = await verifyPinLocal(pin, approver.pin_hash, approver.pin_salt);
+  if (!ok) alert('PIN salah.');
+  return ok;
+}
+
+function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
+
+/** MS-2.4 / FR-KSR-01..03: tambah barang (scan/ketik/grid) + keranjang. */
+function CashierScreen({ member, onBack }) {
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [unitsByProduct, setUnitsByProduct] = useState({});
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(0);
+  const [query, setQuery] = useState('');
+  const [cart, setCart] = useState([]);
+  const [cartNote, setCartNote] = useState('');
+  const [buyerName, setBuyerName] = useState('');
+  const [cartDiscount, setCartDiscount] = useState(0);
+  const [heldCarts, setHeldCarts] = useState([]);
+  const [openRow, setOpenRow] = useState(null);
+  const PAGE_SIZE = 6;
+
+  useEffect(() => {
+    (async () => {
+      const prods = (await listProducts()).filter((p) => !p.archived_at);
+      setProducts(prods);
+      setCategories(await listCategories());
+      const map = {};
+      for (const p of prods) map[p.id] = await listProductUnits(p.id);
+      setUnitsByProduct(map);
+    })();
+  }, []);
+
+  const addToCart = async (product, unit, qty = 1) => {
+    if (!unit) { alert('Produk belum punya satuan. Lengkapi di layar Produk.'); return; }
+    if (!product.is_weighed && (product.stock_qty ?? 0) <= 0) {
+      const allowNegative = (await getMeta('allow_negative_stock')) ?? true; // BR-STK-02, bawaan diizinkan
+      if (!allowNegative && !(await requestApproval(member, 'adjust_stock', 'Jual barang stok 0'))) return;
+    }
+    const { price, source } = await computePrice(unit.id, qty);
+    setCart((c) => [...c, {
+      id: uuid7(), product_id: product.id, unit_id: unit.id, nama: product.nama, unit_nama: unit.nama,
+      is_weighed: !!product.is_weighed, weigh_step: product.weigh_step || 250, qty,
+      unit_price: price ?? unit.price, price_source: source ?? 'Eceran', discount_c: 0, note: '', is_free: false,
+    }]);
+  };
+
+  const addFreeItem = () => {
+    const nama = prompt('Nama barang:');
+    if (!nama) return;
+    const harga = Number(prompt('Harga:', '0'));
+    if (!Number.isFinite(harga) || harga < 0) return;
+    setCart((c) => [...c, {
+      id: uuid7(), product_id: null, unit_id: null, nama, unit_nama: '', is_weighed: false,
+      qty: 1, unit_price: harga, price_source: 'Bebas', discount_c: 0, note: '', is_free: true,
+    }]);
+  };
+
+  const onScanOrSearch = async () => {
+    const q = query.trim();
+    if (!q) return;
+    const byBarcode = await findByBarcode(q);
+    if (byBarcode) {
+      await addToCart(byBarcode, defaultUnitOf(unitsByProduct[byBarcode.id] || []));
+      beep(); setQuery(''); return;
+    }
+    const matches = searchProducts(products, q);
+    if (matches.length === 1) { await addToCart(matches[0], defaultUnitOf(unitsByProduct[matches[0].id] || [])); setQuery(''); }
+  };
+
+  const results = query.trim().length >= 2 ? searchProducts(products, query).slice(0, 8) : [];
+  const favorites = products.filter((p) => p.is_favorite && (filter === 'all' || p.category_id === filter));
+  const pageItems = favorites.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const maxPage = Math.max(0, Math.ceil(favorites.length / PAGE_SIZE) - 1);
+
+  const changeQty = (row, qty) => setCart((c) => c.map((r) => (r.id === row.id ? { ...r, qty } : r)));
+  const removeRow = (id) => setCart((c) => c.filter((r) => r.id !== id));
+
+  const changeUnit = async (row) => {
+    const units = unitsByProduct[row.product_id] || [];
+    const nama = prompt(`Ganti ke satuan apa? (${units.map((u) => u.nama).join(', ')})`, row.unit_nama);
+    const unit = units.find((u) => u.nama === nama);
+    if (!unit) return;
+    const { price, source } = await computePrice(unit.id, row.qty);
+    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, unit_id: unit.id, unit_nama: unit.nama, unit_price: price ?? unit.price, price_source: source ?? r.price_source } : r)));
+  };
+  const changePrice = async (row) => {
+    if (!(await requestApproval(member, 'price_override', 'Ubah harga'))) return;
+    const harga = Number(prompt('Harga baru:', row.unit_price));
+    if (!Number.isFinite(harga) || harga < 0) return;
+    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, unit_price: harga, price_source: 'Manual' } : r)));
+  };
+  const discountItem = async (row) => {
+    if (!(await requestApproval(member, 'discount', 'Diskon item'))) return;
+    const nominal = Number(prompt('Diskon baris (Rp):', row.discount_c || 0));
+    if (!Number.isFinite(nominal) || nominal < 0) return;
+    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, discount_c: nominal } : r)));
+  };
+  const noteItem = (row) => {
+    const note = prompt('Catatan baris:', row.note || '');
+    if (note == null) return;
+    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, note } : r)));
+  };
+
+  const setTotalDiscount = async () => {
+    if (!(await requestApproval(member, 'discount', 'Diskon total'))) return;
+    const nominal = Number(prompt('Diskon total (Rp):', cartDiscount || 0));
+    if (Number.isFinite(nominal) && nominal >= 0) setCartDiscount(nominal);
+  };
+  const setBuyerAndNote = () => {
+    const name = prompt('Nama pembeli (opsional):', buyerName);
+    if (name != null) setBuyerName(name);
+    const note = prompt('Catatan transaksi (opsional):', cartNote);
+    if (note != null) setCartNote(note);
+  };
+  const holdCart = () => {
+    if (cart.length === 0) return;
+    const label = prompt('Nama utk transaksi tertahan (mis. "Bu Siti"):');
+    if (!label) return;
+    setHeldCarts((h) => [...h, { label, cart, buyerName, cartNote, cartDiscount }]);
+    setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
+  };
+  const resumeHeld = (idx) => {
+    const h = heldCarts[idx];
+    setCart(h.cart); setBuyerName(h.buyerName); setCartNote(h.cartNote); setCartDiscount(h.cartDiscount);
+    setHeldCarts((hs) => hs.filter((_, i) => i !== idx));
+  };
+  const cancelAll = () => {
+    if (cart.length > 0 && !confirm('Batalkan semua barang di keranjang?')) return;
+    setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
+  };
+
+  const lineBase = (row) => (row.is_weighed ? weighedLineTotal(row.qty, row.unit_price) : row.qty * row.unit_price);
+  const lineAfterItemDiscount = (row) => Math.max(0, lineBase(row) - (row.discount_c || 0));
+  const subtotals = cart.map(lineAfterItemDiscount);
+  const totalAlloc = cartDiscount > 0 ? allocateProportional(subtotals, Math.min(cartDiscount, subtotals.reduce((a, b) => a + b, 0))) : cart.map(() => 0);
+  const lineFinal = (i) => subtotals[i] - totalAlloc[i];
+  const grandTotal = subtotals.reduce((a, b) => a + b, 0) - totalAlloc.reduce((a, b) => a + b, 0);
+
+  return html`
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint)">
+        <button onClick=${onBack} style="min-height:auto;border:none;background:transparent">← Kembali</button>
+        <h2 style="margin:0">Kasir</h2>
+        <span>${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px;max-width:1100px;margin:0 auto">
+        <div>
+          <input placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)…" value=${query}
+            onInput=${(e) => setQuery(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') onScanOrSearch(); }}
+            style="width:100%;font-size:18px" />
+          ${results.length > 0 ? html`
+            <div style="border:1px solid var(--line);border-radius:10px;margin-top:4px">
+              ${results.map((p) => html`
+                <div key=${p.id} onClick=${() => { addToCart(p, defaultUnitOf(unitsByProduct[p.id] || [])); setQuery(''); }}
+                  style="padding:8px;cursor:pointer;border-bottom:1px solid var(--line)">${p.nama} <small style="color:var(--muted)">${p.kode_singkat || ''}</small></div>
+              `)}
+            </div>` : null}
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+            <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => { setFilter('all'); setPage(0); }}>Semua</button>
+            ${categories.map((c) => html`<button key=${c.id} class="filter-pill ${filter === c.id ? 'active' : ''}" onClick=${() => { setFilter(c.id); setPage(0); }}>${c.nama}</button>`)}
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
+            ${pageItems.map((p) => html`
+              <button key=${p.id} class="card" style="text-align:left;min-height:auto" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
+                <div class="photo">${p.photo_key ? html`<img src=${p.photo_key} />` : (p.nama || '?').trim().slice(0, 1).toUpperCase()}</div>
+                <div style="font-weight:700;margin-top:6px">${p.nama}</div>
+              </button>
+            `)}
+          </div>
+          ${favorites.length > PAGE_SIZE ? html`
+            <div style="display:flex;justify-content:center;gap:12px;margin-top:10px">
+              <button disabled=${page === 0} onClick=${() => setPage((p) => p - 1)}>◀</button>
+              <button disabled=${page >= maxPage} onClick=${() => setPage((p) => p + 1)}>▶</button>
+            </div>` : null}
+          <div style="margin-top:12px">
+            <button onClick=${addFreeItem}>+ Barang lain</button>
+          </div>
+          ${heldCarts.length > 0 ? html`
+            <div style="margin-top:12px">
+              <h4>Tertahan</h4>
+              ${heldCarts.map((h, i) => html`<button key=${i} style="margin:4px" onClick=${() => resumeHeld(i)}>${h.label}</button>`)}
+            </div>` : null}
+        </div>
+
+        <div style="border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;max-height:80vh">
+          <div style="display:flex;justify-content:space-between"><h3 style="margin:0">Keranjang</h3>
+            <span>
+              <button style="min-height:auto" onClick=${setBuyerAndNote}>⋯</button>
+            </span>
+          </div>
+          <div style="overflow-y:auto;flex:1">
+            ${cart.map((row, i) => html`
+              <div key=${row.id} style="border-bottom:1px solid var(--line);padding:8px 0">
+                <div style="display:flex;justify-content:space-between">
+                  <span style="font-weight:700">${row.nama} ${row.is_free ? html`<small>(bebas)</small>` : null}</span>
+                  <button style="min-height:auto" onClick=${() => setOpenRow(openRow === row.id ? null : row.id)}>⋯</button>
+                </div>
+                <div style="color:var(--muted);font-size:0.85em">${row.unit_nama || 'pcs'} · ${row.price_source}</div>
+                <div class="qty-stepper" style="display:flex;align-items:center;gap:8px;margin-top:4px">
+                  <button class="minus" onClick=${() => changeQty(row, Math.max(row.is_weighed ? 0 : 1, row.qty - (row.is_weighed ? row.weigh_step : 1)))}>−</button>
+                  <span onClick=${() => { const v = Number(prompt(row.is_weighed ? 'Berat (gram):' : 'Jumlah:', row.qty)); if (Number.isFinite(v) && v > 0) changeQty(row, v); }}
+                    style="min-width:60px;text-align:center;cursor:pointer">${row.is_weighed ? `${row.qty} g` : row.qty}</span>
+                  <button class="plus" onClick=${() => changeQty(row, row.qty + (row.is_weighed ? row.weigh_step : 1))}>+</button>
+                  <span style="margin-left:auto;font-weight:900;color:var(--money)">Rp${lineFinal(i).toLocaleString('id-ID')}</span>
+                </div>
+                ${row.is_weighed ? html`
+                  <div style="display:flex;gap:6px;margin-top:4px">
+                    ${quickWeighSteps(row.weigh_step).map((g) => html`<button key=${g} style="min-height:auto" onClick=${() => changeQty(row, g)}>${g} g</button>`)}
+                  </div>` : null}
+                ${row.note ? html`<div style="font-size:0.8em;color:var(--muted)">📝 ${row.note}</div>` : null}
+                ${openRow === row.id ? html`
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+                    ${!row.is_free ? html`<button style="min-height:auto" onClick=${() => changeUnit(row)}>Ganti satuan</button>` : null}
+                    <button style="min-height:auto" onClick=${() => changePrice(row)}>Ubah harga</button>
+                    <button style="min-height:auto" onClick=${() => discountItem(row)}>Diskon item</button>
+                    <button style="min-height:auto" onClick=${() => noteItem(row)}>Catatan</button>
+                    <button class="link-danger" onClick=${() => removeRow(row.id)}>Hapus</button>
+                  </div>` : null}
+              </div>
+            `)}
+            ${cart.length === 0 ? html`<p style="color:var(--muted)">Keranjang kosong.</p>` : null}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+            <button style="min-height:auto" onClick=${setTotalDiscount}>Diskon total</button>
+            <button style="min-height:auto" onClick=${holdCart}>Tahan</button>
+            <button class="link-danger" onClick=${cancelAll}>Batalkan semua</button>
+          </div>
+          <div class="chip chip--sky" style="width:100%;text-align:center;padding:12px;font-size:1.3em;font-weight:900;color:var(--money)">
+            TOTAL Rp${grandTotal.toLocaleString('id-ID')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -594,7 +864,8 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMemb
           Offline lebih dari 7 hari (BR-OFF-10). Jualan dikunci sampai perangkat tersambung internet.
         </div>` : null}
       <div style="padding:16px;max-width:480px;margin:0 auto">
-        <p style="color:var(--muted)">Kasir, laci, dan menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
+        <button class="primary main" style="width:100%" onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
+        <p style="color:var(--muted)">Laci dan menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
       </div>
     </div>
   `;
@@ -611,6 +882,7 @@ function App() {
   const [showDevices, setShowDevices] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
+  const [showCashier, setShowCashier] = useState(false);
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -677,6 +949,10 @@ function App() {
     return html`<${ProductsScreen} member=${active} onBack=${() => setShowProducts(false)} />`;
   }
 
+  if (showCashier) {
+    return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
+  }
+
   const toggleMode = async () => {
     const next = active.view_mode === 'lengkap' ? 'sederhana' : 'lengkap';
     try {
@@ -699,7 +975,7 @@ function App() {
   return html`<${Home} member=${active} online=${online} offline=${offline}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
     onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
-    onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
+    onOpenCashier=${() => setShowCashier(true)} onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
