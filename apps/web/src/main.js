@@ -26,6 +26,8 @@ import { formatStock, quickWeighSteps, weighedLineTotal, allocateProportional } 
 import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
+import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
+import { useRef } from 'https://esm.sh/preact@10.23.1/hooks';
 
 const html = htm.bind(h);
 
@@ -603,6 +605,18 @@ async function requestApproval(member, permKey, label) {
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
 
+/** FR-KSR-07: suara kasir (id-ID), diatur per perangkat (BR-SRA-01). Tanpa suara id-ID ->
+ *  diam saja, kasir tetap jalan (BR-SRA-02 AC2) -- panduan teks ditampilkan oleh pemanggil. */
+function speak(text) {
+  if (!window.speechSynthesis) return false;
+  const voices = window.speechSynthesis.getVoices();
+  const hasId = voices.length === 0 || voices.some((v) => v.lang?.toLowerCase().startsWith('id'));
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'id-ID';
+  window.speechSynthesis.speak(u);
+  return hasId;
+}
+
 /** MS-2.4 / FR-KSR-01..03: tambah barang (scan/ketik/grid) + keranjang. */
 function CashierScreen({ member, onBack }) {
   const [products, setProducts] = useState([]);
@@ -617,7 +631,14 @@ function CashierScreen({ member, onBack }) {
   const [cartDiscount, setCartDiscount] = useState(0);
   const [heldCarts, setHeldCarts] = useState([]);
   const [openRow, setOpenRow] = useState(null);
+  const [oneHand, setOneHand] = useState(false); // FR-KSR-06 AC2
+  const [soundOn, setSoundOn] = useState(true); // BR-SRA-01: diatur per perangkat
+  const [voiceMsg, setVoiceMsg] = useState(null);
+  const searchRef = useRef(null);
   const PAGE_SIZE = 6;
+
+  useEffect(() => { (async () => setSoundOn((await getMeta('kasir_suara_aktif')) ?? true))(); }, []);
+  const toggleSound = async () => { const v = !soundOn; setSoundOn(v); await setMeta('kasir_suara_aktif', v); };
 
   useEffect(() => {
     (async () => {
@@ -729,6 +750,29 @@ function CashierScreen({ member, onBack }) {
     setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
   };
 
+  const speakTotal = () => {
+    if (!soundOn) return;
+    const ok = speak(ucapkanTotal(grandTotal));
+    setVoiceMsg(ok ? null : 'Suara bahasa Indonesia tak tersedia di perangkat ini (BR-SRA-02). Kasir tetap berjalan normal.');
+  };
+
+  // FR-KSR-06 AC1: pintasan keyboard desktop. F2 cari, F4 tahan, F9 bayar (ucapkan total), Esc batal.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
+      else if (e.key === 'F4') { e.preventDefault(); holdCart(); }
+      else if (e.key === 'F9') { e.preventDefault(); speakTotal(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancelAll(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.();
+  };
+
   const lineBase = (row) => (row.is_weighed ? weighedLineTotal(row.qty, row.unit_price) : row.qty * row.unit_price);
   const lineAfterItemDiscount = (row) => Math.max(0, lineBase(row) - (row.discount_c || 0));
   const subtotals = cart.map(lineAfterItemDiscount);
@@ -741,11 +785,17 @@ function CashierScreen({ member, onBack }) {
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint)">
         <button onClick=${onBack} style="min-height:auto;border:none;background:transparent">← Kembali</button>
         <h2 style="margin:0">Kasir</h2>
-        <span>${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}</span>
+        <span style="display:flex;gap:8px;align-items:center">
+          ${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}
+          <button class="outline-accent" style="min-height:auto" onClick=${toggleSound}>${soundOn ? '🔊' : '🔇'}</button>
+          <button class="outline-accent" style="min-height:auto" onClick=${() => setOneHand((v) => !v)}>${oneHand ? 'Mode biasa' : 'Satu tangan'}</button>
+          <button class="outline-accent" style="min-height:auto" onClick=${toggleFullscreen}>⛶</button>
+        </span>
       </div>
+      ${voiceMsg ? html`<div style="background:var(--warn);color:#0b0f1a;padding:6px 16px;font-size:0.85em">${voiceMsg}</div>` : null}
       <div style="display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px;max-width:1100px;margin:0 auto">
         <div>
-          <input placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)…" value=${query}
+          <input ref=${searchRef} placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)… [F2]" value=${query}
             onInput=${(e) => setQuery(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') onScanOrSearch(); }}
             style="width:100%;font-size:18px" />
           ${results.length > 0 ? html`
@@ -821,16 +871,19 @@ function CashierScreen({ member, onBack }) {
             `)}
             ${cart.length === 0 ? html`<p style="color:var(--muted)">Keranjang kosong.</p>` : null}
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
-            <button style="min-height:auto" onClick=${setTotalDiscount}>Diskon total</button>
-            <button style="min-height:auto" onClick=${holdCart}>Tahan</button>
-            <button class="link-danger" onClick=${cancelAll}>Batalkan semua</button>
-          </div>
-          <div class="chip chip--sky" style="width:100%;text-align:center;padding:12px;font-size:1.3em;font-weight:900;color:var(--money)">
-            TOTAL Rp${grandTotal.toLocaleString('id-ID')}
+          <div style=${oneHand ? { position: 'fixed', left: 0, right: 0, bottom: 0, background: 'var(--surface)', borderTop: '2px solid var(--line)', padding: '10px 16px', zIndex: 10 } : {}}>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+              <button style="min-height:auto" onClick=${setTotalDiscount}>Diskon total</button>
+              <button style="min-height:auto" onClick=${holdCart}>Tahan [F4]</button>
+              <button class="link-danger" onClick=${cancelAll}>Batalkan semua [Esc]</button>
+            </div>
+            <button class="chip chip--sky" style="width:100%;text-align:center;padding:12px;font-size:1.3em;font-weight:900;color:var(--money);border:none;min-height:auto" onClick=${speakTotal}>
+              TOTAL Rp${grandTotal.toLocaleString('id-ID')} · BAYAR [F9]
+            </button>
           </div>
         </div>
       </div>
+      ${oneHand ? html`<div style="height:140px"></div>` : null}
     </div>
   `;
 }
