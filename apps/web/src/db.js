@@ -26,6 +26,12 @@ db.version(2).stores({
   master_unmet_requests: 'id, toko_id', // MS-2.1 / FR-PRD-08 AC2 "barang dicari"
   unmet_request_events: 'id, request_id',
 });
+db.version(3).stores({
+  held_carts: 'id, device_id', // MS-2.4/2.6, Model data §7.5 -- lokal saja, tak disinkron
+  sales: 'id, toko_id, receipt_no', // MS-2.6 / FR-KSR-08, Model data §7.1
+  sale_items: 'id, sale_id', // §7.2
+  sale_payments: 'id, sale_id', // §7.3
+});
 
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {

@@ -1,0 +1,111 @@
+// MS-2.6 (FR-KSR-08, BR-TRX-14..17, BR-OFF-02/03): simpan transaksi -- atomik, tambah-saja,
+// harga snapshot. Pembayaran lengkap (tunai/QRIS/transfer/kasbon/campuran, kembalian) ada di
+// Fase 5 (FR-BYR); di sini transaksi diselesaikan dgn UANG PAS saja (syarat lulus MS-2.6).
+import { db, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
+import { uuid7 } from '../../../packages/shared/uuid7.mjs';
+import { supabase } from './supabase.js';
+
+async function getTokoId() {
+  let id = await getMeta('toko_id');
+  if (id) return id;
+  const { data } = await supabase.auth.getSession();
+  id = data?.session?.user?.app_metadata?.toko_id ?? null;
+  if (id) await setMeta('toko_id', id);
+  return id;
+}
+async function getDeviceId() {
+  const { data } = await supabase.auth.getSession();
+  return data?.session?.user?.app_metadata?.device_id ?? null;
+}
+
+/**
+ * BR-LOG-14/BR-TRX-15: kode perangkat pendek (mis. "A1") dipakai di nomor struk. Belum ada RPC
+ * klien utk baca devices.code sendiri (celah, lihat doc/Temuan_audit.md #6) -- shortcut: pakai
+ * 2 huruf pertama device_id (atau "XX" di mode latihan tanpa perangkat), upgrade ke kode asli
+ * begitu RPC tsb ada.
+ */
+async function getDeviceCode() {
+  let code = await getMeta('device_code');
+  if (code) return code;
+  const deviceId = await getDeviceId();
+  code = deviceId ? deviceId.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() : 'XX';
+  await setMeta('device_code', code);
+  return code;
+}
+
+/** BR-TRX-15: urutan struk per perangkat, dijamin bertambah lokal walau offline. */
+async function nextReceiptNo() {
+  const code = await getDeviceCode();
+  const seq = ((await getMeta('receipt_seq')) ?? 0) + 1;
+  await setMeta('receipt_seq', seq);
+  return `${code}-${String(seq).padStart(6, '0')}`;
+}
+
+const SOURCE_CODE = { Eceran: 'eceran', Grosir: 'grosir', Promo: 'promo', Khusus: 'khusus', Manual: 'manual', Bebas: 'manual' };
+
+/**
+ * FR-KSR-08 AC1: simpan sale + sale_items + sale_payments + mutasi stok dlm satu transaksi Dexie
+ * atomik, lalu antrekan semuanya (BR-OFF-02/03: kejadian tambah-saja, ID dari perangkat).
+ * `cart`: baris dari CashierScreen (lihat main.js) -- qty, unit_price, discount_c, price_source, dst.
+ * Mengembalikan {id, receipt_no, total}.
+ */
+export async function saveSale(member, { cart, buyerName = '', note = '', cartDiscount = 0 }) {
+  if (cart.length === 0) throw new Error('VALIDATION_FAILED: keranjang kosong');
+  const toko_id = await getTokoId();
+  const device_id = await getDeviceId();
+  const now = (await correctedNow()).toISOString();
+
+  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.meta, async () => {
+    const receipt_no = await nextReceiptNo();
+    const saleId = uuid7();
+
+    const items = [];
+    for (const row of cart) {
+      const lineBase = row.is_weighed ? Math.round((row.qty * row.unit_price) / 1000) : row.qty * row.unit_price;
+      const line_total = Math.max(0, lineBase - (row.discount_c || 0));
+      let qty_base = row.qty;
+      if (!row.is_free && row.unit_id) {
+        const unit = await db.master_product_units.get(row.unit_id);
+        qty_base = row.qty * (unit?.factor ?? 1);
+      }
+      items.push({
+        id: uuid7(), sale_id: saleId, product_id: row.product_id, unit_id: row.unit_id,
+        free_name: row.is_free ? row.nama : null, qty: row.qty, qty_base,
+        unit_price: row.unit_price, price_source: SOURCE_CODE[row.price_source] ?? 'manual',
+        discount: row.discount_c || 0, line_total, note: row.note || null,
+      });
+      // Mutasi stok lokal (turunan, dikoreksi server saat sinkron) -- item bebas tak kurangi stok (BR-TRX-09).
+      if (!row.is_free && row.product_id) {
+        const product = await db.master_products.get(row.product_id);
+        if (product) {
+          product.stock_qty = (product.stock_qty ?? 0) - qty_base;
+          product.needs_check = product.stock_qty < 0;
+          await db.master_products.put(product);
+        }
+      }
+    }
+
+    const subtotal = items.reduce((a, it) => a + it.line_total, 0);
+    const discount_total = Math.min(cartDiscount, subtotal);
+    const total = subtotal - discount_total; // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
+
+    const sale = {
+      id: saleId, toko_id, device_id, member_id: member.id, receipt_no, customer_id: null,
+      buyer_name: buyerName || null, note: note || null, kind: 'jual', order_id: null,
+      subtotal, discount_total, adjustments_total: 0, tax_amount: 0, total,
+      cash_received: total, change_given: 0, // MS-2.6: selesai dgn uang pas saja (Fase 5: pembayaran lengkap)
+      occurred_at: now, device_time: now,
+    };
+    const payment = { id: uuid7(), sale_id: saleId, method: 'tunai', amount: total, stage: 'biasa' };
+
+    await db.sales.put(sale);
+    for (const it of items) await db.sale_items.put(it);
+    await db.sale_payments.put(payment);
+
+    await enqueueOutbox({ kind: 'event', entity: 'sales', data: sale });
+    for (const it of items) await enqueueOutbox({ kind: 'event', entity: 'sale_items', data: it });
+    await enqueueOutbox({ kind: 'event', entity: 'sale_payments', data: payment });
+
+    return { id: saleId, receipt_no, total };
+  });
+}

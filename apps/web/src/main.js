@@ -27,6 +27,7 @@ import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
+import { saveSale } from './sales.js';
 import { useRef } from 'https://esm.sh/preact@10.23.1/hooks';
 
 const html = htm.bind(h);
@@ -750,18 +751,33 @@ function CashierScreen({ member, onBack }) {
     setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
   };
 
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState(null);
+  /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
+  const selesai = async () => {
+    if (cart.length === 0) return;
+    speakTotal(); // FR-KSR-07 AC1: BAYAR mengucapkan total
+    setSaving(true);
+    try {
+      const { receipt_no, total } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount });
+      setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
+      setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
+      setTimeout(() => setSavedMsg(null), 6000);
+    } catch (e) { alert(e.message); } finally { setSaving(false); }
+  };
+
   const speakTotal = () => {
     if (!soundOn) return;
     const ok = speak(ucapkanTotal(grandTotal));
     setVoiceMsg(ok ? null : 'Suara bahasa Indonesia tak tersedia di perangkat ini (BR-SRA-02). Kasir tetap berjalan normal.');
   };
 
-  // FR-KSR-06 AC1: pintasan keyboard desktop. F2 cari, F4 tahan, F9 bayar (ucapkan total), Esc batal.
+  // FR-KSR-06 AC1: pintasan keyboard desktop. F2 cari, F4 tahan, F9 bayar (selesai+ucapkan total), Esc batal.
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
       else if (e.key === 'F4') { e.preventDefault(); holdCart(); }
-      else if (e.key === 'F9') { e.preventDefault(); speakTotal(); }
+      else if (e.key === 'F9') { e.preventDefault(); selesai(); }
       else if (e.key === 'Escape') { e.preventDefault(); cancelAll(); }
     };
     window.addEventListener('keydown', onKey);
@@ -793,6 +809,7 @@ function CashierScreen({ member, onBack }) {
         </span>
       </div>
       ${voiceMsg ? html`<div style="background:var(--warn);color:#0b0f1a;padding:6px 16px;font-size:0.85em">${voiceMsg}</div>` : null}
+      ${savedMsg ? html`<div style="background:var(--go);color:#0b0f1a;padding:8px 16px;font-weight:700">${savedMsg}</div>` : null}
       <div style="display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px;max-width:1100px;margin:0 auto">
         <div>
           <input ref=${searchRef} placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)… [F2]" value=${query}
@@ -877,9 +894,12 @@ function CashierScreen({ member, onBack }) {
               <button style="min-height:auto" onClick=${holdCart}>Tahan [F4]</button>
               <button class="link-danger" onClick=${cancelAll}>Batalkan semua [Esc]</button>
             </div>
-            <button class="chip chip--sky" style="width:100%;text-align:center;padding:12px;font-size:1.3em;font-weight:900;color:var(--money);border:none;min-height:auto" onClick=${speakTotal}>
-              TOTAL Rp${grandTotal.toLocaleString('id-ID')} · BAYAR [F9]
-            </button>
+            <div style="display:flex;gap:6px;align-items:stretch">
+              <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none;min-height:auto" onClick=${speakTotal}>
+                TOTAL Rp${grandTotal.toLocaleString('id-ID')}
+              </button>
+              <button class="primary" style="flex:1;font-size:1.1em" disabled=${cart.length === 0 || saving} onClick=${selesai}>SELESAI [F9]</button>
+            </div>
           </div>
         </div>
       </div>
