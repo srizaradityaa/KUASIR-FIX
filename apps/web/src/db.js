@@ -1,5 +1,5 @@
 // Skema Dexie (IndexedDB) + antrean kirim (outbox) + jam terkoreksi. MS-0.4.
-import Dexie from 'https://esm.sh/dexie@4.0.8';
+import Dexie from 'dexie';
 
 export const db = new Dexie('kuasir');
 db.version(1).stores({

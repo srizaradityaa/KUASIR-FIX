@@ -1,8 +1,9 @@
-// Entry point. Buildless: Preact+htm via esm.sh (deviation dari Tech_stack_dan_arsitektur.md
-// yang mewajibkan React+Vite+TS+Tailwind -- npm belum bisa dipakai di sesi build ini).
-import { h, render } from 'https://esm.sh/preact@10.23.1';
-import { useEffect, useState, useCallback } from 'https://esm.sh/preact@10.23.1/hooks';
-import htm from 'https://esm.sh/htm@3.1.1';
+// Entry point. Preact+htm dibundel Vite (lihat doc/Temuan_audit.md -- deviation tercatat dari
+// Tech_stack_dan_arsitektur.md yg mewajibkan React+TS+Tailwind; keputusan ganti/pertahankan
+// stack menunggu pemilik, build sudah jalan lewat Vite per sesi ini).
+import { h, render } from 'preact';
+import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
+import htm from 'htm';
 import { db, requestPersistentStorage, getMeta, setMeta } from './db.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
@@ -28,7 +29,6 @@ import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
 import { saveSale } from './sales.js';
-import { useRef } from 'https://esm.sh/preact@10.23.1/hooks';
 
 const html = htm.bind(h);
 
