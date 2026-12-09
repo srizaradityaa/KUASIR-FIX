@@ -79,3 +79,11 @@ Dilakukan agent independen (general-purpose, audit-only, tidak mengubah kode). R
 - Invarian tunai (BR-TRX-19) terpenuhi utk lingkup MS-2.6 (uang pas saja).
 
 Catatan: temuan Fase 0+1 #6 (kode perangkat) dan #3-gaya (modal persetujuan PIN) muncul lagi bentuk barunya di kode Fase 2 -- tidak dihitung sbg temuan baru, hanya konteks.
+
+---
+
+# Temuan tambahan (verifikasi deploy manual), 2026-12-10
+
+| # | Severity | Status | Ringkasan | Rujukan doc | Lokasi |
+|---|---|---|---|---|---|
+| 26 | Low | terbuka | Tak ada tombol "Reset/lepas perangkat ini" di UI -- sekali pilih "Lewati (mode latihan)" atau selesai pairing, `dev_skip_pairing`/sesi tersimpan permanen di IndexedDB; satu-satunya cara kembali ke PairingScreen adalah hapus data situs manual lewat DevTools (`wipeLocalData()` sudah ada di db.js tapi tak dipanggil dari UI manapun). | FR-LOG-04 (terkait temuan #2, cabut/pulihkan perangkat jg tak ada di UI) | apps/web/src/db.js:75 (`wipeLocalData`, tak terpakai); apps/web/src/main.js (tak ada pemanggil) |
