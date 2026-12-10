@@ -55,7 +55,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
   const device_id = await getDeviceId();
   const now = (await correctedNow()).toISOString();
 
-  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.meta, async () => {
+  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.meta, db.outbox, async () => {
     const receipt_no = await nextReceiptNo();
     const saleId = uuid7();
 
@@ -102,9 +102,9 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     for (const it of items) await db.sale_items.put(it);
     await db.sale_payments.put(payment);
 
-    await enqueueOutbox({ kind: 'event', entity: 'sales', data: sale });
-    for (const it of items) await enqueueOutbox({ kind: 'event', entity: 'sale_items', data: it });
-    await enqueueOutbox({ kind: 'event', entity: 'sale_payments', data: payment });
+    // MS-3.1: sync_push (0014/0032) mengharap SATU kejadian 'sale' berisi items/payments
+    // bersarang (bukan 3 baris terpisah) -- bentuk ini harus sama persis dgn yg dibaca server.
+    await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments: [payment], adjustments: [] } });
 
     return { id: saleId, receipt_no, total };
   });

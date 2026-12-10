@@ -29,6 +29,7 @@ import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
 import { saveSale } from './sales.js';
+import { startSyncLoop, kickSync } from './sync.js';
 
 const html = htm.bind(h);
 
@@ -760,6 +761,7 @@ function CashierScreen({ member, onBack }) {
     setSaving(true);
     try {
       const { receipt_no, total } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount });
+      kickSync(); // MS-3.1: jangan tunggu siklus berkala, coba kirim segera
       setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
       setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
       setTimeout(() => setSavedMsg(null), 6000);
@@ -968,6 +970,7 @@ function App() {
       await refreshMembers();
       setActive(await getActiveMember());
       setReady(true);
+      startSyncLoop(); // MS-3.1: mulai antrean-kirim berkala sejak app siap
     })();
     const on = () => setOnline(true);
     const off = () => setOnline(false);
