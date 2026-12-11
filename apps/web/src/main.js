@@ -29,7 +29,7 @@ import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
 import { saveSale } from './sales.js';
-import { startSyncLoop, kickSync } from './sync.js';
+import { startSyncLoop, kickSync, pendingCount } from './sync.js';
 
 const html = htm.bind(h);
 
@@ -911,7 +911,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -927,7 +927,11 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMemb
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
             ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
               <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
-          <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${online ? 'ONLINE' : 'OFFLINE'}</span>
+          <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
+            // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
+            online ? (pending > 0 ? `ONLINE · Mengirim ${pending} data…` : 'ONLINE · Semua data terkirim')
+                   : (pending > 0 ? `OFFLINE · ${pending} transaksi menunggu kirim` : 'OFFLINE')
+          }</span>
         </span>
       </div>
       ${offline.level === 'warn' ? html`
@@ -939,7 +943,7 @@ function Home({ member, online, offline, onGantiOrang, onOpenDevices, onOpenMemb
           Offline lebih dari 7 hari (BR-OFF-10). Jualan dikunci sampai perangkat tersambung internet.
         </div>` : null}
       <div style="padding:16px;max-width:480px;margin:0 auto">
-        <button class="primary main" style="width:100%" onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
+        <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
         <p style="color:var(--muted)">Laci dan menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
       </div>
     </div>
@@ -953,6 +957,7 @@ function App() {
   const [active, setActive] = useState(null);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState({ days: 0, level: 'none' });
+  const [pending, setPending] = useState(0);
   const [paired, setPaired] = useState(null); // null = belum dicek
   const [showDevices, setShowDevices] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -995,6 +1000,14 @@ function App() {
     const tick = async () => setOffline(offlineStatus(await getMeta('last_server_contact')));
     tick();
     const t = setInterval(tick, 60000);
+    return () => clearInterval(t);
+  }, []);
+
+  // FR-SYN-01 AC1: jumlah antrean kirim utk bilah status.
+  useEffect(() => {
+    const tick = () => pendingCount().then(setPending);
+    tick();
+    const t = setInterval(tick, 5000);
     return () => clearInterval(t);
   }, []);
 
@@ -1048,7 +1061,7 @@ function App() {
     catch (e) { alert(e.message); }
   };
 
-  return html`<${Home} member=${active} online=${online} offline=${offline}
+  return html`<${Home} member=${active} online=${online} offline=${offline} pending=${pending}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
     onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
     onOpenCashier=${() => setShowCashier(true)} onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
