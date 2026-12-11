@@ -22,8 +22,19 @@ function hasPerm(member, key) {
   return member?.role === 'pemilik' || !!member?.permissions?.[key];
 }
 
-async function queueMaster(entity, row) {
-  await enqueueOutbox({ kind: 'master', entity, row_id: row.id, data: row });
+// MS-3.3/FR-SYN-03: sync_push (0014/0032) mengharap SATU record per KOLOM yg berubah (bukan
+// baris utuh) -- itulah yg memungkinkan dua perangkat offline mengubah kolom berbeda produk yg
+// sama dan keduanya tetap tersimpan (AC1). Kolom turunan/server-only tak pernah dikirim (AC2,
+// "kolom turunan tak dapat diubah klien").
+const MASTER_SKIP_FIELDS = new Set(['id', 'toko_id', 'change_seq', 'updated_at', 'stock_qty', 'current_cost_c100', 'needs_check']);
+
+async function queueMaster(entity, row, memberId = null, oldRow = null) {
+  const occurred_at = new Date().toISOString();
+  const fields = Object.keys(row).filter((k) => !MASTER_SKIP_FIELDS.has(k)
+    && (!oldRow || JSON.stringify(row[k]) !== JSON.stringify(oldRow[k])));
+  for (const field of fields) {
+    await enqueueOutbox({ kind: 'master', id: uuid7(), table: entity, row_id: row.id, field, new_value: row[field], member_id: memberId, occurred_at });
+  }
 }
 
 // --- Kategori ---------------------------------------------------------------
@@ -38,7 +49,7 @@ export async function upsertCategory(member, { id, nama, parent_id = null, color
   const sort_order = existing?.sort_order ?? (await db.master_categories.count());
   const row = { id: id ?? uuid7(), toko_id, parent_id, nama, sort_order, color, updated_at: new Date().toISOString() };
   await db.master_categories.put(row);
-  await queueMaster('categories', row);
+  await queueMaster('categories', row, member?.id, existing);
   return row;
 }
 
@@ -93,7 +104,7 @@ export async function upsertProduct(member, target) {
     change_seq: (existing?.change_seq ?? 0) + 1,
   };
   await db.master_products.put(row);
-  await queueMaster('products', row);
+  await queueMaster('products', row, member?.id, existing);
 
   // Satuan dasar bawaan (AC1 "satuan"); konversi multi-satuan penuh: MS-2.2.
   const unitId = existing ? (await db.master_product_units.where('product_id').equals(id).first())?.id ?? uuid7() : uuid7();
@@ -102,14 +113,14 @@ export async function upsertProduct(member, target) {
     price: target.price ?? 0, cost_price_c100: null, is_default: true, is_purchase_unit: true,
   };
   await db.master_product_units.put(unitRow);
-  await queueMaster('product_units', unitRow);
+  await queueMaster('product_units', unitRow, member?.id);
 
   // Barcode: ganti seluruh set dgn yg dikirim (sederhana, cukup utk AC1/AC2 MS-2.1).
   await db.master_product_barcodes.where('product_id').equals(id).delete();
   for (const barcode of target.barcodes ?? []) {
     const bcRow = { id: uuid7(), barcode, toko_id, unit_id: unitId, product_id: id, is_store_generated: false };
     await db.master_product_barcodes.put(bcRow);
-    await queueMaster('product_barcodes', bcRow);
+    await queueMaster('product_barcodes', bcRow, member?.id);
   }
 
   return row;
@@ -136,11 +147,12 @@ export async function setArchived(member, id, archived) {
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   const row = await db.master_products.get(id);
   if (!row) throw new Error('VALIDATION_FAILED: produk tidak ditemukan');
+  const oldRow = { ...row };
   row.archived_at = archived ? new Date().toISOString() : null;
   row.updated_at = new Date().toISOString();
   row.change_seq = (row.change_seq ?? 0) + 1;
   await db.master_products.put(row);
-  await queueMaster('products', row);
+  await queueMaster('products', row, member?.id, oldRow);
   return row;
 }
 
@@ -163,10 +175,10 @@ export async function upsertProductUnit(member, productId, target) {
   if (row.is_default) {
     // Hanya satu satuan default per produk (satuan dasar, factor 1).
     const others = await listProductUnits(productId);
-    for (const u of others) if (u.id !== id && u.is_default) { u.is_default = false; await db.master_product_units.put(u); await queueMaster('product_units', u); }
+    for (const u of others) if (u.id !== id && u.is_default) { u.is_default = false; await db.master_product_units.put(u); await queueMaster('product_units', u, member?.id); }
   }
   await db.master_product_units.put(row);
-  await queueMaster('product_units', row);
+  await queueMaster('product_units', row, member?.id);
 
   // Harga eceran unit == tingkat min_qty=1 di daftar harga "Umum" (Model data §6.5, BR-HRG-01/02).
   const defaultList = await ensureDefaultPriceList();
@@ -205,7 +217,7 @@ export async function upsertPriceList(member, { id, nama }) {
   const toko_id = await getTokoId();
   const row = { id: id ?? uuid7(), toko_id, nama, is_default: false };
   await db.master_price_lists.put(row);
-  await queueMaster('price_lists', row);
+  await queueMaster('price_lists', row, member?.id);
   return row;
 }
 
@@ -220,7 +232,7 @@ export async function upsertPriceTier(member, unitId, { id, price_list_id, min_q
   if (!Number.isInteger(qty) || qty < 1) throw new Error('VALIDATION_FAILED: jumlah minimum harus bilangan bulat >= 1');
   const row = { id: id ?? uuid7(), unit_id: unitId, price_list_id, min_qty: qty, price: Number(price) || 0 };
   await db.master_price_tiers.put(row);
-  await queueMaster('price_tiers', row);
+  await queueMaster('price_tiers', row, member?.id);
   return row;
 }
 
@@ -240,7 +252,7 @@ export async function upsertPromoPrice(member, unitId, { id, price, starts_at, e
   if (new Date(starts_at) >= new Date(ends_at)) throw new Error('VALIDATION_FAILED: tanggal selesai promo harus setelah tanggal mulai');
   const row = { id: id ?? uuid7(), unit_id: unitId, price: Number(price) || 0, starts_at, ends_at, nama: nama ?? null };
   await db.master_promo_prices.put(row);
-  await queueMaster('promo_prices', row);
+  await queueMaster('promo_prices', row, member?.id);
   return row;
 }
 
@@ -273,7 +285,7 @@ export async function upsertCustomerPrice(member, customerId, unitId, price) {
   const existing = (await db.master_customer_prices.where('customer_id').equals(customerId).toArray()).find((c) => c.unit_id === unitId);
   const row = { id: existing?.id ?? uuid7(), customer_id: customerId, unit_id: unitId, price: Number(price) || 0 };
   await db.master_customer_prices.put(row);
-  await queueMaster('customer_prices', row);
+  await queueMaster('customer_prices', row, member?.id);
   return row;
 }
 
@@ -289,7 +301,7 @@ export async function recordUnmetRequest(member, { nama, est_price = null }) {
   const toko_id = await getTokoId();
   const row = { id: uuid7(), toko_id, nama, product_id: null, status: 'baru', merged_into: null, est_price };
   await db.master_unmet_requests.put(row);
-  await queueMaster('unmet_requests', row);
+  await queueMaster('unmet_requests', row, member?.id);
   const ev = { id: uuid7(), request_id: row.id, qty: 1, customer_id: null, customer_name: null,
     photo_key: null, member_id: member?.id ?? null, occurred_at: new Date().toISOString() };
   await db.unmet_request_events.put(ev);
