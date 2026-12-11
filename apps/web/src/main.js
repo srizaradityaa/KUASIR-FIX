@@ -911,7 +911,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -942,6 +942,11 @@ function Home({ member, online, offline, pending, onGantiOrang, onOpenDevices, o
         <div style="background:var(--danger);color:#fff;padding:8px 16px;font-weight:700">
           Offline lebih dari 7 hari (BR-OFF-10). Jualan dikunci sampai perangkat tersambung internet.
         </div>` : null}
+      ${restoreWarning && member.role === 'pemilik' ? html`
+        <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <span>Server baru dipulihkan dari cadangan. Periksa harga & produk yang diubah sekitar waktu pemulihan (FR-SYN-07).</span>
+          <button class="outline-accent" style="min-height:auto" onClick=${onDismissRestoreWarning}>Mengerti</button>
+        </div>` : null}
       <div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
         <p style="color:var(--muted)">Laci dan menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
@@ -958,6 +963,9 @@ function App() {
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState({ days: 0, level: 'none' });
   const [pending, setPending] = useState(0);
+  const [restoreWarning, setRestoreWarning] = useState(null); // FR-SYN-07 AC2
+  const waitingWorkerRef = useRef(null); // FR-SYN-05 AC1
+  const safeToUpdateRef = useRef(false);
   const [paired, setPaired] = useState(null); // null = belum dicek
   const [showDevices, setShowDevices] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
@@ -1011,6 +1019,45 @@ function App() {
     return () => clearInterval(t);
   }, []);
 
+  // FR-SYN-07 AC2: peringatan periksa harga/produk muncul setelah sync.js menandai restore_warning_at.
+  useEffect(() => {
+    const tick = () => getMeta('restore_warning_at').then(setRestoreWarning);
+    tick();
+    const t = setInterval(tick, 10000);
+    return () => clearInterval(t);
+  }, []);
+
+  // FR-SYN-05 AC1 (TS-SYN-08): versi baru SW nunggu di 'waiting' sampai aman (antrean kosong,
+  // tak sedang di layar Kasir -- itu satu2nya tempat keranjang/transaksi tertahan bisa terbuka).
+  useEffect(() => { safeToUpdateRef.current = pending === 0 && !showCashier; }, [pending, showCashier]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    let stopped = false;
+    const applyIfSafe = () => {
+      if (waitingWorkerRef.current && safeToUpdateRef.current) {
+        waitingWorkerRef.current.postMessage('SKIP_WAITING');
+        waitingWorkerRef.current = null;
+      }
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      if (!reg || stopped) return;
+      if (reg.waiting) { waitingWorkerRef.current = reg.waiting; applyIfSafe(); }
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            waitingWorkerRef.current = nw;
+            applyIfSafe();
+          }
+        });
+      });
+    });
+    const t = setInterval(applyIfSafe, 5000);
+    return () => { stopped = true; clearInterval(t); };
+  }, []);
+
   if (!ready) return html`<div style="padding:24px">Memuat…</div>`;
 
   if (!paired) {
@@ -1062,6 +1109,7 @@ function App() {
   };
 
   return html`<${Home} member=${active} online=${online} offline=${offline} pending=${pending}
+    restoreWarning=${restoreWarning} onDismissRestoreWarning=${async () => { await setMeta('restore_warning_at', null); setRestoreWarning(null); }}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
     onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
     onOpenCashier=${() => setShowCashier(true)} onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;

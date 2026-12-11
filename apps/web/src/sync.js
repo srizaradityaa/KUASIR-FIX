@@ -2,7 +2,7 @@
 // TS-SYN-04), percobaan ulang bertahap saat gagal (TS-SYN-01/05), antrean di IndexedDB
 // bertahan sendiri walau tab/browser ditutup (Dexie menulis synchronous ke disk per
 // enqueueOutbox -- tak ada state tambahan yg perlu disimpan di sini).
-import { db, getMeta, recordServerTime } from './db.js';
+import { db, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
 import { supabase } from './supabase.js';
 
 const BATCH_SIZE = 50;
@@ -18,6 +18,21 @@ async function deviceId() {
 
 export async function pendingCount() {
   return db.outbox.count();
+}
+
+/** FR-SYN-07 AC1 (BR-DAT-04): restore_epoch naik -> kirim ulang kejadian 60 hari terakhir dari
+ * penyimpanan lokal (idempoten: server jawab accepted utk yg hilang, duplicate utk yg masih ada).
+ * shortcut: baru menyurati ulang entitas 'sale' (satu2nya kejadian yg disimpan lokal sejauh
+ * ini, lihat db.js v3) -- entitas lain (cash_entry dkk) ikut skema ini begitu ada tabel lokalnya. */
+async function resendAfterRestore() {
+  const cutoff = Date.now() - 60 * 24 * 60 * 60 * 1000;
+  for (const sale of await db.sales.toArray()) {
+    if (new Date(sale.occurred_at ?? sale.created_at ?? 0).getTime() < cutoff) continue;
+    const items = await db.sale_items.where('sale_id').equals(sale.id).toArray();
+    const payments = await db.sale_payments.where('sale_id').equals(sale.id).toArray();
+    await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments, adjustments: sale.adjustments ?? [] } });
+  }
+  await setMeta('restore_warning_at', new Date().toISOString());
 }
 
 /** Kirim satu batch (<=50). true bila batch penuh (kemungkinan masih ada sisa). */
@@ -39,6 +54,11 @@ async function pushBatch() {
   if (error) throw error;
 
   await recordServerTime(data.server_time);
+  const seenEpoch = await getMeta('restore_epoch_seen', 0);
+  if ((data.restore_epoch ?? 0) > seenEpoch) {
+    await setMeta('restore_epoch_seen', data.restore_epoch);
+    await resendAfterRestore();
+  }
   const results = data.results ?? [];
   // BR-OFF-04/05: dihapus HANYA setelah server menjawab. 'rejected' juga dihapus dari antrean
   // lokal -- server sudah mencatatnya sbg "Perlu perhatian" (sync_rejections, AC4); mengulang
