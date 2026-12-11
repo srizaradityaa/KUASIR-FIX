@@ -30,6 +30,7 @@ import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
 import { saveSale } from './sales.js';
 import { startSyncLoop, kickSync, pendingCount } from './sync.js';
+import { listOpenRejections, resolveRejection } from './review.js';
 
 const html = htm.bind(h);
 
@@ -330,6 +331,54 @@ function MembersScreen({ member, onBack }) {
       ${(log || []).map((a) => html`
         <div key=${a.id} style="font-size:0.85em;border-bottom:1px solid var(--line);padding:4px 0">
           ${new Date(a.occurred_at).toLocaleString()} — ${a.action} ${a.entity}
+        </div>
+      `)}
+      ${msg ? html`<p>${msg}</p>` : null}
+    </div>
+  `;
+}
+
+/** MS-3.6 (BR-OFF-11, BR-OFF-14): "Perlu perhatian" -- catatan tertunda (ditolak server, mis.
+ * INVARIANT_VIOLATION) belum diselesaikan. Pemilik selesaikan: terima apa adanya, perbaiki dan
+ * kirim ulang, atau buang dengan alasan -- tiap aksi lewat langkah PIN server. */
+function ReviewScreen({ member, onBack }) {
+  const [list, setList] = useState([]);
+  const [msg, setMsg] = useState(null);
+
+  const refresh = async () => {
+    try { setList(await listOpenRejections(member.id)); setMsg(null); }
+    catch (e) { setMsg(e.message); }
+  };
+  useEffect(() => { refresh(); }, []);
+
+  const resolve = async (row, action) => {
+    let reason = null;
+    if (action === 'buang') {
+      reason = prompt('Alasan buang catatan ini:');
+      if (!reason) return;
+    }
+    const pin = prompt(`PIN Anda utk ${action === 'terima' ? 'terima apa adanya' : action === 'perbaiki' ? 'tandai perlu kirim ulang' : 'buang'} catatan ini:`);
+    if (!pin) return;
+    try { await resolveRejection(member.id, pin, row.id, action, reason); setMsg('Selesai.'); await refresh(); }
+    catch (e) { setMsg(e.message); }
+  };
+
+  return html`
+    <div style="padding:16px;max-width:480px;margin:0 auto">
+      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <h2>Perlu perhatian</h2>
+      <button onClick=${refresh}>Muat ulang</button>
+      ${list.length === 0 ? html`<p style="color:var(--muted)">Tidak ada catatan tertunda.</p>` : null}
+      ${list.map((r) => html`
+        <div key=${r.id} style="border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0">
+          <div><strong>${r.entity}</strong> — <small style="color:var(--muted)">${r.code}</small></div>
+          <div style="font-size:0.9em">${r.message}</div>
+          <div style="font-size:0.8em;color:var(--muted)">${new Date(r.created_at).toLocaleString()}</div>
+          <div style="display:flex;gap:6px;margin-top:6px">
+            <button onClick=${() => resolve(r, 'terima')}>Terima apa adanya</button>
+            <button onClick=${() => resolve(r, 'perbaiki')}>Perbaiki & kirim ulang</button>
+            <button onClick=${() => resolve(r, 'buang')}>Buang dgn alasan</button>
+          </div>
         </div>
       `)}
       ${msg ? html`<p>${msg}</p>` : null}
@@ -911,7 +960,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenReview, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -927,6 +976,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
             ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
               <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
+          ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
           <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
             // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
             online ? (pending > 0 ? `ONLINE · Mengirim ${pending} data…` : 'ONLINE · Semua data terkirim')
@@ -971,6 +1021,7 @@ function App() {
   const [showMembers, setShowMembers] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
   const [showCashier, setShowCashier] = useState(false);
+  const [showReview, setShowReview] = useState(false);
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -1089,6 +1140,10 @@ function App() {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
 
+  if (showReview) {
+    return html`<${ReviewScreen} member=${active} onBack=${() => setShowReview(false)} />`;
+  }
+
   const toggleMode = async () => {
     const next = active.view_mode === 'lengkap' ? 'sederhana' : 'lengkap';
     try {
@@ -1112,7 +1167,8 @@ function App() {
     restoreWarning=${restoreWarning} onDismissRestoreWarning=${async () => { await setMeta('restore_warning_at', null); setRestoreWarning(null); }}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
     onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
-    onOpenCashier=${() => setShowCashier(true)} onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
+    onOpenCashier=${() => setShowCashier(true)} onOpenReview=${() => setShowReview(true)}
+    onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
