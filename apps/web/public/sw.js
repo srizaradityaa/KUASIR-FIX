@@ -1,9 +1,11 @@
 // Service worker PWA minimal: precache shell app, offline-first untuk file sendiri (MS-0.1/0.3).
-const CACHE = 'kuasir-shell-v1';
-const SHELL = [
-  './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
-  './src/style.css', './src/main.js', './src/config.js',
-];
+const CACHE = 'kuasir-shell-v2';
+// Temuan #1: dulu precache './src/*.js' langsung -- sejak build lewat Vite (commit 8b1f6f1)
+// nama bundel dpt hash (assets/index-XXXX.js), jadi addAll() itu akan 404 dan install GAGAL
+// total. Precache cuma file bernama tetap; bundel JS/CSS ter-cache otomatis saat fetch
+// pertama lwt handler di bawah (cache-first-with-network-fallback) -- offline butuh 1x buka
+// online dulu, standar utk app yg di-build (bukan lagi "kosong" literal sblm load pertama).
+const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // FR-SYN-05 AC1: JANGAN auto-skipWaiting -- versi baru menunggu di state 'waiting' sampai

@@ -91,3 +91,17 @@ export function formatStock(stockQty, units, baseUnitName) {
 export function quickWeighSteps(weighStep) {
   return [1, 2, 3, 4].map((n) => n * weighStep);
 }
+
+/** Temuan #25: inti hitung baris jual (dulu cuma ada di sales.js, tak diuji) -- murni, tanpa I/O.
+ * `row`: {qty, unit_price, discount_c, is_weighed}. Baris timbang pakai weighedLineTotal (gram*rp/kg/1000). */
+export function saleLineTotal(row) {
+  const lineBase = row.is_weighed ? weighedLineTotal(row.qty, row.unit_price) : row.qty * row.unit_price;
+  return Math.max(0, lineBase - (row.discount_c || 0));
+}
+
+/** Total jual dari baris yang sudah dihitung line_total-nya + diskon total keranjang (BR-TRX-19: tak boleh negatif). */
+export function saleTotals(items, cartDiscount) {
+  const subtotal = items.reduce((a, it) => a + it.line_total, 0);
+  const discount_total = Math.min(cartDiscount, subtotal);
+  return { subtotal, discount_total, total: subtotal - discount_total };
+}

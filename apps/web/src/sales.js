@@ -3,6 +3,7 @@
 // Fase 5 (FR-BYR); di sini transaksi diselesaikan dgn UANG PAS saja (syarat lulus MS-2.6).
 import { db, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
+import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
 import { supabase } from './supabase.js';
 
 async function getTokoId() {
@@ -61,8 +62,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
 
     const items = [];
     for (const row of cart) {
-      const lineBase = row.is_weighed ? Math.round((row.qty * row.unit_price) / 1000) : row.qty * row.unit_price;
-      const line_total = Math.max(0, lineBase - (row.discount_c || 0));
+      const line_total = saleLineTotal(row);
       let qty_base = row.qty;
       if (!row.is_free && row.unit_id) {
         const unit = await db.master_product_units.get(row.unit_id);
@@ -85,9 +85,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
       }
     }
 
-    const subtotal = items.reduce((a, it) => a + it.line_total, 0);
-    const discount_total = Math.min(cartDiscount, subtotal);
-    const total = subtotal - discount_total; // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
+    const { subtotal, discount_total, total } = saleTotals(items, cartDiscount); // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
 
     const sale = {
       id: saleId, toko_id, device_id, member_id: member.id, receipt_no, customer_id: null,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   roundUpTo, roundTo, taxFromTotal, priceFromMargin, marginFromPrice,
   allocateProportional, weighedLineTotal, weighedQtyFromAmount, averageCostC100,
-  formatStock, quickWeighSteps,
+  formatStock, quickWeighSteps, saleLineTotal, saleTotals,
 } from './money.mjs';
 
 test('roundUpTo kelipatan 100', () => {
@@ -28,6 +28,33 @@ test('weighedLineTotal: 250 gram @ Rp14.000/kg -> 3500 (contoh Model data)', () 
 
 test('weighedQtyFromAmount: nominal 3500 @ Rp14.000/kg -> 250 gram', () => {
   assert.equal(weighedQtyFromAmount(3500, 14000), 250);
+});
+
+// Temuan #24: contoh literal dokumen tak diuji langsung (angka berbeda dari tes di atas).
+test('weighedQtyFromAmount: Rp10.000 @ Rp14.000/kg -> 714 g (contoh persis FR-PRD-03 AC4)', () => {
+  assert.equal(weighedQtyFromAmount(10000, 14000), 714);
+});
+
+test('allocateProportional: diskon Rp1.000 atas baris Rp10.000/Rp5.000 -> 667/333 (contoh persis FR-KSR-02 AC4)', () => {
+  assert.deepEqual(allocateProportional([10000, 5000], 1000), [667, 333]);
+});
+
+// Temuan #25: inti hitung saveSale() (dulu cuma ada inline di sales.js, tak diuji -- sumber
+// bug #22 krn duplikasi rumus). fake-indexeddb tak terpasang (install paket nonaktif di sesi
+// ini) jadi transaksi Dexie-nya sendiri msh tak diuji; ini cakup bagian uangnya yg berisiko.
+test('saleLineTotal: baris biasa (qty*harga - diskon), tak boleh negatif', () => {
+  assert.equal(saleLineTotal({ qty: 3, unit_price: 2000, discount_c: 500 }), 5500);
+  assert.equal(saleLineTotal({ qty: 1, unit_price: 1000, discount_c: 5000 }), 0);
+});
+
+test('saleLineTotal: baris timbang pakai weighedLineTotal (250g @ Rp14.000/kg -> 3500)', () => {
+  assert.equal(saleLineTotal({ qty: 250, unit_price: 14000, is_weighed: true, discount_c: 0 }), 3500);
+});
+
+test('saleTotals: diskon keranjang dipotong dari subtotal, tak boleh melebihi subtotal', () => {
+  const items = [{ line_total: 10000 }, { line_total: 5000 }];
+  assert.deepEqual(saleTotals(items, 1000), { subtotal: 15000, discount_total: 1000, total: 14000 });
+  assert.deepEqual(saleTotals(items, 99999), { subtotal: 15000, discount_total: 15000, total: 0 });
 });
 
 test('allocateProportional: jumlah persis sama, sisa ke baris terbesar', () => {
