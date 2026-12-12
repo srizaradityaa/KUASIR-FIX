@@ -50,10 +50,28 @@ export async function setMeta(key, value) {
   await db.meta.put({ key, value });
 }
 
-/** Jam terkoreksi: waktu lokal + offset yang diukur terhadap server saat online. */
+/** Temuan #27: prediksi jam server pakai jangkar performance.now() (monoton, tak ikut
+ * berubah bila jam sistem diubah pengguna) -- bukan cuma "Date.now()+offset beku",
+ * yg gagal deteksi jam berubah selama device offline (offset tak sempat diukur ulang). */
+async function predictedServerNowMs() {
+  const anchorPerf = await getMeta('clock_anchor_perf_ms');
+  const anchorServerMs = await getMeta('clock_anchor_server_ms');
+  if (anchorPerf == null || anchorServerMs == null) return Date.now() + (await getMeta('clock_offset_ms', 0));
+  return anchorServerMs + (performance.now() - anchorPerf);
+}
+
+/** Jam terkoreksi: prediksi waktu server skr, tahan thdp jam sistem device diubah manual. */
 export async function correctedNow() {
-  const offsetMs = await getMeta('clock_offset_ms', 0);
-  return new Date(Date.now() + offsetMs);
+  return new Date(await predictedServerNowMs());
+}
+
+/** Temuan #27: cek apakah jam device "meloncat" (diubah manual) sejak jangkar terakhir --
+ * dicek independen tiap mau catat kejadian, bukan dibandingkan 2 nilai offset beku yg sama
+ * saat tak ada kontak server di antaranya (bug asal #27: TS-SYN-13 offline->ubah jam->jual->sync). */
+export async function detectClockJump() {
+  const predictedMs = await predictedServerNowMs();
+  const rawNowMs = Date.now();
+  return { jumped: Math.abs(rawNowMs - predictedMs) > 300000, correctedAt: new Date(predictedMs), rawNow: new Date(rawNowMs) };
 }
 
 /** Panggil saat online: ukur offset dari server_time (dipakai respons sync_push/sync_pull/health_ping). */
@@ -61,6 +79,8 @@ export async function recordServerTime(serverTimeIso) {
   const serverMs = new Date(serverTimeIso).getTime();
   const offsetMs = serverMs - Date.now();
   await setMeta('clock_offset_ms', offsetMs);
+  await setMeta('clock_anchor_perf_ms', performance.now());
+  await setMeta('clock_anchor_server_ms', serverMs);
   await setMeta('last_server_contact', new Date().toISOString());
   return offsetMs;
 }

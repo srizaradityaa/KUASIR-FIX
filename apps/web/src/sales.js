@@ -1,7 +1,7 @@
 // MS-2.6 (FR-KSR-08, BR-TRX-14..17, BR-OFF-02/03): simpan transaksi -- atomik, tambah-saja,
 // harga snapshot. Pembayaran lengkap (tunai/QRIS/transfer/kasbon/campuran, kembalian) ada di
 // Fase 5 (FR-BYR); di sini transaksi diselesaikan dgn UANG PAS saja (syarat lulus MS-2.6).
-import { db, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
+import { db, enqueueOutbox, getMeta, setMeta, detectClockJump } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
 import { supabase } from './supabase.js';
@@ -54,7 +54,11 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
   if (cart.length === 0) throw new Error('VALIDATION_FAILED: keranjang kosong');
   const toko_id = await getTokoId();
   const device_id = await getDeviceId();
-  const now = (await correctedNow()).toISOString();
+  // Temuan #27: client_clock_jumped dari jangkar monoton (bukan bandingkan 2 offset beku --
+  // gagal deteksi saat offline->ubah jam->jual->sync krn tak ada kontak server di antaranya).
+  const { jumped: client_clock_jumped, correctedAt, rawNow } = await detectClockJump();
+  const now = correctedAt.toISOString();
+  const deviceRawNow = rawNow.toISOString();
 
   return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.meta, db.outbox, async () => {
     const receipt_no = await nextReceiptNo();
@@ -92,7 +96,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
       buyer_name: buyerName || null, note: note || null, kind: 'jual', order_id: null,
       subtotal, discount_total, adjustments_total: 0, tax_amount: 0, total,
       cash_received: total, change_given: 0, // MS-2.6: selesai dgn uang pas saja (Fase 5: pembayaran lengkap)
-      occurred_at: now, device_time: now,
+      occurred_at: now, device_time: deviceRawNow, client_clock_jumped,
     };
     const payment = { id: uuid7(), sale_id: saleId, method: 'tunai', amount: total, stage: 'biasa' };
 
