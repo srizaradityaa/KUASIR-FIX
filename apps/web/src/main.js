@@ -976,7 +976,8 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
             ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
               <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
-          ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
+          ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
+            ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
           <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
             // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
             online ? (pending > 0 ? `ONLINE · Mengirim ${pending} data…` : 'ONLINE · Semua data terkirim')
@@ -1079,18 +1080,30 @@ function App() {
   }, []);
 
   // FR-SYN-05 AC1 (TS-SYN-08): versi baru SW nunggu di 'waiting' sampai aman (antrean kosong,
-  // tak sedang di layar Kasir -- itu satu2nya tempat keranjang/transaksi tertahan bisa terbuka).
-  useEffect(() => { safeToUpdateRef.current = pending === 0 && !showCashier; }, [pending, showCashier]);
+  // tak sedang di layar Kasir, dan tak ada keranjang tertahan -- Temuan #29: dulu cuma cek
+  // !showCashier, held_carts tak diverifikasi langsung meski itu satu2nya tempat lain yg bisa simpan transaksi tertahan).
+  useEffect(() => {
+    (async () => {
+      const heldCount = await db.held_carts.count();
+      safeToUpdateRef.current = pending === 0 && !showCashier && heldCount === 0;
+    })();
+  }, [pending, showCashier]);
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     let stopped = false;
+    const updateAppliedRef = { current: false }; // Temuan #30: hanya reload kalau KITA yg minta SKIP_WAITING
     const applyIfSafe = () => {
       if (waitingWorkerRef.current && safeToUpdateRef.current) {
+        updateAppliedRef.current = true;
         waitingWorkerRef.current.postMessage('SKIP_WAITING');
         waitingWorkerRef.current = null;
       }
     };
-    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+    // Temuan #30: controllerchange jg terpicu pd aktivasi SW PERTAMA KALI (tak ada controller
+    // sebelumnya) -- reload cuma kalau ini akibat SKIP_WAITING yg kita minta sendiri.
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (updateAppliedRef.current) location.reload();
+    });
     navigator.serviceWorker.getRegistration().then((reg) => {
       if (!reg || stopped) return;
       if (reg.waiting) { waitingWorkerRef.current = reg.waiting; applyIfSafe(); }
