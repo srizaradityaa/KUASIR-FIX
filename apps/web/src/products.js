@@ -120,7 +120,10 @@ export async function upsertProduct(member, target) {
   for (const barcode of target.barcodes ?? []) {
     const bcRow = { id: uuid7(), barcode, toko_id, unit_id: unitId, product_id: id, is_store_generated: false };
     await db.master_product_barcodes.put(bcRow);
-    await queueMaster('product_barcodes', bcRow, member?.id);
+    // Temuan #21: product_id cuma field lokal (lookup cepat by produk) -- Model_data §6.7
+    // tak punya kolom itu di server, jadi jangan dikirim sbg field-change (gagal generic-apply, tercatat applied=false percuma).
+    const { product_id: _skip, ...bcRowSynced } = bcRow;
+    await queueMaster('product_barcodes', bcRowSynced, member?.id);
   }
 
   return row;
@@ -290,10 +293,16 @@ export async function upsertCustomerPrice(member, customerId, unitId, price) {
 }
 
 // --- Barcode tak dikenal (FR-PRD-08) ------------------------------------------
+/** Temuan #21: dulu abaikan bc.unit_id, selalu resolve ke satuan dasar -- barcode yg
+ * sengaja didaftarkan utk satuan tertentu (mis. barcode "slop") tak bisa pilih satuan itu.
+ * Skr kembalikan {product, unit} -- unit null kalau unit_id barcode sudah dihapus/tak ketemu. */
 export async function findByBarcode(barcode) {
   const bc = await db.master_product_barcodes.where('barcode').equals(barcode).first();
   if (!bc) return null;
-  return db.master_products.get(bc.product_id);
+  const product = await db.master_products.get(bc.product_id);
+  if (!product) return null;
+  const unit = bc.unit_id ? await db.master_product_units.get(bc.unit_id) : null;
+  return { product, unit };
 }
 
 /** AC2: anggota tanpa izin mendaftarkan -> catat sbg "barang dicari". */

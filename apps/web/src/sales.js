@@ -14,7 +14,7 @@ async function getTokoId() {
   if (id) await setMeta('toko_id', id);
   return id;
 }
-async function getDeviceId() {
+export async function getDeviceId() {
   const { data } = await supabase.auth.getSession();
   return data?.session?.user?.app_metadata?.device_id ?? null;
 }

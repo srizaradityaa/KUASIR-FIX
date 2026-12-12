@@ -125,7 +125,7 @@ button.outline-accent { background: var(--surface); color: var(--accent); border
 .filter-pill.active { background: var(--surface-tint); border-color: var(--accent); color: var(--accent); }
 
 /* Penghitung jumlah (-/+) spt di keranjang kasir. */
-.qty-stepper button { min-height: 40px; min-width: 40px; padding: 0; border-radius: 10px; }
+.qty-stepper button { min-height: var(--touch-min); min-width: var(--touch-min); padding: 0; border-radius: 10px; }
 .qty-stepper button.minus { background: var(--surface); border-color: var(--accent); color: var(--accent); }
 .qty-stepper button.plus { background: var(--surface-tint); border-color: var(--accent); color: var(--accent); }
 

@@ -21,14 +21,14 @@ import {
   listCategories, upsertCategory, listProducts, upsertProduct, duplicateProduct, setArchived,
   listProductUnits, upsertProductUnit, removeProductUnit,
   ensureDefaultPriceList, listPriceTiers, upsertPriceTier, removePriceTier,
-  listPromoPrices, upsertPromoPrice, removePromoPrice, computePrice, findByBarcode,
+  listPromoPrices, upsertPromoPrice, removePromoPrice, computePrice, findByBarcode, recordUnmetRequest,
 } from './products.js';
 import { formatStock, quickWeighSteps, weighedLineTotal, allocateProportional } from '../../../packages/shared/money.mjs';
 import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
-import { ucapkanTotal } from '../../../packages/shared/terbilang.mjs';
-import { saveSale } from './sales.js';
+import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
+import { saveSale, getDeviceId } from './sales.js';
 import { startSyncLoop, kickSync, pendingCount } from './sync.js';
 import { listOpenRejections, resolveRejection } from './review.js';
 
@@ -702,9 +702,22 @@ function CashierScreen({ member, onBack }) {
     })();
   }, []);
 
+  // Temuan #17: held_carts (Model_data §7.5) dulu cuma state React -- hilang saat
+  // refresh/navigasi (lgr BR-TRX-07 "transaksi tertahan tersimpan di perangkat"). Skr dimuat
+  // dari Dexie saat layar Kasir dibuka, dan ditulis/dihapus tiap tahan/lanjutkan.
+  useEffect(() => {
+    (async () => {
+      const deviceId = await getDeviceId();
+      const rows = await db.held_carts.where('device_id').equals(deviceId || '').toArray();
+      setHeldCarts(rows.map((r) => ({ id: r.id, label: r.label, cart: r.cart, buyerName: r.buyerName, cartNote: r.cartNote, cartDiscount: r.cartDiscount })));
+    })();
+  }, []);
+
   const addToCart = async (product, unit, qty = 1) => {
     if (!unit) { alert('Produk belum punya satuan. Lengkapi di layar Produk.'); return; }
-    if (!product.is_weighed && (product.stock_qty ?? 0) <= 0) {
+    // Temuan #20: dulu gerbang ini dilewati total utk produk timbang (`!product.is_weighed`),
+    // padahal BR-STK-02 tak mengecualikan produk timbang dari status allow_negative_stock.
+    if ((product.stock_qty ?? 0) <= 0) {
       const allowNegative = (await getMeta('allow_negative_stock')) ?? true; // BR-STK-02, bawaan diizinkan
       if (!allowNegative && !(await requestApproval(member, 'adjust_stock', 'Jual barang stok 0'))) return;
     }
@@ -730,13 +743,46 @@ function CashierScreen({ member, onBack }) {
   const onScanOrSearch = async () => {
     const q = query.trim();
     if (!q) return;
-    const byBarcode = await findByBarcode(q);
-    if (byBarcode) {
-      await addToCart(byBarcode, defaultUnitOf(unitsByProduct[byBarcode.id] || []));
+    const found = await findByBarcode(q);
+    if (found) {
+      // Temuan #21: pakai satuan yg didaftarkan ke barcode ini kalau ada (mis. barcode "slop"),
+      // jangan selalu jatuh ke satuan dasar.
+      await addToCart(found.product, found.unit ?? defaultUnitOf(unitsByProduct[found.product.id] || []));
       beep(); setQuery(''); return;
     }
     const matches = searchProducts(products, q);
-    if (matches.length === 1) { await addToCart(matches[0], defaultUnitOf(unitsByProduct[matches[0].id] || [])); setQuery(''); }
+    if (matches.length === 1) { await addToCart(matches[0], defaultUnitOf(unitsByProduct[matches[0].id] || [])); setQuery(''); return; }
+    // Temuan #13 (FR-PRD-08 AC1/AC2): barcode tak dikenal & nama tak cocok persis 1 hasil --
+    // tawarkan daftarkan (berizin) atau catat sbg "barang dicari" (anggota lain), bukan diam saja.
+    if (looksLikeBarcode(q) || matches.length === 0) await handleUnknownBarcode(q);
+  };
+
+  // Temuan #13 (FR-PRD-08 AC1/AC2): barcode/nama tak ketemu -- tawarkan daftarkan (berizin
+  // register_barcode) atau catat sbg "barang dicari" (anggota lain), bukan diam saja.
+  const looksLikeBarcode = (q) => /^\d{6,}$/.test(q);
+  const handleUnknownBarcode = async (code) => {
+    const canRegister = member.role === 'pemilik' || member.permissions?.register_barcode;
+    if (canRegister) {
+      if (!confirm(`Barang "${code}" belum terdaftar. Daftarkan sekarang?`)) return;
+      const nama = prompt('Nama barang baru:');
+      if (!nama) return;
+      const harga = Number(prompt('Harga jual:', '0'));
+      if (!Number.isFinite(harga) || harga < 0) return;
+      const barcodes = looksLikeBarcode(code) ? [code] : [];
+      const product = await upsertProduct(member, { nama, base_unit: 'pcs', price: harga, barcodes });
+      const units = await listProductUnits(product.id);
+      setProducts((ps) => [...ps, product]);
+      setUnitsByProduct((m) => ({ ...m, [product.id]: units }));
+      await addToCart(product, defaultUnitOf(units));
+      setQuery('');
+    } else {
+      if (!confirm(`Barang "${code}" belum terdaftar. Catat sbg "barang dicari"?`)) return;
+      // shortcut: unmet_request_events blm ditangani sync_push server (entity blm didukung) --
+      // tercatat lokal & ditandai 'Perlu perhatian' di sync_rejections, upgrade saat fase sinkron lanjutan.
+      await recordUnmetRequest(member, { nama: `Barang dicari: ${code}` });
+      alert('Dicatat sbg barang dicari.');
+      setQuery('');
+    }
   };
 
   const results = query.trim().length >= 2 ? searchProducts(products, query).slice(0, 8) : [];
@@ -784,16 +830,20 @@ function CashierScreen({ member, onBack }) {
     const note = prompt('Catatan transaksi (opsional):', cartNote);
     if (note != null) setCartNote(note);
   };
-  const holdCart = () => {
+  const holdCart = async () => {
     if (cart.length === 0) return;
     const label = prompt('Nama utk transaksi tertahan (mis. "Bu Siti"):');
     if (!label) return;
-    setHeldCarts((h) => [...h, { label, cart, buyerName, cartNote, cartDiscount }]);
+    const id = uuid7();
+    const deviceId = await getDeviceId();
+    await db.held_carts.put({ id, device_id: deviceId || '', label, cart, buyerName, cartNote, cartDiscount });
+    setHeldCarts((h) => [...h, { id, label, cart, buyerName, cartNote, cartDiscount }]);
     setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
   };
-  const resumeHeld = (idx) => {
+  const resumeHeld = async (idx) => {
     const h = heldCarts[idx];
     setCart(h.cart); setBuyerName(h.buyerName); setCartNote(h.cartNote); setCartDiscount(h.cartDiscount);
+    await db.held_carts.delete(h.id);
     setHeldCarts((hs) => hs.filter((_, i) => i !== idx));
   };
   const cancelAll = () => {
@@ -806,11 +856,13 @@ function CashierScreen({ member, onBack }) {
   /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
   const selesai = async () => {
     if (cart.length === 0) return;
-    speakTotal(); // FR-KSR-07 AC1: BAYAR mengucapkan total
     setSaving(true);
     try {
       const { receipt_no, total } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount });
       kickSync(); // MS-3.1: jangan tunggu siklus berkala, coba kirim segera
+      // Temuan #18: SELESAI dulu salah ucapkan speakTotal() (sama sprt tombol TOTAL/BAYAR) --
+      // skr ucapkanKembalian (uang pas di MS-2.6 -> "Terima kasih", bukan ulang sebut total).
+      if (soundOn) speak(ucapkanKembalian(0));
       setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
       setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
       setTimeout(() => setSavedMsg(null), 6000);
@@ -823,7 +875,7 @@ function CashierScreen({ member, onBack }) {
     setVoiceMsg(ok ? null : 'Suara bahasa Indonesia tak tersedia di perangkat ini (BR-SRA-02). Kasir tetap berjalan normal.');
   };
 
-  // FR-KSR-06 AC1: pintasan keyboard desktop. F2 cari, F4 tahan, F9 bayar (selesai+ucapkan total), Esc batal.
+  // FR-KSR-06 AC1: pintasan keyboard desktop. F2 cari, F4 tahan, F9 selesai (ucapkan kembalian/terima kasih), Esc batal.
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
@@ -880,9 +932,10 @@ function CashierScreen({ member, onBack }) {
           </div>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
             ${pageItems.map((p) => html`
-              <button key=${p.id} class="card" style="text-align:left;min-height:auto" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
+              <button key=${p.id} class="card" style="text-align:left;min-height:auto;position:relative" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
                 <div class="photo">${p.photo_key ? html`<img src=${p.photo_key} />` : (p.nama || '?').trim().slice(0, 1).toUpperCase()}</div>
                 <div style="font-weight:700;margin-top:6px">${p.nama}</div>
+                ${(p.stock_qty ?? 0) <= 0 ? html`<span style="position:absolute;top:4px;right:4px;background:var(--danger-text);color:#fff;font-size:0.7em;font-weight:700;padding:2px 6px;border-radius:6px">Stok habis</span>` : null}
               </button>
             `)}
           </div>
