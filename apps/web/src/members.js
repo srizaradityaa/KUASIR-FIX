@@ -13,8 +13,13 @@ export async function saveMember(actorMemberId, pin, target) {
   return data; // {id, default_drawer_id}
 }
 
-export async function listActivityLog(actorMemberId, pin, limit = 100) {
-  const { data, error } = await supabase.rpc('activity_log_list', { actor_member_id: actorMemberId, pin, p_limit: limit });
+// Temuan #10 (FR-USR-04 AC1): filter per anggota/jenis aksi/tanggal.
+export async function listActivityLog(actorMemberId, pin, limit = 100, filters = {}) {
+  const { memberId = null, action = null, since = null, until = null } = filters;
+  const { data, error } = await supabase.rpc('activity_log_list', {
+    actor_member_id: actorMemberId, pin, p_limit: limit,
+    p_member_id: memberId, p_action: action, p_since: since, p_until: until,
+  });
   if (error) throw error;
   return data;
 }

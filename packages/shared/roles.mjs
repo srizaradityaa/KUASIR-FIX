@@ -1,6 +1,11 @@
 // BR-ROL-02/06 (Aturan_bisnis_dan_glosarium §3.2): 25 kunci izin + 4 preset peran.
 // Kunci bertanda (P) hanya boleh dimiliki Pemilik (BR-ROL-02) -- ditegakkan JUGA di server
 // (member_upsert, migrasi 0027), daftar di bawah hanya acuan UI.
+// Temuan #7: Model_data.md §4.1 tandai `see_activity_log` sbg (P), Aturan_bisnis §3.2 tidak --
+// bacaan longgar (TIDAK owner-only) yg dipakai konsisten di sini & migrasi 0028/0032/0040
+// (lihat komentar di 0028_members_activity_list.sql). Keputusan produk final blm ada; kalau
+// pemilik mau ketat (P), tambah 'see_activity_log' ke array ini DAN sinkronkan ke semua RPC
+// yg cek `see_activity_log` (activity_log_list, list_sync_rejections, device_list).
 export const OWNER_ONLY_KEYS = ['owner_entries', 'writeoff_kasbon', 'manage_members_settings'];
 
 export const PERMISSION_KEYS = [

@@ -281,6 +281,10 @@ function MembersScreen({ member, onBack }) {
   const [list, setList] = useState([]);
   const [edit, setEdit] = useState(null); // member sedang diedit/ditambah
   const [log, setLog] = useState(null);
+  const [logMemberId, setLogMemberId] = useState(''); // Temuan #10: filter log aktivitas
+  const [logAction, setLogAction] = useState('');
+  const [logSince, setLogSince] = useState('');
+  const [logUntil, setLogUntil] = useState('');
   const [msg, setMsg] = useState(null);
 
   const refresh = async () => {
@@ -302,7 +306,13 @@ function MembersScreen({ member, onBack }) {
     if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk melihat log aktivitas:');
     if (!pin) return;
-    try { setLog(await listActivityLog(member.id, pin)); } catch (e) { setMsg(e.message); }
+    try {
+      setLog(await listActivityLog(member.id, pin, 100, {
+        memberId: logMemberId || null, action: logAction.trim() || null,
+        since: logSince ? new Date(logSince).toISOString() : null,
+        until: logUntil ? new Date(logUntil).toISOString() : null,
+      }));
+    } catch (e) { setMsg(e.message); }
   };
 
   const setRole = (role) => setEdit((m) => ({ ...m, role, permissions: { ...ROLE_PRESETS[role] }, drawer_mode: defaultDrawerModeFor(role) }));
@@ -380,6 +390,15 @@ function MembersScreen({ member, onBack }) {
         </div>
       `)}
       <h3>Log aktivitas</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <select value=${logMemberId} onInput=${(e) => setLogMemberId(e.target.value)}>
+          <option value="">Semua anggota</option>
+          ${list.map((m) => html`<option key=${m.id} value=${m.id}>${m.nama}</option>`)}
+        </select>
+        <input placeholder="jenis aksi (mis. device_revoke)" value=${logAction} onInput=${(e) => setLogAction(e.target.value)} />
+        <input type="date" value=${logSince} onInput=${(e) => setLogSince(e.target.value)} />
+        <input type="date" value=${logUntil} onInput=${(e) => setLogUntil(e.target.value)} />
+      </div>
       <button onClick=${loadLog}>Muat log</button>
       ${(log || []).map((a) => html`
         <div key=${a.id} style="font-size:0.85em;border-bottom:1px solid var(--line);padding:4px 0">
