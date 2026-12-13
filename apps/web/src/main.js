@@ -765,11 +765,17 @@ function CashierScreen({ member, onBack }) {
   const [cartDiscount, setCartDiscount] = useState(0);
   const [heldCarts, setHeldCarts] = useState([]);
   const [openRow, setOpenRow] = useState(null);
+  const [showCartMenu, setShowCartMenu] = useState(false); // Temuan #23: satu menu "..." level-keranjang (AC3)
   const [oneHand, setOneHand] = useState(false); // FR-KSR-06 AC2
   const [soundOn, setSoundOn] = useState(true); // BR-SRA-01: diatur per perangkat
   const [voiceMsg, setVoiceMsg] = useState(null);
   const searchRef = useRef(null);
-  const PAGE_SIZE = 6;
+  // Temuan #19 (FR-KSR-01 AC3): dulu grid favorit hard-code 2 kolom x 6 -- skr 6 (ponsel)
+  // atau 8 (layar lebar/tablet, auto dari lebar layar) kotak/halaman, bisa ditimpa manual.
+  const [pageSize, setPageSize] = useState(window.innerWidth >= 768 ? 8 : 6);
+  useEffect(() => { (async () => { const saved = await getMeta('kasir_grid_size'); if (saved) setPageSize(saved); })(); }, []);
+  const togglePageSize = async () => { const v = pageSize === 8 ? 6 : 8; setPageSize(v); setPage(0); await setMeta('kasir_grid_size', v); };
+  const PAGE_SIZE = pageSize;
 
   useEffect(() => { (async () => setSoundOn((await getMeta('kasir_suara_aktif')) ?? true))(); }, []);
   const toggleSound = async () => { const v = !soundOn; setSoundOn(v); await setMeta('kasir_suara_aktif', v); };
@@ -993,6 +999,7 @@ function CashierScreen({ member, onBack }) {
         <span style="display:flex;gap:8px;align-items:center">
           ${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}
           <button class="outline-accent" style="min-height:auto" onClick=${toggleSound}>${soundOn ? '🔊' : '🔇'}</button>
+          <button class="outline-accent" style="min-height:auto" onClick=${togglePageSize} title="Jumlah kotak favorit/halaman">${pageSize} kotak</button>
           <button class="outline-accent" style="min-height:auto" onClick=${() => setOneHand((v) => !v)}>${oneHand ? 'Mode biasa' : 'Satu tangan'}</button>
           <button class="outline-accent" style="min-height:auto" onClick=${toggleFullscreen}>⛶</button>
         </span>
@@ -1043,9 +1050,17 @@ function CashierScreen({ member, onBack }) {
         <div style="border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;max-height:80vh">
           <div style="display:flex;justify-content:space-between"><h3 style="margin:0">Keranjang</h3>
             <span>
-              <button style="min-height:auto" onClick=${setBuyerAndNote}>⋯</button>
+              <button style="min-height:auto" onClick=${() => setShowCartMenu((v) => !v)}>⋯</button>
             </span>
           </div>
+          ${/* Temuan #23 (AC3): satu menu gabungan -- diskon total, catatan&nama pembeli, tahan, batalkan. */ ''}
+          ${showCartMenu ? html`
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;padding:8px;background:var(--surface-tint);border-radius:10px">
+              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); setTotalDiscount(); }}>Diskon total</button>
+              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); setBuyerAndNote(); }}>Catatan & nama pembeli</button>
+              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); holdCart(); }}>Tahan [F4]</button>
+              <button class="link-danger" onClick=${() => { setShowCartMenu(false); cancelAll(); }}>Batalkan semua [Esc]</button>
+            </div>` : null}
           <div style="overflow-y:auto;flex:1">
             ${cart.map((row, i) => html`
               <div key=${row.id} style="border-bottom:1px solid var(--line);padding:8px 0">
@@ -1079,11 +1094,6 @@ function CashierScreen({ member, onBack }) {
             ${cart.length === 0 ? html`<p style="color:var(--muted)">Keranjang kosong.</p>` : null}
           </div>
           <div style=${oneHand ? { position: 'fixed', left: 0, right: 0, bottom: 0, background: 'var(--surface)', borderTop: '2px solid var(--line)', padding: '10px 16px', zIndex: 10 } : {}}>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
-              <button style="min-height:auto" onClick=${setTotalDiscount}>Diskon total</button>
-              <button style="min-height:auto" onClick=${holdCart}>Tahan [F4]</button>
-              <button class="link-danger" onClick=${cancelAll}>Batalkan semua [Esc]</button>
-            </div>
             <div style="display:flex;gap:6px;align-items:stretch">
               <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none;min-height:auto" onClick=${speakTotal}>
                 TOTAL Rp${grandTotal.toLocaleString('id-ID')}
