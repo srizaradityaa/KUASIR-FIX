@@ -23,6 +23,13 @@ export async function approveInvite(actorMemberId, pin, inviteId, decision) {
   return data;
 }
 
+/** Temuan #2: daftar perangkat utk UI cabut/pulihkan (FR-LOG-04). */
+export async function listDevices(actorMemberId, pin) {
+  const { data, error } = await supabase.rpc('device_list', { actor_member_id: actorMemberId, pin });
+  if (error) throw error;
+  return data; // [{id, code, nama, revoked_at, last_seen_at}]
+}
+
 export async function revokeDevice(actorMemberId, pin, deviceId) {
   const { data, error } = await supabase.rpc('device_revoke', { actor_member_id: actorMemberId, pin, device_id: deviceId });
   if (error) throw error;

@@ -4,7 +4,7 @@
 import { h, render } from 'preact';
 import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
-import { db, requestPersistentStorage, getMeta, setMeta } from './db.js';
+import { db, requestPersistentStorage, getMeta, setMeta, wipeLocalData } from './db.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
 import {
@@ -12,8 +12,8 @@ import {
   getLockStatus, IDLE_LOGOUT_MS,
 } from './auth.js';
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
-import { requestJoin, pollJoin, finishPairing, isPaired } from './pairing.js';
-import { createInvite, listRequested, approveInvite } from './devices.js';
+import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
+import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
 import { isWeakPin } from '../../../packages/shared/pin.mjs';
 import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } from '../../../packages/shared/roles.mjs';
@@ -168,7 +168,16 @@ function PairingScreen({ onPaired, onSkipDev }) {
       </button>
       ${status === 'rejected' ? html`<p style="color:var(--danger)">Permintaan ditolak pemilik.</p>` : null}
       ${status === 'error' ? html`<p style="color:var(--danger)">${errorMsg}</p>` : null}
-      <p style="margin-top:24px"><button onClick=${onSkipDev} style="min-height:auto;border:none;color:var(--muted)">Lewati (mode latihan, data lokal saja)</button></p>
+      ${/* Temuan #2 (BR-LOG-10): pulihkan ke perangkat baru lewat login password pemilik. */ ''}
+      <p style="margin-top:12px"><button onClick=${async () => {
+        const email = prompt('Email pemilik:');
+        if (!email) return;
+        const password = prompt('Kata sandi:');
+        if (!password) return;
+        try { await recoverAsOwner(email, password, 'Perangkat baru'); onPaired(); }
+        catch (e) { setStatus('error'); setErrorMsg(e.message); }
+      }} style="min-height:auto;border:none;color:var(--muted)">Pulihkan sbg pemilik (lupa semua perangkat)</button></p>
+      <p style="margin-top:12px"><button onClick=${onSkipDev} style="min-height:auto;border:none;color:var(--muted)">Lewati (mode latihan, data lokal saja)</button></p>
     </div>
   `;
 }
@@ -177,12 +186,33 @@ function PairingScreen({ onPaired, onSkipDev }) {
 function DevicesScreen({ member, onBack }) {
   const [code, setCode] = useState(null);
   const [pending, setPending] = useState([]);
+  const [devices, setDevices] = useState([]);
   const [msg, setMsg] = useState(null);
 
   const refresh = async () => {
     const pin = prompt('Masukkan PIN Anda untuk memuat daftar permintaan:');
     if (!pin) return;
     try { setPending(await listRequested(member.id, pin)); } catch (e) { setMsg(e.message); }
+  };
+
+  // Temuan #2 (FR-LOG-04): revokeDevice() sudah ada di lib tapi tak ada UI pemanggilnya.
+  const refreshDevices = async () => {
+    const pin = prompt('Masukkan PIN Anda untuk memuat daftar perangkat:');
+    if (!pin) return;
+    try { setDevices(await listDevices(member.id, pin)); } catch (e) { setMsg(e.message); }
+  };
+  const revoke = async (deviceId, nama) => {
+    if (!confirm(`Cabut akses perangkat "${nama || deviceId}"? Perangkat itu harus dipasangkan ulang.`)) return;
+    const pin = prompt('Masukkan PIN Anda utk mengonfirmasi:');
+    if (!pin) return;
+    try { await revokeDevice(member.id, pin, deviceId); setMsg('Perangkat dicabut.'); await refreshDevices(); }
+    catch (e) { setMsg(e.message); }
+  };
+  // Temuan #26: satu2nya cara kembali ke PairingScreen dulu hapus data situs manual lewat DevTools.
+  const resetThisDevice = async () => {
+    if (!confirm('Lepas/reset perangkat INI? Semua data lokal (antrean kirim yg belum terkirim jg) akan dihapus dan app kembali ke layar pemasangan.')) return;
+    await wipeLocalData();
+    location.reload();
   };
 
   const makeInvite = async () => {
@@ -204,19 +234,33 @@ function DevicesScreen({ member, onBack }) {
       <h2>Perangkat</h2>
       <button class="primary" onClick=${makeInvite}>Buat kode undangan</button>
       ${code ? html`<p style="font-size:32px;font-weight:900;letter-spacing:8px;text-align:center">${code.code}</p>
+        ${/* Temuan #5: qr_payload/wa_url dulu dibuang client, cuma kode teks yg ditampilkan. */ ''}
+        ${code.url ? html`<p style="text-align:center"><a href=${code.url} target="_blank" rel="noopener">${code.url}</a></p>` : null}
+        ${code.wa_url ? html`<p style="text-align:center"><a class="outline-accent" style="display:inline-block" href=${code.wa_url} target="_blank" rel="noopener">Bagikan via WhatsApp</a></p>` : null}
         <p style="color:var(--muted)">Berlaku 15 menit, sekali pakai.</p>` : null}
       <h3>Permintaan menunggu</h3>
       <button onClick=${refresh}>Muat ulang</button>
       ${pending.map((p) => html`
         <div key=${p.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0">
-          <span>${p.requested_device_name}</span>
+          <span>${p.requested_device_name}<br/><small style="color:var(--muted)">${new Date(p.requested_at).toLocaleString('id-ID')}</small></span>
           <span>
             <button class="primary" onClick=${() => decide(p.id, 'approve')}>Setujui</button>
             <button class="danger" onClick=${() => decide(p.id, 'reject')}>Tolak</button>
           </span>
         </div>
       `)}
+      <h3>Perangkat terdaftar</h3>
+      <button onClick=${refreshDevices}>Muat ulang</button>
+      ${devices.map((d) => html`
+        <div key=${d.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0">
+          <span>${d.code} -- ${d.nama || '(tanpa nama)'}${d.revoked_at ? html` <b style="color:var(--danger-text)">(dicabut)</b>` : null}<br/>
+            <small style="color:var(--muted)">terakhir aktif: ${d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('id-ID') : '-'}</small></span>
+          ${!d.revoked_at ? html`<button class="danger" onClick=${() => revoke(d.id, d.nama)}>Cabut</button>` : null}
+        </div>
+      `)}
       ${msg ? html`<p>${msg}</p>` : null}
+      <h3>Perangkat ini</h3>
+      <button class="danger" onClick=${resetThisDevice}>Lepas/reset perangkat ini</button>
     </div>
   `;
 }
@@ -1031,12 +1075,15 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode} style="min-height:auto">
             Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
           <button class="outline-accent" onClick=${onChangeMyPin} style="min-height:auto">Ganti PIN saya</button>
-          <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
-          ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
-            ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
-              <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
-          ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
-            ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
+          ${/* Temuan #4 (FR-USR-03 AC2): menu admin tersembunyi di mode sederhana, bukan cuma digerbang izin. */ ''}
+          ${member.view_mode === 'lengkap' ? html`
+            <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
+            ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
+              ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
+                <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
+            ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
+              ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
+          ` : null}
           <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
             // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
             online ? (pending > 0 ? `ONLINE · Mengirim ${pending} data…` : 'ONLINE · Semua data terkirim')
