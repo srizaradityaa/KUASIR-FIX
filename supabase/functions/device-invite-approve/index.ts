@@ -64,9 +64,12 @@ Deno.serve(async (req: Request) => {
   });
   if (authErr || !authUser?.user) return err("VALIDATION_FAILED", authErr?.message ?? "gagal membuat akun perangkat", 422);
 
+  // Temuan #6 (BR-LOG-14): kode sekuensial "A1, A2, ..." unik seumur toko, bukan hex random.
+  const { data: codeData, error: codeErr } = await admin.rpc("next_device_code", { p_toko_id: device.toko_id });
+  if (codeErr) return err("VALIDATION_FAILED", codeErr.message, 422);
   const { data: deviceRow, error: deviceErr } = await admin.from("devices").insert({
     toko_id: device.toko_id, nama: invite.requested_device_name ?? "Perangkat",
-    code: authUser.user.id.slice(0, 8), auth_user_id: authUser.user.id, approved_by: actor.id,
+    code: codeData, auth_user_id: authUser.user.id, approved_by: actor.id,
   }).select("id").single();
   if (deviceErr) {
     await admin.auth.admin.deleteUser(authUser.user.id);

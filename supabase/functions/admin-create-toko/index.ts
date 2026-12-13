@@ -52,7 +52,10 @@ Deno.serve(async (req: Request) => {
   });
   if (authErr || !authUser?.user) {
     await admin.from("tokos").delete().eq("id", tokoId);
-    return errorResponse("VALIDATION_FAILED", authErr?.message ?? "gagal membuat akun pemilik", 422);
+    // Temuan #11: GoTrue balas code "email_exists" / pesan "already been registered" --
+    // tampilkan pesan Indonesia yg persis, bukan pesan generik Supabase auth.
+    const dup = (authErr as any)?.code === "email_exists" || /already.*registered|already exists/i.test(authErr?.message ?? "");
+    return errorResponse("VALIDATION_FAILED", dup ? "Login sudah terdaftar" : (authErr?.message ?? "gagal membuat akun pemilik"), 422);
   }
 
   const { data: pinRow, error: pinErr } = await admin.rpc("admin_hash_pin", { pin: pemilik.pin });

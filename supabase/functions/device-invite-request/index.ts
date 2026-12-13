@@ -18,7 +18,9 @@ Deno.serve(async (req: Request) => {
   const { code, token, device_name, platform } = body ?? {};
   if (!code && !token) return err("VALIDATION_FAILED", "code atau token wajib", 422);
 
-  const fingerprint = req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "unknown";
+  // Temuan #9: cf-connecting-ip diisi edge Cloudflare sendiri (tak bisa dipalsukan client),
+  // x-forwarded-for bisa disuntik client -- prioritaskan yg tak bisa dipalsukan.
+  const fingerprint = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "unknown";
   const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
   const { count: deviceCount } = await admin.from("invite_attempts").select("id", { count: "exact", head: true })
     .eq("device_fingerprint", fingerprint).gte("at", since);

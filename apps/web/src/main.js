@@ -190,6 +190,7 @@ function DevicesScreen({ member, onBack }) {
   const [msg, setMsg] = useState(null);
 
   const refresh = async () => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk memuat daftar permintaan:');
     if (!pin) return;
     try { setPending(await listRequested(member.id, pin)); } catch (e) { setMsg(e.message); }
@@ -197,12 +198,14 @@ function DevicesScreen({ member, onBack }) {
 
   // Temuan #2 (FR-LOG-04): revokeDevice() sudah ada di lib tapi tak ada UI pemanggilnya.
   const refreshDevices = async () => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk memuat daftar perangkat:');
     if (!pin) return;
     try { setDevices(await listDevices(member.id, pin)); } catch (e) { setMsg(e.message); }
   };
   const revoke = async (deviceId, nama) => {
     if (!confirm(`Cabut akses perangkat "${nama || deviceId}"? Perangkat itu harus dipasangkan ulang.`)) return;
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda utk mengonfirmasi:');
     if (!pin) return;
     try { await revokeDevice(member.id, pin, deviceId); setMsg('Perangkat dicabut.'); await refreshDevices(); }
@@ -216,12 +219,14 @@ function DevicesScreen({ member, onBack }) {
   };
 
   const makeInvite = async () => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk membuat kode undangan:');
     if (!pin) return;
     try { const r = await createInvite(member.id, pin); setCode(r); } catch (e) { setMsg(e.message); }
   };
 
   const decide = async (inviteId, decision) => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk mengonfirmasi:');
     if (!pin) return;
     try { await approveInvite(member.id, pin, inviteId, decision); setMsg('Selesai.'); await refresh(); }
@@ -279,12 +284,14 @@ function MembersScreen({ member, onBack }) {
   const [msg, setMsg] = useState(null);
 
   const refresh = async () => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk memuat daftar anggota:');
     if (!pin) return;
     try { setList(await listMembersRemote(member.id, pin)); setMsg(null); } catch (e) { setMsg(e.message); }
   };
 
   const save = async () => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk menyimpan:');
     if (!pin) return;
     try { await saveMember(member.id, pin, edit); setEdit(null); setMsg('Tersimpan.'); await refresh(); }
@@ -292,6 +299,7 @@ function MembersScreen({ member, onBack }) {
   };
 
   const loadLog = async () => {
+    if (!requireOnline()) return;
     const pin = prompt('Masukkan PIN Anda untuk melihat log aktivitas:');
     if (!pin) return;
     try { setLog(await listActivityLog(member.id, pin)); } catch (e) { setMsg(e.message); }
@@ -302,6 +310,7 @@ function MembersScreen({ member, onBack }) {
 
   // FR-USR-05: Pemilik setel PIN baru utk anggota mana pun (BR-LOG-11), lewat langkah-PIN sendiri.
   const resetPin = async (target) => {
+    if (!requireOnline()) return;
     const newPin = prompt(`PIN baru untuk ${target.nama} (4 digit):`);
     if (!newPin) return;
     if (isWeakPin(newPin)) { setMsg('PIN terlalu mudah ditebak, pilih yang lain.'); return; }
@@ -396,6 +405,7 @@ function ReviewScreen({ member, onBack }) {
   useEffect(() => { refresh(); }, []);
 
   const resolve = async (row, action) => {
+    if (!requireOnline()) return;
     let reason = null;
     if (action === 'buang') {
       reason = prompt('Alasan buang catatan ini:');
@@ -702,6 +712,13 @@ async function requestApproval(member, permKey, label) {
 }
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
+
+/** Temuan #8 (MS-1.6 syarat lulus): aksi langkah-PIN server (cabut perangkat, undang,
+ * setujui, dll) butuh internet -- dulu tanpa ini cuma muncul error jaringan mentah. */
+function requireOnline() {
+  if (!navigator.onLine) { alert('Aksi ini perlu koneksi internet (langkah PIN diverifikasi server). Coba lagi setelah online.'); return false; }
+  return true;
+}
 
 /** FR-KSR-07: suara kasir (id-ID), diatur per perangkat (BR-SRA-01). Tanpa suara id-ID ->
  *  diam saja, kasir tetap jalan (BR-SRA-02 AC2) -- panduan teks ditampilkan oleh pemanggil. */
@@ -1273,6 +1290,7 @@ function App() {
   };
 
   const changeMyPin = async () => {
+    if (!requireOnline()) return;
     const oldPin = prompt('PIN lama Anda:');
     if (!oldPin) return;
     const newPin = prompt('PIN baru (4 digit):');
