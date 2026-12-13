@@ -509,6 +509,7 @@ function ProductsScreen({ member, onBack }) {
       await upsertProduct(member, {
         ...edit,
         barcodes: edit.barcodes.split(',').map((s) => s.trim()).filter(Boolean),
+        tags: typeof edit.tags === 'string' ? edit.tags.split(',').map((s) => s.trim()).filter(Boolean) : (edit.tags ?? []),
         min_stock: edit.min_stock === '' ? null : Number(edit.min_stock),
         target_stock: edit.target_stock === '' ? null : Number(edit.target_stock),
         price: Number(edit.price) || 0,
@@ -520,7 +521,8 @@ function ProductsScreen({ member, onBack }) {
   const openEdit = async (p) => {
     const unit = await db.master_product_units.where('product_id').equals(p.id).first();
     const bcs = await db.master_product_barcodes.where('product_id').equals(p.id).toArray();
-    setEdit({ ...p, price: unit?.price ?? 0, min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '', barcodes: bcs.map((b) => b.barcode).join(', ') });
+    setEdit({ ...p, price: unit?.price ?? 0, min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '',
+      tags: (p.tags ?? []).join(', '), barcodes: bcs.map((b) => b.barcode).join(', ') });
     setUnits(p.id ? await listProductUnits(p.id) : []);
     setNewUnit({ nama: '', factor: '', price: '' });
     setPricingUnit(null);
@@ -582,8 +584,34 @@ function ProductsScreen({ member, onBack }) {
             ${categories.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}
           </select>
         </label>
+        ${/* Temuan #14 (FR-PRD-01 AC1): field berikut sudah didukung skema tapi dulu tak ada input. */ ''}
+        <label style="display:block;margin-top:8px">Jenis<br/>
+          <select value=${edit.kind ?? 'stok'} onChange=${(e) => setEdit({ ...edit, kind: e.target.value })}>
+            ${['stok', 'titipan', 'isi_ulang', 'wadah', 'jasa', 'layanan'].map((k) => html`<option value=${k}>${k}</option>`)}
+          </select>
+        </label>
         <label style="display:block;margin-top:8px">Kode singkat<br/>
           <input value=${edit.kode_singkat ?? ''} onInput=${(e) => setEdit({ ...edit, kode_singkat: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Merek<br/>
+          <input value=${edit.merek ?? ''} onInput=${(e) => setEdit({ ...edit, merek: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Deskripsi<br/>
+          <textarea value=${edit.deskripsi ?? ''} onInput=${(e) => setEdit({ ...edit, deskripsi: e.target.value })}></textarea></label>
+        <label style="display:block;margin-top:8px">Tag (pisah koma)<br/>
+          <input value=${Array.isArray(edit.tags) ? edit.tags.join(', ') : (edit.tags ?? '')} onInput=${(e) => setEdit({ ...edit, tags: e.target.value })} /></label>
+        <label style="display:block;margin-top:8px">Lokasi rak<br/>
+          <input value=${edit.shelf_location ?? ''} onInput=${(e) => setEdit({ ...edit, shelf_location: e.target.value })} /></label>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <label style="flex:1">Stok minimum<br/>
+            <input type="number" value=${edit.min_stock ?? ''} onInput=${(e) => setEdit({ ...edit, min_stock: e.target.value })} /></label>
+          <label style="flex:1">Stok target<br/>
+            <input type="number" value=${edit.target_stock ?? ''} onInput=${(e) => setEdit({ ...edit, target_stock: e.target.value })} /></label>
+        </div>
+        <label style="display:block;margin-top:8px">
+          <input type="checkbox" checked=${!!edit.is_receh_item} onChange=${(e) => setEdit({ ...edit, is_receh_item: e.target.checked })} /> Barang receh (tukar kembalian, BR-TRX-13)
+        </label>
+        <label style="display:block;margin-top:4px">
+          <input type="checkbox" checked=${!!edit.track_expiry} onChange=${(e) => setEdit({ ...edit, track_expiry: e.target.checked })} /> Lacak tanggal kedaluwarsa (FEFO)
+        </label>
         <label style="display:block;margin-top:8px">Barcode (pisah koma)<br/>
           <input value=${edit.barcodes} onInput=${(e) => setEdit({ ...edit, barcodes: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Satuan dasar<br/>
