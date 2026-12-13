@@ -640,18 +640,21 @@ function beep() {
  * tanpa kunci 5x-gagal; step-up server dgn kunci sudah ada utk aksi sensitif lain di MS-1.6,
  * tambahkan di sini juga kalau penyalahgunaan jadi masalah nyata).
  */
+/** Temuan #15: dulu kembalikan boolean saja -- identitas approver dibuang, tak pernah masuk
+ * ke sale_items.approver_id (jejak audit BR-TRX-10 hilang). Skr kembalikan id approver (atau
+ * null kalau ditolak/batal) supaya pemanggil bisa simpan siapa yg menyetujui. */
 async function requestApproval(member, permKey, label) {
-  if (member.role === 'pemilik' || member.permissions?.[permKey]) return true;
+  if (member.role === 'pemilik' || member.permissions?.[permKey]) return member.id;
   const members = await listMembers();
   const approverName = prompt(`"${label}" perlu persetujuan. Nama anggota berwenang:`);
-  if (!approverName) return false;
+  if (!approverName) return null;
   const approver = members.find((m) => m.nama.toLowerCase() === approverName.trim().toLowerCase() && (m.role === 'pemilik' || m.permissions?.[permKey]));
-  if (!approver) { alert('Anggota tidak ditemukan atau tidak berwenang.'); return false; }
+  if (!approver) { alert('Anggota tidak ditemukan atau tidak berwenang.'); return null; }
   const pin = prompt(`PIN ${approver.nama}:`);
-  if (!pin) return false;
+  if (!pin) return null;
   const ok = await verifyPinLocal(pin, approver.pin_hash, approver.pin_salt);
-  if (!ok) alert('PIN salah.');
-  return ok;
+  if (!ok) { alert('PIN salah.'); return null; }
+  return approver.id;
 }
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
@@ -802,16 +805,19 @@ function CashierScreen({ member, onBack }) {
     setCart((c) => c.map((r) => (r.id === row.id ? { ...r, unit_id: unit.id, unit_nama: unit.nama, unit_price: price ?? unit.price, price_source: source ?? r.price_source } : r)));
   };
   const changePrice = async (row) => {
-    if (!(await requestApproval(member, 'price_override', 'Ubah harga'))) return;
+    // Temuan #15: simpan approver_id ke baris cart -> sale_items (jejak audit BR-TRX-10).
+    const approverId = await requestApproval(member, 'price_override', 'Ubah harga');
+    if (!approverId) return;
     const harga = Number(prompt('Harga baru:', row.unit_price));
     if (!Number.isFinite(harga) || harga < 0) return;
-    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, unit_price: harga, price_source: 'Manual' } : r)));
+    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, unit_price: harga, price_source: 'Manual', approver_id: approverId } : r)));
   };
   const discountItem = async (row) => {
-    if (!(await requestApproval(member, 'discount', 'Diskon item'))) return;
+    const approverId = await requestApproval(member, 'discount', 'Diskon item');
+    if (!approverId) return;
     const nominal = Number(prompt('Diskon baris (Rp):', row.discount_c || 0));
     if (!Number.isFinite(nominal) || nominal < 0) return;
-    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, discount_c: nominal } : r)));
+    setCart((c) => c.map((r) => (r.id === row.id ? { ...r, discount_c: nominal, approver_id: approverId } : r)));
   };
   const noteItem = (row) => {
     const note = prompt('Catatan baris:', row.note || '');

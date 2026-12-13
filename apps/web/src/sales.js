@@ -77,6 +77,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
         free_name: row.is_free ? row.nama : null, qty: row.qty, qty_base,
         unit_price: row.unit_price, price_source: SOURCE_CODE[row.price_source] ?? 'manual',
         discount: row.discount_c || 0, line_total, note: row.note || null,
+        approver_id: row.approver_id || null, // Temuan #15: jejak audit override harga/diskon (BR-TRX-10)
       });
       // Mutasi stok lokal (turunan, dikoreksi server saat sinkron) -- item bebas tak kurangi stok (BR-TRX-09).
       if (!row.is_free && row.product_id) {
