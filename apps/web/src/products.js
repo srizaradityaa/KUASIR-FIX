@@ -310,10 +310,11 @@ export async function recordUnmetRequest(member, { nama, est_price = null }) {
   const toko_id = await getTokoId();
   const row = { id: uuid7(), toko_id, nama, product_id: null, status: 'baru', merged_into: null, est_price };
   await db.master_unmet_requests.put(row);
-  await queueMaster('unmet_requests', row, member?.id);
+  // Baris request BARU tak dikirim lewat queueMaster: cabang master sync_push hanya UPDATE baris
+  // yg sudah ada. Server membuatnya dari `request` yg dibawa event (migrasi 0043).
   const ev = { id: uuid7(), request_id: row.id, qty: 1, customer_id: null, customer_name: null,
     photo_key: null, member_id: member?.id ?? null, occurred_at: new Date().toISOString() };
   await db.unmet_request_events.put(ev);
-  await enqueueOutbox({ kind: 'event', entity: 'unmet_request_events', data: ev });
+  await enqueueOutbox({ kind: 'event', entity: 'unmet_request_events', data: { ...ev, request: { nama, est_price } } });
   return row;
 }

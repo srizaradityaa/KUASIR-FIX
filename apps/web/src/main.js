@@ -894,8 +894,6 @@ function CashierScreen({ member, onBack }) {
       setQuery('');
     } else {
       if (!confirm(`Barang "${code}" belum terdaftar. Catat sbg "barang dicari"?`)) return;
-      // shortcut: unmet_request_events blm ditangani sync_push server (entity blm didukung) --
-      // tercatat lokal & ditandai 'Perlu perhatian' di sync_rejections, upgrade saat fase sinkron lanjutan.
       await recordUnmetRequest(member, { nama: `Barang dicari: ${code}` });
       alert('Dicatat sbg barang dicari.');
       setQuery('');
