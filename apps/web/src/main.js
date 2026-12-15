@@ -17,6 +17,7 @@ import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from '
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
+import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/shared/piutang.mjs';
 import { waLink } from '../../../packages/shared/phone.mjs';
 import { subscribePush, pushSupported, listNotifications } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
@@ -494,6 +495,7 @@ function KasbonScreen({ member, onBack }) {
   const [sort, setSort] = useState('terbesar');
   const [sel, setSel] = useState(null);
   const [det, setDet] = useState(null);
+  const [card, setCard] = useState(null);
   const [msg, setMsg] = useState(null);
   const rp = (n) => `Rp${(n ?? 0).toLocaleString('id-ID')}`;
   const load = async () => {
@@ -522,6 +524,12 @@ function KasbonScreen({ member, onBack }) {
     return html`<main><button onClick=${() => { setSel(null); setDet(null); }}>← Daftar</button><h2>Kasbon ${sel.nama}</h2>
       <button class="primary" onClick=${() => bayar(null)}>Bayar (utang terlama dulu)</button>
       ${member.role === 'pemilik' ? html`<button class="link-danger" onClick=${putih}>Putihkan sisa</button>` : null}
+      <button onClick=${async () => { const toko = (await getMeta('toko_settings'))?.toko_nama ?? 'Toko'; const c = await db.master_customers.get(sel.id); window.open(tagihLink(c?.phone_e164, tagihMessage({ toko, nama: sel.nama, debts: det?.debts ?? [] })), '_blank'); }}>Tagih lewat WhatsApp</button>
+      <button onClick=${async () => { const toko = (await getMeta('toko_settings'))?.toko_nama ?? 'Toko'; setCard(kartuPiutangText({ toko, nama: sel.nama, debts: det?.debts ?? [], payments: det?.payments ?? [] })); }}>Kartu piutang</button>
+      ${card ? html`<div class="card"><pre style="white-space:pre-wrap">${card}</pre>
+        <button onClick=${() => navigator.clipboard?.writeText(card)}>Salin</button>
+        <button onClick=${() => { const w = window.open('', '_blank'); if (w) { w.document.write(`<pre style="font:16px monospace">${card.replace(/</g, '&lt;')}</pre>`); w.document.close(); w.print(); } }}>Cetak / simpan PDF</button>
+        <button onClick=${() => setCard(null)}>Tutup</button></div>` : null}
       <h3>Utang</h3>
       ${(det?.debts ?? []).map((d) => html`<div class="card" key=${d.id}>
         ${new Date(d.occurred_at).toLocaleDateString('id-ID')} · ${rp(d.amount)} · sisa <b>${rp(d.sisa)}</b> · ${d.status === 'terlambat' ? html`<b style="color:var(--danger-text)">Terlambat</b>` : d.status}
