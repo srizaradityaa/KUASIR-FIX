@@ -1,0 +1,7 @@
+-- Temuan #32: sync_push membuat baris master BARU (field='*', new_value=baris utuh; idempoten, ON CONFLICT DO NOTHING)
+-- dan hanya menyentuh change_seq bila tabelnya punya kolom itu (categories tidak punya -> update kolom dulu gagal).
+-- Diterapkan live sbg dua patch pg_get_functiondef (sync_push_master_insert + sync_push_master_change_seq_optional):
+--   1) sebelum cabang `v_field <> '*' and v_table = any(...)` disisipkan cabang INSERT dinamis
+--      (kolom = irisan kunci new_value dan kolom tabel, toko_id dipaksa dari perangkat);
+--   2) `update ... change_seq = $2` dan insert memakai change_seq hanya jika kolom ada; deklarasi v_cols, v_hascs.
+-- Salinan penuh fungsi: lihat `select pg_get_functiondef('sync_push'::regproc)` di DB (sumber kebenaran).

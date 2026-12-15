@@ -32,6 +32,12 @@ async function queueMaster(entity, row, memberId = null, oldRow = null) {
   const occurred_at = new Date().toISOString();
   const fields = Object.keys(row).filter((k) => !MASTER_SKIP_FIELDS.has(k)
     && (!oldRow || JSON.stringify(row[k]) !== JSON.stringify(oldRow[k])));
+  // Temuan #32: baris baru (tanpa oldRow) dikirim utuh sbg field '*' dulu agar server membuatnya;
+  // update per-kolom di bawah tetap dikirim (idempoten) karena beberapa pemanggil tak memberi oldRow utk edit.
+  if (!oldRow) {
+    const whole = Object.fromEntries(Object.entries(row).filter(([k]) => !MASTER_SKIP_FIELDS.has(k) || k === 'id'));
+    await enqueueOutbox({ kind: 'master', id: uuid7(), table: entity, row_id: row.id, field: '*', new_value: whole, member_id: memberId, occurred_at });
+  }
   for (const field of fields) {
     await enqueueOutbox({ kind: 'master', id: uuid7(), table: entity, row_id: row.id, field, new_value: row[field], member_id: memberId, occurred_at });
   }
