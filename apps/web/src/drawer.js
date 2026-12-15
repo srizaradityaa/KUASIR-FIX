@@ -2,7 +2,7 @@
 import { db, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
 import { supabase } from './supabase.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
-import { sessionCash } from '../../../packages/shared/laci.mjs';
+import { sessionCash, sessionTotals } from '../../../packages/shared/laci.mjs';
 import { getTokoId, getDeviceId } from './sales.js';
 import { kickSync } from './sync.js';
 
@@ -11,6 +11,10 @@ export async function refreshDrawers() {
   const { data, error } = await supabase.rpc('drawer_list');
   if (error) throw error;
   await db.master_drawers.bulkPut(data.map(({ id, type, member_id, nama, active }) => ({ id, type, member_id, nama, active })));
+  try {
+    const { data: st } = await supabase.rpc('settings_get');
+    if (st) await setMeta('toko_settings', st);
+  } catch { /* pakai cache */ }
   await setMeta('drawer_live', Object.fromEntries(data.map((d) => [d.id, { open_device_id: d.open_device_id, open_device_nama: d.open_device_nama, pending_devices: d.pending_devices }])));
   return data;
 }
@@ -73,4 +77,57 @@ export async function drawerBalance(drawerId) {
   const merged = sessions.filter((s) => s.status === 'merged' && s.merged_into === session.id)
     .map((s) => ({ id: s.id, opening_cash: s.opening_cash, differs: s.opening_cash !== session.opening_cash }));
   return { session, opening, cash, expected, waiting, merged };
+}
+
+/** BR-SEL-02/03: hanya pemilik / see_selisih yg boleh melihat uang seharusnya & selisih. */
+export const canSeeSelisih = (m) => m.role === 'pemilik' || !!m.permissions?.see_selisih;
+
+/** Bawaan = Model_data §3.3 bila toko_settings belum terunduh. */
+export async function getSettings() {
+  return { selisih_threshold: 5000, receh_low_threshold: 2000, count_denominations: false, ...((await getMeta('toko_settings')) ?? {}) };
+}
+
+/** FR-LAC-03: serah terima. counted=null -> "Lanjut tanpa hitung" (segmen tanpa selisih). */
+export async function handover(member, session, { receiverId, counted }) {
+  const skipped = counted == null;
+  const n = skipped ? null : Math.round(Number(counted));
+  if (!receiverId) throw new Error('VALIDATION_FAILED: pilih penerima');
+  if (!skipped && (!Number.isFinite(n) || n < 0)) throw new Error('VALIDATION_FAILED: hitungan tak valid');
+  const ev = { id: uuid7(), session_id: session.id, handed_by: member.id, received_by: receiverId,
+    counted_cash: n, skipped_count: skipped, occurred_at: (await correctedNow()).toISOString() };
+  await enqueueOutbox({ kind: 'event', entity: 'segment_handover', data: ev });
+  kickSync();
+  return ev;
+}
+
+/** FR-LAC-04: tutup sesi. Angka final dihitung server; yg dikembalikan = perkiraan lokal utk yg berizin. */
+export async function closeSession(member, session, counted, closingDenoms = null) {
+  const n = Math.round(Number(counted));
+  if (!Number.isFinite(n) || n < 0) throw new Error('VALIDATION_FAILED: hitungan tak valid');
+  const [sessions, sales] = [await db.drawer_sessions.toArray(), await db.sales.toArray()];
+  const { expected } = sessionCash(session.id, sessions, sales);
+  const totals = sessionTotals(session.id, sessions, sales);
+  const at = (await correctedNow()).toISOString();
+  await enqueueOutbox({ kind: 'event', entity: 'session_close',
+    data: { id: session.id, closed_by: member.id, counted_cash: n, closing_denoms: closingDenoms, occurred_at: at } });
+  await db.drawer_sessions.update(session.id, { status: 'closed', closed_by: member.id, closed_at: at, counted_cash: n });
+  kickSync();
+  return { expected, counted: n, selisih: n - expected, ...totals };
+}
+
+/** Laporan sesi (FR-LAC-03 AC3, FR-LAC-04 AC6): segmen (hasil sync) + catatan tertunda (server, perlu online). */
+export async function sessionReport(sessionId) {
+  const segments = (await db.drawer_segments.where('session_id').equals(sessionId).toArray())
+    .sort((a, b) => String(a.started_at).localeCompare(String(b.started_at)));
+  let pending = null;
+  if (navigator.onLine) {
+    try { const { data } = await supabase.rpc('session_pending_notes', { p_session: sessionId }); pending = data; } catch { /* tanpa baris */ }
+  }
+  return { segments, pending };
+}
+
+/** Sesi terakhir (terbuka atau tertutup) laci ini, utk laporan. */
+export async function latestSession(drawerId) {
+  const all = (await db.drawer_sessions.where('drawer_id').equals(drawerId).toArray()).filter((s) => s.status !== 'merged');
+  return all.sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))[0] ?? null;
 }

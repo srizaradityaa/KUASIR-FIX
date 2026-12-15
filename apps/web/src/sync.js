@@ -71,7 +71,7 @@ async function pushBatch() {
 // Temuan #33: klien dulu tak punya sync_pull sama sekali. Tabel yg sudah punya toko lokal
 // ditimpa-gabung per id; sisanya disimpan mentah di `pulled` agar tak hilang saat kursor maju.
 // shortcut: master_changes & tabel fakta lain belum diterapkan ke toko master lokal -- milestone pemiliknya.
-const PULL_STORES = new Set(['drawer_sessions', 'sales', 'sale_items', 'sale_payments']);
+const PULL_STORES = new Set(['drawer_sessions', 'drawer_segments', 'sales', 'sale_items', 'sale_payments']);
 
 async function pullBatch() {
   if (!(await deviceId()) || !navigator.onLine) return false;
@@ -79,7 +79,7 @@ async function pullBatch() {
   const { data, error } = await supabase.rpc('sync_pull', { cursor, limit: 500 });
   if (error) throw error;
   await recordServerTime(data.server_time);
-  await db.transaction('rw', db.drawer_sessions, db.sales, db.sale_items, db.sale_payments, db.pulled, db.meta, async () => {
+  await db.transaction('rw', db.drawer_sessions, db.drawer_segments, db.sales, db.sale_items, db.sale_payments, db.pulled, db.meta, async () => {
     for (const [table, rows] of Object.entries(data.changes ?? {})) {
       if (PULL_STORES.has(table)) {
         for (const r of rows) await db[table].put({ ...(await db[table].get(r.id)), ...r });

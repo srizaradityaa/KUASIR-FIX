@@ -21,3 +21,19 @@ test('effectiveSessionId', () => {
   assert.equal(effectiveSessionId(S2), 's1');
   assert.equal(effectiveSessionId(S1), 's1');
 });
+
+import { sessionTotals, bookDay, drawerStale } from './laci.mjs';
+test('sessionTotals hitung transaksi & penjualan, abaikan batal', () => {
+  const sales = [{ session_id: 's1', total: 10000 }, { session_id: 's2', total: 5000 }, { session_id: 's1', status: 'voided', total: 999 }];
+  assert.deepEqual(sessionTotals('s1', [S1, S2], sales), { count: 2, total: 15000 });
+});
+test('hari buku mulai 04.00: 02.00 masih hari sebelumnya', () => {
+  assert.equal(bookDay(new Date(2026, 11, 15, 2, 0)), '2026-12-14');
+  assert.equal(bookDay(new Date(2026, 11, 15, 4, 0)), '2026-12-15');
+});
+test('drawerStale (TS pengingat laci belum ditutup)', () => {
+  const s = { occurred_at: new Date(2026, 11, 14, 20, 0).toISOString() };
+  assert.equal(drawerStale(s, new Date(2026, 11, 15, 3, 0)), false);
+  assert.equal(drawerStale(s, new Date(2026, 11, 15, 4, 30)), true);
+  assert.equal(drawerStale(null), false);
+});

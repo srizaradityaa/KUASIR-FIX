@@ -27,11 +27,12 @@ import { formatStock, quickWeighSteps, weighedLineTotal, allocateProportional } 
 import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
+import { drawerStale } from '../../../packages/shared/laci.mjs';
 import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
 import { saveSale, getDeviceId } from './sales.js';
 import { startSyncLoop, kickSync, pendingCount } from './sync.js';
 import { listOpenRejections, resolveRejection } from './review.js';
-import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf } from './drawer.js';
+import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf, canSeeSelisih, handover, closeSession, sessionReport, latestSession } from './drawer.js';
 
 const html = htm.bind(h);
 
@@ -460,19 +461,31 @@ function ReviewScreen({ member, onBack }) {
   `;
 }
 
-/** MS-4.1 FR-LAC-01/02: buka laci + saldo perkiraan. */
+/** MS-4.1/4.2 FR-LAC-01..04: buka laci, saldo perkiraan, serah terima, tutup (hitung buta bila tanpa see_selisih). */
 function LaciScreen({ member, onBack, onOpened }) {
   const [st, setSt] = useState(null);
   const [bal, setBal] = useState(null);
+  const [rep, setRep] = useState(null); // laporan sesi terakhir
+  const [names, setNames] = useState({});
+  const [others, setOthers] = useState([]);
   const [modal, setModal] = useState('');
+  const [mode, setMode] = useState(null); // null | 'handover' | 'close'
+  const [count, setCount] = useState('');
+  const [receiver, setReceiver] = useState('');
+  const [result, setResult] = useState(null);
   const [msg, setMsg] = useState(null);
-  // shortcut: izin "berizin lihat saldo" (FR-LAC-02 AC1) dipetakan ke pemilik atau see_selisih; BR-ROL-06 belum menamai kunci khusus.
-  const canSeeBalance = member.role === 'pemilik' || !!member.permissions?.see_selisih;
+  const canSee = canSeeSelisih(member); // shortcut: "berizin lihat saldo" (FR-LAC-02 AC1) = pemilik atau see_selisih; BR-ROL-06 belum menamai kunci khusus
+  const fmt = (n) => (n == null ? '—' : `Rp${n.toLocaleString('id-ID')}`);
 
   const load = async () => {
     const s = await drawerState(member);
     setSt(s);
     setBal(s.drawer && s.session ? await drawerBalance(s.drawer.id) : null);
+    const ms = await listMembers();
+    setNames(Object.fromEntries(ms.map((m) => [m.id, m.nama])));
+    setOthers(ms.filter((m) => m.id !== member.id && m.active !== false));
+    const last = s.drawer ? await latestSession(s.drawer.id) : null;
+    setRep(last && canSee ? { session: last, ...(await sessionReport(last.id)) } : null);
   };
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
 
@@ -484,6 +497,26 @@ function LaciScreen({ member, onBack, onOpened }) {
     } catch (e) { setMsg(e.message); }
   };
 
+  const doHandover = async (skip) => {
+    try {
+      if (skip && !canSee && !(await requestApproval(member, 'see_selisih', 'Lanjut tanpa hitung'))) return;
+      await handover(member, st.session, { receiverId: receiver, counted: skip ? null : count });
+      setMode(null); setCount(''); setReceiver('');
+      setMsg(skip ? 'Serah terima dicatat tanpa hitung.' : 'Serah terima dicatat. Selisih segmen tampil di laporan setelah sinkron.');
+      await load();
+    } catch (e) { setMsg(e.message); }
+  };
+
+  const doClose = async () => {
+    try {
+      const r = await closeSession(member, st.session, count);
+      setMode(null); setCount(''); setMsg(null); setResult(r);
+      await load();
+    } catch (e) { setMsg(e.message); }
+  };
+
+  const seg = (g) => `${new Date(g.started_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}–${g.ended_at ? new Date(g.ended_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'kini'}`;
+
   return html`
     <div style="padding:16px;max-width:480px;margin:0 auto">
       <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
@@ -491,25 +524,72 @@ function LaciScreen({ member, onBack, onOpened }) {
       ${!st ? html`<p>Memuat…</p>` : null}
       ${st && !st.drawer ? html`<p style="color:var(--muted)">Laci belum tersedia di perangkat ini. Sambungkan ke internet sekali agar daftar laci terunduh.</p>` : null}
       ${st?.busyBy ? html`<p style="font-weight:700;color:var(--danger-text)">Laci ${st.drawer.nama} sedang dipakai di ${st.busyBy}.</p>` : null}
-      ${st?.drawer && !st.busyBy && !st.session ? html`
+      ${result ? html`
+        <div style="border:2px solid var(--line);border-radius:12px;padding:12px;margin:8px 0">
+          <strong>Laci ditutup.</strong>
+          <div>${result.count} transaksi · penjualan ${fmt(result.total)}</div>
+          ${canSee ? html`
+            <div>Uang seharusnya ${fmt(result.expected)} · terhitung ${fmt(result.counted)}</div>
+            <div style="font-weight:900">Selisih ${fmt(result.selisih)}</div>` : null}
+        </div>` : null}
+      ${st?.drawer && !st.busyBy && !st.session && !result ? html`
         <p>Laci belum dibuka. Masukkan modal awal.</p>
         <input type="number" inputmode="numeric" min="0" placeholder="Modal awal (Rp)" value=${modal}
           onInput=${(e) => setModal(e.target.value)} style="width:100%;font-size:1.3em;padding:12px" />
         <button class="primary" style="width:100%;margin-top:8px" disabled=${modal === ''} onClick=${buka}>Buka laci</button>` : null}
       ${st?.session && !st.busyBy ? html`
         <p style="color:var(--muted)">Laci terbuka${bal?.session?.occurred_at ? ` sejak ${new Date(bal.session.occurred_at).toLocaleTimeString('id-ID')}` : ''}.</p>
-        ${canSeeBalance && bal ? html`
+        ${canSee && bal ? html`
           <div style="border:2px solid var(--line);border-radius:12px;padding:12px">
             <div style="color:var(--muted)">Saldo laci perkiraan</div>
-            <div style="font-size:1.8em;font-weight:900;color:var(--money)">Rp${bal.expected.toLocaleString('id-ID')}</div>
-            <small>Modal Rp${bal.opening.toLocaleString('id-ID')} + tunai penjualan Rp${bal.cash.toLocaleString('id-ID')}</small>
+            <div style="font-size:1.8em;font-weight:900;color:var(--money)">${fmt(bal.expected)}</div>
+            <small>Modal ${fmt(bal.opening)} + tunai penjualan ${fmt(bal.cash)}</small>
             ${bal.waiting.length ? html`<div style="margin-top:6px;font-weight:700">Perkiraan · menunggu sinkronisasi ${bal.waiting.join(', ')}</div>` : null}
           </div>` : null}
         ${member.role === 'pemilik' && bal?.merged.length ? html`
           <div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:8px;font-weight:700">
             Sesi digabung: ${bal.merged.length} sesi dari perangkat lain digabung ke sesi ini${bal.merged.some((m) => m.differs) ? ' (modal awalnya berbeda — periksa)' : ''}.
           </div>` : null}
+        ${!mode ? html`
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button style="flex:1" onClick=${() => { setMode('handover'); setResult(null); }}>Serah terima</button>
+            <button class="primary" style="flex:1" onClick=${() => { setMode('close'); setResult(null); }}>Tutup laci</button>
+          </div>` : null}
+        ${mode ? html`
+          <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px">
+            <strong>${mode === 'handover' ? 'Serah terima' : 'Tutup laci'}</strong>
+            ${mode === 'handover' ? html`
+              <select value=${receiver} onChange=${(e) => setReceiver(e.target.value)} style="width:100%;margin:8px 0;padding:10px">
+                <option value="">Diserahkan ke…</option>
+                ${others.map((m) => html`<option key=${m.id} value=${m.id}>${m.nama}</option>`)}
+              </select>` : null}
+            <p style="margin:6px 0">Hitung uang di laci${canSee ? '' : ' (tanpa melihat uang seharusnya)'}:</p>
+            <input type="number" inputmode="numeric" min="0" placeholder="Jumlah uang terhitung (Rp)" value=${count}
+              onInput=${(e) => setCount(e.target.value)} style="width:100%;font-size:1.3em;padding:12px" />
+            <div style="display:flex;gap:8px;margin-top:8px">
+              ${mode === 'handover'
+                ? html`<button class="primary" style="flex:1" disabled=${count === '' || !receiver} onClick=${() => doHandover(false)}>Hitung uang</button>
+                       <button style="flex:1" disabled=${!receiver} onClick=${() => doHandover(true)}>Lanjut tanpa hitung</button>`
+                : html`<button class="primary" style="flex:1" disabled=${count === ''} onClick=${doClose}>Tutup laci</button>`}
+              <button style="flex:1" onClick=${() => { setMode(null); setCount(''); }}>Batal</button>
+            </div>
+          </div>` : null}
         ${onOpened ? html`<button class="primary" style="width:100%;margin-top:8px" onClick=${onOpened}>Lanjut ke kasir</button>` : null}` : null}
+      ${rep ? html`
+        <h3 style="margin-top:16px">Laporan sesi ${rep.session.status === 'open' ? '(berjalan)' : '(ditutup)'}</h3>
+        ${rep.session.status === 'closed' ? html`
+          <div>Uang seharusnya ${fmt(rep.session.expected_cash)} · terhitung ${fmt(rep.session.counted_cash)} ·
+            <strong>selisih ${fmt(rep.session.selisih)}</strong></div>` : null}
+        ${rep.segments.map((g) => html`
+          <div key=${g.id} style="border-top:1px solid var(--line);padding:6px 0;font-size:0.95em">
+            ${seg(g)} · penjaga ${names[g.received_by] ?? names[rep.session.opened_by] ?? '—'}
+            ${g.skipped_count ? html` · <em>tanpa hitung</em>` : g.ended_at ? html` · selisih ${fmt(g.selisih)}` : null}
+          </div>`)}
+        ${rep.pending && rep.pending.count > 0 ? html`
+          <div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:8px">
+            Catatan tertunda ${fmt(rep.pending.amount)} (${rep.pending.count} catatan)
+            ${rep.session.selisih < 0 && -rep.session.selisih <= rep.pending.amount ? ' — selisih ini dapat dijelaskan oleh catatan tertunda.' : ''}
+          </div>` : null}` : null}
       ${msg ? html`<p style="color:var(--danger-text)">${msg}</p>` : null}
     </div>
   `;
@@ -1195,7 +1275,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, onOpenReview, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1236,6 +1316,11 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           <span>Server baru dipulihkan dari cadangan. Periksa harga & produk yang diubah sekitar waktu pemulihan (FR-SYN-07).</span>
           <button class="outline-accent" style="min-height:auto" onClick=${onDismissRestoreWarning}>Mengerti</button>
         </div>` : null}
+      ${staleDrawer ? html`
+        <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <span>Laci bersama belum ditutup sejak hari buku kemarin (BR-LAC-12).</span>
+          <button class="outline-accent" style="min-height:auto" onClick=${onOpenLaci}>Buka menu Laci</button>
+        </div>` : null}
       <div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
         <button class="outline-accent" style="width:100%;margin-top:8px" onClick=${onOpenLaci}>Laci</button>
@@ -1262,7 +1347,12 @@ function App() {
   const [showProducts, setShowProducts] = useState(false);
   const [showCashier, setShowCashier] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
+  useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
+    if (!active) { setStaleDrawer(false); return; }
+    drawerState(active).then((d) => setStaleDrawer(d.drawer?.type === 'bersama' && drawerStale(d.session))).catch(() => {});
+  }, [active?.id, showLaci]);
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -1430,7 +1520,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} onOpenReview=${() => setShowReview(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 

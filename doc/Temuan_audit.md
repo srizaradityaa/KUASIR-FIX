@@ -112,3 +112,7 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Pengecualian TOKO_LOCKED utk perangkat yg blm kontak sejak toko dikunci (BR-TOK-05/BR-OFF-11, TS-SYN-17) -- diuji live, 2 arah (diterima vs tetap ditolak) benar.
 - Kirim ulang pasca `restore_epoch` naik (FR-SYN-07 AC1) -- alur deteksi+kirim ulang benar scr struktur utk entitas `sale` (satu2nya yg py tabel lokal); idempotensi via dedup id server sudah benar.
 - Rantai `rejected` -> `sync_rejections` -> `list_sync_rejections` -> `resolve_sync_rejection` (MS-3.6) tersambung benar scr struktur; jalur `resolve` dgn PIN asli belum diuji ulang sesi ini (lihat catatan risiko turn sebelumnya) tapi tak ada perubahan kode di `resolve_sync_rejection` itu sendiri sesi ini.
+
+## Progres milestone Fase 4–10 (diisi per milestone)
+- MS-4.1 selesai (laci, saldo perkiraan; lihat temuan #33/#34).
+- MS-4.2 selesai (migrasi 0045/0046): uang seharusnya dihitung server (`session_cash_flow`), `segment_handover`, tutup sesi menutup segmen terakhir, `session_pending_notes`. Diuji live (rollback): segmen 130000/129000/-1000 dan 149000/150000/+1000, sesi selisih 0. shortcut: arus tunai server baru penjualan + cash_entries; selisih segmen utk yg berizin tampil di laporan setelah sinkron (bukan seketika); jam mulai hari buku tetap 04.00 (belum ada kolom di toko_settings).

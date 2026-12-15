@@ -38,6 +38,10 @@ db.version(4).stores({
   pulled: 'key, table', // baris sync_pull utk tabel yg belum punya toko lokal sendiri (jangan hilang saat kursor maju)
 });
 
+db.version(5).stores({
+  drawer_segments: 'id, session_id', // MS-4.2, Model data §5.3 -- hasil sync_pull
+});
+
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {
   if (navigator.storage?.persist) {
