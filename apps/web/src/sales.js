@@ -4,7 +4,7 @@
 import { db, enqueueOutbox, getMeta, setMeta, detectClockJump } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
-import { settle } from '../../../packages/shared/kembalian.mjs';
+import { composePay } from '../../../packages/shared/kembalian.mjs';
 import { supabase } from './supabase.js';
 
 export async function getTokoId() {
@@ -99,8 +99,9 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     const { subtotal, discount_total, total: cartTotal } = saleTotals(items, cartDiscount); // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
     const swapPrice = pay?.mode === 'barang' ? saleLineTotal(cart[cart.length - 1]) : 0;
     // Barang pengganti sudah ada di cartTotal; settle() menambahnya lagi, jadi kurangkan dulu.
-    const st = settle({
+    const st = composePay({
       total: cartTotal - swapPrice, received: pay?.received ?? cartTotal, mode: pay?.mode ?? 'pas', swapPrice,
+      kasbon: pay?.kasbon ?? 0, saldoUse: pay?.saldoUse ?? 0, kasbonPay: pay?.kasbonPay ?? 0,
       enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000,
       account: cfg.change_rounding_account ?? 'pendapatan_lain', hasCustomer: !!pay?.customerId,
     });
@@ -110,15 +111,15 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
       id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: pay?.customerId ?? null,
       buyer_name: pay?.customerName || buyerName || null, note: note || null, kind: 'jual', order_id: null,
       subtotal, discount_total, adjustments_total: st.adjustments_total, tax_amount: 0, total,
-      cash_received: st.cash_received, change_given: st.change_given,
+      cash_received: st.cash_received, change_given: st.change_given, kasbon_paid_cash: st.kasbonPay,
       occurred_at: now, device_time: deviceRawNow, client_clock_jumped,
     };
-    const payment = { id: uuid7(), sale_id: saleId, ...st.payments[0] };
+    const paymentRows = st.payments.map((p) => ({ id: uuid7(), sale_id: saleId, ...p }));
     const adjustments = st.adjustments.map((a) => ({ id: uuid7(), sale_id: saleId, ...a }));
 
     await db.sales.put(sale);
     for (const it of items) await db.sale_items.put(it);
-    await db.sale_payments.put(payment);
+    for (const p of paymentRows) await db.sale_payments.put(p);
     // shortcut: adjustments disimpan di sale (bukan store sendiri) sampai ada kebutuhan baca terpisah; sync.js sudah mengirim sale.adjustments.
     sale.adjustments = adjustments; await db.sales.put(sale);
     const toSaldo = adjustments.filter((a) => a.type === 'ke_saldo').reduce((x, a) => x + a.amount, 0);
@@ -126,7 +127,18 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
 
     // MS-3.1: sync_push (0014/0032) mengharap SATU kejadian 'sale' berisi items/payments
     // bersarang (bukan 3 baris terpisah) -- bentuk ini harus sama persis dgn yg dibaca server.
-    await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments: [payment], adjustments } });
+    await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments: paymentRows, adjustments, kasbon_paid_cash: st.kasbonPay } });
+    // MS-5.4: utang / pakai saldo / bayar kasbon lama = kejadian buku pelanggan ber-sale_id (diproses server per kejadian).
+    if (pay?.customerId) {
+      const led = [];
+      const mk = (account, type, amount, extra = {}) => led.push({ id: uuid7(), customer_id: pay.customerId, account, type, amount, sale_id: saleId, session_id: sessionId, member_id: member.id, occurred_at: now, ...extra });
+      if (st.kasbon > 0) mk('kasbon', 'utang', st.kasbon, { due_date: pay.dueDate ?? null, method: 'kasbon', approver_id: pay.approverId ?? null });
+      if (st.saldoUse > 0) mk('saldo', 'pakai', st.saldoUse, { method: 'saldo' });
+      if (st.kasbonPay > 0) mk('kasbon', 'bayar', st.kasbonPay, { method: 'tunai' });
+      for (const ev of led) await enqueueOutbox({ kind: 'event', entity: 'customer_ledger', data: ev });
+      const net = st.kasbon - st.kasbonPay;
+      await db.master_customers.where('id').equals(pay.customerId).modify((c) => { c.kasbon_balance = (c.kasbon_balance ?? 0) + net; c.saldo_balance = (c.saldo_balance ?? 0) - st.saldoUse; });
+    }
 
     return { id: saleId, receipt_no, total, change_given: st.change_given };
   });

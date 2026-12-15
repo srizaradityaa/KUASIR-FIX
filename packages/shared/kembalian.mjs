@@ -46,3 +46,20 @@ export function settle({ total, received, mode = 'pas', enabled = true, step = 1
     payments: [{ method: 'tunai', amount: t + toSaldo, stage: 'biasa' }], // = received - change
   };
 }
+
+/**
+ * MS-5.4 (FR-BYR-06, BR-TRX-13/19): bayar campuran. `total` = belanja; `kasbon` dicatat utang; `saldoUse` dipotong
+ * dari saldo pelanggan; `kasbonPay` = kasbon lama yang dibayar tunai di layar yang sama (menambah tunai yg harus
+ * diterima, TIDAK menambah total belanja). Sisanya tunai lewat settle(). Σ payments = total' + ke_saldo.
+ */
+export function composePay({ total, received, kasbon = 0, saldoUse = 0, kasbonPay = 0, mode = 'pas', swapPrice = 0, ...opt }) {
+  if (kasbon < 0 || saldoUse < 0 || kasbonPay < 0) throw new Error('VALIDATION_FAILED: jumlah negatif');
+  if (kasbon + saldoUse > total) throw new Error('VALIDATION_FAILED: kasbon + saldo melebihi total');
+  const st = settle({ total: total - kasbon - saldoUse + kasbonPay, received, mode, swapPrice, ...opt });
+  const payments = [];
+  const cashShop = st.payments[0].amount - kasbonPay; // tunai utk belanja (sudah termasuk ke_saldo)
+  if (cashShop > 0) payments.push({ method: 'tunai', amount: cashShop, stage: 'biasa' });
+  if (kasbon > 0) payments.push({ method: 'kasbon', amount: kasbon, stage: 'biasa' });
+  if (saldoUse > 0) payments.push({ method: 'saldo', amount: saldoUse, stage: 'biasa' });
+  return { ...st, total: st.total - kasbonPay + kasbon + saldoUse, payments, kasbon, saldoUse, kasbonPay };
+}

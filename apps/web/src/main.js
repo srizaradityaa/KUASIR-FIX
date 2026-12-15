@@ -13,7 +13,7 @@ import {
 } from './auth.js';
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
-import { QUICK_CASH, suggestCash, changeReceh, settle } from '../../../packages/shared/kembalian.mjs';
+import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { waLink } from '../../../packages/shared/phone.mjs';
@@ -1109,13 +1109,21 @@ function speak(text) {
 
 /** MS-2.4 / FR-KSR-01..03: tambah barang (scan/ketik/grid) + keranjang. */
 /** MS-5.1 (FR-BYR-01/02): layar bayar tunai. BAYAR -> Uang Pas -> SELESAI = 3 ketukan. */
-function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDone }) {
+function PayPanel({ member, total: shop, cfg, products, unitsByProduct, saving, onCancel, onDone }) {
   const [received, setReceived] = useState(null);
+  const [kasbonAmt, setKasbonAmt] = useState(0);
+  const [useSaldo, setUseSaldo] = useState(false);
+  const [kasbonPay, setKasbonPay] = useState(0);
+  const [dueDays, setDueDays] = useState(0);
   const [custs, setCusts] = useState([]);
   const [cust, setCust] = useState(null);
   useEffect(() => { listCustomers().then(setCusts); }, []);
   // BR-KMB-03/FR-BYR-02 AC5: pelanggan "tidak mau receh" -> Dibulatkan terpilih otomatis.
-  const pickCust = (id) => { const c = custs.find((x) => x.id === id) ?? null; setCust(c); setMode(c?.receh_pref === 'tidak_mau' ? 'bulat' : 'pas'); setSwap(null); };
+  const pickCust = (id) => { const c = custs.find((x) => x.id === id) ?? null; setCust(c); setMode(c?.receh_pref === 'tidak_mau' ? 'bulat' : 'pas'); setSwap(null); setKasbonAmt(0); setUseSaldo(false); setKasbonPay(0); };
+  const saldoUse = cust && useSaldo ? Math.min(cust.saldo_balance ?? 0, shop - kasbonAmt) : 0;
+  const total = shop - kasbonAmt - saldoUse + kasbonPay; // tunai yang harus diterima
+  const limit = cust ? (cust.kasbon_limit ?? cfg.default_kasbon_limit ?? null) : null;
+  const overLimit = cust && kasbonAmt > 0 && limit != null && (cust.kasbon_balance ?? 0) + kasbonAmt > limit;
   const [mode, setMode] = useState('pas');
   const [swap, setSwap] = useState(null); // {product, unit, price}
   const rp = (n) => `Rp${n.toLocaleString('id-ID')}`;
@@ -1144,20 +1152,28 @@ function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDo
   const pick = (v) => { setReceived(v); setMode('pas'); setSwap(null); };
   let res = null, err = null;
   if (received != null) {
-    try { res = settle({ total, received, mode, swapPrice: swap?.price ?? 0, hasCustomer: !!cust, ...opt, account: cfg.change_rounding_account ?? 'pendapatan_lain' }); }
+    try { res = composePay({ total: shop, received, kasbon: kasbonAmt, saldoUse, kasbonPay, mode, swapPrice: swap?.price ?? 0, hasCustomer: !!cust, ...opt, account: cfg.change_rounding_account ?? 'pendapatan_lain' }); }
     catch (e) { err = e.message.replace('VALIDATION_FAILED: ', ''); }
   }
   const sug = suggestCash(total);
   const shortfall = swap && receh > 0 && swap.price > receh ? swap.price - receh : 0;
   return html`<div style="position:fixed;inset:0;background:var(--surface);z-index:30;overflow:auto;padding:16px">
     <h2>Bayar tunai</h2>
-    <div style="font-size:1.6em;font-weight:900;color:var(--money)">Total ${rp(total)}</div>
+    <div style="font-size:1.6em;font-weight:900;color:var(--money)">Total ${rp(shop)}${total !== shop ? html` <small>· tunai diterima ${rp(total)}</small>` : null}</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
       <button class="primary" onClick=${() => pick(total)}>Uang Pas</button>
       ${QUICK_CASH.map((v) => html`<button key=${v} onClick=${() => pick(v)}>${rp(v)}</button>`)}
       ${sug ? html`<button class="outline-accent" onClick=${() => pick(sug)}>${rp(sug)}</button>` : null}
     </div>
     <label>Pelanggan (opsional) <select value=${cust?.id ?? ''} onChange=${(e) => pickCust(e.target.value)}><option value="">— tanpa pelanggan —</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
+    ${cust ? html`<div class="card">
+      <small>Kasbon ${rp(cust.kasbon_balance)} · Saldo ${rp(cust.saldo_balance)}</small>
+      ${(cust.saldo_balance ?? 0) > 0 ? html`<label><input type="checkbox" checked=${useSaldo} onChange=${(e) => setUseSaldo(e.target.checked)} /> Pakai saldo ${rp(Math.min(cust.saldo_balance, shop - kasbonAmt))}</label>` : null}
+      <label>Dikasbonkan (Rp) <input type="number" inputmode="numeric" value=${kasbonAmt || ''} onInput=${(e) => setKasbonAmt(Math.max(0, Math.min(shop - saldoUse, Number(e.target.value) || 0)))} /></label>
+      ${kasbonAmt > 0 ? html`<label>Jatuh tempo <select value=${dueDays} onChange=${(e) => setDueDays(Number(e.target.value))}><option value="0">Tanpa</option><option value="7">7 hari</option><option value="14">14 hari</option><option value="30">30 hari</option></select></label>` : null}
+      ${overLimit ? html`<p style="color:var(--danger-text);font-weight:700">Melewati batas kasbon ${rp(limit)}. Perlu persetujuan PIN.</p>` : null}
+      ${(cust.kasbon_balance ?? 0) > 0 ? html`<label>Sekalian bayar kasbon lama (Rp) <input type="number" inputmode="numeric" value=${kasbonPay || ''} onInput=${(e) => setKasbonPay(Math.max(0, Math.min(cust.kasbon_balance, Number(e.target.value) || 0)))} /></label>` : null}
+    </div>` : null}
     <label>Uang diterima <input type="number" inputmode="numeric" value=${received ?? ''} onInput=${(e) => pick(e.target.value === '' ? null : Number(e.target.value))} /></label>
     ${kurang ? html`<p style="color:var(--danger-text);font-weight:700">Uang kurang ${rp(total - received)}</p>` : null}
     ${received != null && !kurang && receh > 0 ? html`<div>
@@ -1175,7 +1191,7 @@ function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDo
     ${err && !kurang && received != null ? html`<p style="color:var(--danger-text)">${err}</p>` : null}
     <div style="display:flex;gap:8px;margin-top:12px">
       <button onClick=${onCancel}>Batal</button>
-      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving} onClick=${() => onDone({ received, mode, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
+      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving || (received == null)} onClick=${() => onDone({ received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: overLimit ? () => requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas') : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
     </div>
   </div>`;
 }
@@ -1379,6 +1395,7 @@ function CashierScreen({ member, onBack }) {
     if (cart.length === 0) return;
     setSaving(true);
     try {
+      if (pay?.getApproval) { const ap = await pay.getApproval(); if (!ap) { setSaving(false); return; } pay = { ...pay, approverId: ap }; }
       const drawer = await myDrawer(member);
       const session = drawer ? await openSessionOf(drawer.id) : null;
       // Mode latihan (perangkat belum dipasangkan, tanpa laci server) tetap boleh jual tanpa sesi.
@@ -1537,7 +1554,7 @@ function CashierScreen({ member, onBack }) {
           </div>
         </div>
       </div>
-      ${showPay ? html`<${PayPanel} total=${grandTotal} cfg=${payCfg} products=${products} unitsByProduct=${unitsByProduct} saving=${saving} onCancel=${() => setShowPay(false)} onDone=${selesai} />` : null}
+      ${showPay ? html`<${PayPanel} member=${member} total=${grandTotal} cfg=${payCfg} products=${products} unitsByProduct=${unitsByProduct} saving=${saving} onCancel=${() => setShowPay(false)} onDone=${selesai} />` : null}
       ${oneHand ? html`<div style="height:140px"></div>` : null}
     </div>
   `;
