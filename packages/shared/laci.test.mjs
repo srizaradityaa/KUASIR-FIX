@@ -37,3 +37,21 @@ test('drawerStale (TS pengingat laci belum ditutup)', () => {
   assert.equal(drawerStale(s, new Date(2026, 11, 15, 4, 30)), true);
   assert.equal(drawerStale(null), false);
 });
+
+import { denomTotal, recehEstimate, recapByMember, DENOMS } from './laci.mjs';
+test('denomTotal jumlahkan lembar x pecahan', () => {
+  assert.equal(denomTotal({ 50000: 2, 1000: 5, 500: 3 }), 106500);
+  assert.equal(denomTotal({}), 0);
+  assert.ok(DENOMS.includes(500));
+});
+test('recehEstimate: peringatan bila <= ambang, null bila tak dihitung', () => {
+  const s = { id: 's1', opening_denoms: { 2000: 1, 1000: 2, 500: 2, 50000: 3 } }; // receh 5000
+  assert.deepEqual(recehEstimate(s, []), { estimate: 5000, low: false });
+  const sales = [{ session_id: 's1', change_given: 3500 }];
+  assert.deepEqual(recehEstimate(s, sales), { estimate: 1500, low: true });
+  assert.equal(recehEstimate({ id: 's1', opening_denoms: null }, []), null);
+});
+test('recapByMember urut penjualan terbesar', () => {
+  const sales = [{ session_id: 's1', member_id: 'a', total: 100 }, { session_id: 's1', member_id: 'b', total: 300 }, { session_id: 's1', member_id: 'a', total: 50 }];
+  assert.deepEqual(recapByMember('s1', [S1], sales), [{ member_id: 'b', count: 1, total: 300 }, { member_id: 'a', count: 2, total: 150 }]);
+});

@@ -50,3 +50,37 @@ export function bookDay(date, startHour = 4) {
 export function drawerStale(session, now = new Date(), startHour = 4) {
   return !!session && bookDay(session.occurred_at, startHour) !== bookDay(now, startHour);
 }
+
+/** BR-LAC-13: pecahan yg dihitung saat buka/tutup laci. */
+export const DENOMS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500];
+const RECEH = [2000, 1000, 500];
+
+export function denomTotal(map) {
+  return Object.entries(map ?? {}).reduce((t, [d, n]) => t + Number(d) * (Number(n) || 0), 0);
+}
+
+/** FR-LAC-05 AC2: perkiraan uang receh (Rp500..Rp2.000) = receh saat buka - kembalian yg sudah keluar.
+ * shortcut: uang masuk dari pembeli tak dipecah per pecahan, jadi perkiraan konservatif (hanya berkurang);
+ * kembalian baru ada di MS-5.1. `low` bila <= ambang receh_low_threshold. Null bila pecahan tak dihitung. */
+export function recehEstimate(session, sales, threshold = 2000) {
+  if (!session?.opening_denoms) return null;
+  const opening = RECEH.reduce((t, d) => t + d * (Number(session.opening_denoms[d]) || 0), 0);
+  const ids = new Set([session.id]);
+  const out = sales.filter((s) => ids.has(s.session_id) && (!s.status || s.status === 'completed'))
+    .reduce((t, s) => t + (s.change_given ?? 0), 0);
+  const estimate = Math.max(0, opening - out);
+  return { estimate, low: estimate <= threshold };
+}
+
+/** FR-LAC-06: transaksi & penjualan per anggota di sesi (selisih tak per orang, BR-SEL-04). */
+export function recapByMember(sessionId, sessions, sales) {
+  const ids = sessionIds(sessionId, sessions);
+  const rows = new Map();
+  for (const s of sales) {
+    if (!ids.has(s.session_id) || (s.status && s.status !== 'completed')) continue;
+    const r = rows.get(s.member_id) ?? { member_id: s.member_id, count: 0, total: 0 };
+    r.count += 1; r.total += s.total ?? 0;
+    rows.set(s.member_id, r);
+  }
+  return [...rows.values()].sort((a, b) => b.total - a.total);
+}

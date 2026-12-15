@@ -27,12 +27,12 @@ import { formatStock, quickWeighSteps, weighedLineTotal, allocateProportional } 
 import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
-import { drawerStale } from '../../../packages/shared/laci.mjs';
+import { drawerStale, DENOMS, denomTotal } from '../../../packages/shared/laci.mjs';
 import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
 import { saveSale, getDeviceId } from './sales.js';
 import { startSyncLoop, kickSync, pendingCount } from './sync.js';
 import { listOpenRejections, resolveRejection } from './review.js';
-import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf, canSeeSelisih, handover, closeSession, sessionReport, latestSession } from './drawer.js';
+import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf, canSeeSelisih, getSettings, handover, closeSession, sessionReport, latestSession } from './drawer.js';
 
 const html = htm.bind(h);
 
@@ -461,6 +461,23 @@ function ReviewScreen({ member, onBack }) {
   `;
 }
 
+/** FR-LAC-05 AC1: hitung per pecahan, total otomatis; `onChange(total, map)`. Tanpa pecahan = satu kolom total. */
+function CountInput({ perDenom, value, onChange }) {
+  const [map, setMap] = useState({});
+  if (!perDenom) {
+    return html`<input type="number" inputmode="numeric" min="0" placeholder="Jumlah uang (Rp)" value=${value}
+      onInput=${(e) => onChange(e.target.value, null)} style="width:100%;font-size:1.3em;padding:12px" />`;
+  }
+  const set = (d, n) => { const next = { ...map, [d]: Math.max(0, Number(n) || 0) }; setMap(next); onChange(String(denomTotal(next)), next); };
+  return html`<div>
+    ${DENOMS.map((d) => html`<div key=${d} style="display:flex;align-items:center;gap:8px;margin:4px 0">
+      <span style="width:90px">Rp${d.toLocaleString('id-ID')}</span>
+      <input type="number" inputmode="numeric" min="0" value=${map[d] ?? ''} onInput=${(e) => set(d, e.target.value)} style="flex:1;padding:8px;font-size:1.1em" />
+    </div>`)}
+    <div style="font-weight:900">Total Rp${denomTotal(map).toLocaleString('id-ID')}</div>
+  </div>`;
+}
+
 /** MS-4.1/4.2 FR-LAC-01..04: buka laci, saldo perkiraan, serah terima, tutup (hitung buta bila tanpa see_selisih). */
 function LaciScreen({ member, onBack, onOpened }) {
   const [st, setSt] = useState(null);
@@ -469,6 +486,9 @@ function LaciScreen({ member, onBack, onOpened }) {
   const [names, setNames] = useState({});
   const [others, setOthers] = useState([]);
   const [modal, setModal] = useState('');
+  const [modalDenoms, setModalDenoms] = useState(null);
+  const [countDenoms, setCountDenoms] = useState(null);
+  const [cfg, setCfg] = useState({});
   const [mode, setMode] = useState(null); // null | 'handover' | 'close'
   const [count, setCount] = useState('');
   const [receiver, setReceiver] = useState('');
@@ -480,6 +500,7 @@ function LaciScreen({ member, onBack, onOpened }) {
   const load = async () => {
     const s = await drawerState(member);
     setSt(s);
+    setCfg(await getSettings());
     setBal(s.drawer && s.session ? await drawerBalance(s.drawer.id) : null);
     const ms = await listMembers();
     setNames(Object.fromEntries(ms.map((m) => [m.id, m.nama])));
@@ -491,7 +512,7 @@ function LaciScreen({ member, onBack, onOpened }) {
 
   const buka = async () => {
     try {
-      await openSession(member, st.drawer, modal);
+      await openSession(member, st.drawer, modal, modalDenoms);
       setMsg(null);
       if (onOpened) onOpened(); else await load();
     } catch (e) { setMsg(e.message); }
@@ -509,7 +530,7 @@ function LaciScreen({ member, onBack, onOpened }) {
 
   const doClose = async () => {
     try {
-      const r = await closeSession(member, st.session, count);
+      const r = await closeSession(member, st.session, count, countDenoms);
       setMode(null); setCount(''); setMsg(null); setResult(r);
       await load();
     } catch (e) { setMsg(e.message); }
@@ -534,8 +555,7 @@ function LaciScreen({ member, onBack, onOpened }) {
         </div>` : null}
       ${st?.drawer && !st.busyBy && !st.session && !result ? html`
         <p>Laci belum dibuka. Masukkan modal awal.</p>
-        <input type="number" inputmode="numeric" min="0" placeholder="Modal awal (Rp)" value=${modal}
-          onInput=${(e) => setModal(e.target.value)} style="width:100%;font-size:1.3em;padding:12px" />
+        <${CountInput} perDenom=${cfg.count_denominations} value=${modal} onChange=${(v, m) => { setModal(v); setModalDenoms(m); }} />
         <button class="primary" style="width:100%;margin-top:8px" disabled=${modal === ''} onClick=${buka}>Buka laci</button>` : null}
       ${st?.session && !st.busyBy ? html`
         <p style="color:var(--muted)">Laci terbuka${bal?.session?.occurred_at ? ` sejak ${new Date(bal.session.occurred_at).toLocaleTimeString('id-ID')}` : ''}.</p>
@@ -546,6 +566,14 @@ function LaciScreen({ member, onBack, onOpened }) {
             <small>Modal ${fmt(bal.opening)} + tunai penjualan ${fmt(bal.cash)}</small>
             ${bal.waiting.length ? html`<div style="margin-top:6px;font-weight:700">Perkiraan · menunggu sinkronisasi ${bal.waiting.join(', ')}</div>` : null}
           </div>` : null}
+        ${bal?.receh?.low ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:8px;font-weight:700">Receh hampir habis (perkiraan Rp${bal.receh.estimate.toLocaleString('id-ID')}).</div>` : null}
+        ${bal && (canSee || member.permissions?.see_own_recap) ? html`
+          <h3 style="margin-top:12px">Rekap per orang</h3>
+          ${bal.recap.filter((r) => canSee || r.member_id === member.id).map((r) => html`
+            <div key=${r.member_id} style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:4px 0">
+              <span>${names[r.member_id] ?? '—'}</span><span>${r.count} transaksi · ${fmt(r.total)}</span>
+            </div>`)}
+          ${bal.recap.length === 0 ? html`<p style="color:var(--muted)">Belum ada penjualan.</p>` : null}` : null}
         ${member.role === 'pemilik' && bal?.merged.length ? html`
           <div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:8px;font-weight:700">
             Sesi digabung: ${bal.merged.length} sesi dari perangkat lain digabung ke sesi ini${bal.merged.some((m) => m.differs) ? ' (modal awalnya berbeda — periksa)' : ''}.
@@ -564,8 +592,7 @@ function LaciScreen({ member, onBack, onOpened }) {
                 ${others.map((m) => html`<option key=${m.id} value=${m.id}>${m.nama}</option>`)}
               </select>` : null}
             <p style="margin:6px 0">Hitung uang di laci${canSee ? '' : ' (tanpa melihat uang seharusnya)'}:</p>
-            <input type="number" inputmode="numeric" min="0" placeholder="Jumlah uang terhitung (Rp)" value=${count}
-              onInput=${(e) => setCount(e.target.value)} style="width:100%;font-size:1.3em;padding:12px" />
+            <${CountInput} perDenom=${cfg.count_denominations && mode === 'close'} value=${count} onChange=${(v, m) => { setCount(v); setCountDenoms(m); }} />
             <div style="display:flex;gap:8px;margin-top:8px">
               ${mode === 'handover'
                 ? html`<button class="primary" style="flex:1" disabled=${count === '' || !receiver} onClick=${() => doHandover(false)}>Hitung uang</button>

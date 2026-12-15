@@ -2,7 +2,7 @@
 import { db, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
 import { supabase } from './supabase.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
-import { sessionCash, sessionTotals } from '../../../packages/shared/laci.mjs';
+import { sessionCash, sessionTotals, recehEstimate, recapByMember } from '../../../packages/shared/laci.mjs';
 import { getTokoId, getDeviceId } from './sales.js';
 import { kickSync } from './sync.js';
 
@@ -49,8 +49,8 @@ export async function drawerState(member) {
 }
 
 /** FR-LAC-01 AC2: buka sesi dgn modal awal. Sudah ada sesi terbuka -> bergabung (AC1), tanpa modal.
- * Pecahan receh (opening_denoms) menyusul di MS-4.3. */
-export async function openSession(member, drawer, openingCash) {
+ * openingDenoms: {pecahan: lembar} bila toko menghitung pecahan (MS-4.3). */
+export async function openSession(member, drawer, openingCash, openingDenoms = null) {
   const existing = await openSessionOf(drawer.id);
   if (existing) return existing;
   const cash = Math.round(Number(openingCash));
@@ -58,7 +58,7 @@ export async function openSession(member, drawer, openingCash) {
   const row = {
     id: uuid7(), toko_id: await getTokoId(), drawer_id: drawer.id, opened_by: member.id,
     opened_device_id: await getDeviceId(), occurred_at: (await correctedNow()).toISOString(),
-    opening_cash: cash, opening_denoms: null, merged_into: null, status: 'open',
+    opening_cash: cash, opening_denoms: openingDenoms, merged_into: null, status: 'open',
   };
   await db.drawer_sessions.put(row);
   await enqueueOutbox({ kind: 'event', entity: 'session_open', data: row });
@@ -76,7 +76,9 @@ export async function drawerBalance(drawerId) {
   const waiting = [...(await db.outbox.count() > 0 ? ['HP ini'] : []), ...(live?.pending_devices ?? [])];
   const merged = sessions.filter((s) => s.status === 'merged' && s.merged_into === session.id)
     .map((s) => ({ id: s.id, opening_cash: s.opening_cash, differs: s.opening_cash !== session.opening_cash }));
-  return { session, opening, cash, expected, waiting, merged };
+  const cfg = await getSettings();
+  return { session, opening, cash, expected, waiting, merged,
+    receh: recehEstimate(session, sales, cfg.receh_low_threshold), recap: recapByMember(session.id, sessions, sales) };
 }
 
 /** BR-SEL-02/03: hanya pemilik / see_selisih yg boleh melihat uang seharusnya & selisih. */
