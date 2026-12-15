@@ -1,0 +1,48 @@
+// MS-5.1 (FR-BYR-01/02, BR-KMB-01..07): hitung pembayaran tunai + kembalian receh. Satu sumber
+// kebenaran utk layar bayar dan saveSale, supaya invarian Model data 14.1 no.1-3 selalu terjaga.
+import { roundUpTo } from './money.mjs';
+
+export const QUICK_CASH = [2000, 5000, 10000, 20000, 50000, 100000];
+
+/** Satu saran dinamis (kelipatan 10rb di atas total) bila belum ada di tombol tetap; selain itu null. */
+export function suggestCash(total) {
+  const s = roundUpTo(total, 10000);
+  return s > total && !QUICK_CASH.includes(s) ? s : null;
+}
+
+/** Receh kembalian = sisa di bawah kelipatan pembulatan (BR-KMB-01); 0 bila pembulatan mati. */
+export function changeReceh(total, received, { enabled = true, step = 1000 } = {}) {
+  const change = received - total;
+  return enabled && step > 0 && change > 0 ? change % step : 0;
+}
+
+/**
+ * mode: 'pas' | 'bulat' | 'barang' | 'saldo'. Kembalikan {total, adjustments, adjustments_total,
+ * cash_received, change_given, payments} atau lempar Error('VALIDATION_FAILED: ...').
+ * `total` = total keranjang sebelum penyesuaian. `swapPrice` = harga barang pengganti (mode barang).
+ */
+export function settle({ total, received, mode = 'pas', enabled = true, step = 1000, account = 'pendapatan_lain', swapPrice = 0, hasCustomer = false }) {
+  if (received < total) throw new Error(`VALIDATION_FAILED: Uang kurang Rp${total - received}`);
+  const receh = changeReceh(total, received, { enabled, step });
+  let t = total, change = received - total;
+  const adjustments = [];
+  if (mode !== 'pas' && receh === 0) throw new Error('VALIDATION_FAILED: tidak ada receh');
+  if (mode === 'bulat') {
+    adjustments.push({ type: 'pembulatan_kembalian', amount: receh, account, reason: 'pembulatan kembalian' });
+    t += receh; change -= receh;
+  } else if (mode === 'saldo') {
+    if (!hasCustomer) throw new Error('VALIDATION_FAILED: pilih pelanggan dulu');
+    adjustments.push({ type: 'ke_saldo', amount: receh, account: null, reason: 'kembalian disimpan ke saldo' });
+    change -= receh;
+  } else if (mode === 'barang') {
+    if (!(swapPrice > 0)) throw new Error('VALIDATION_FAILED: barang pengganti belum dipilih');
+    t += swapPrice; change = received - t;
+    if (change < 0) throw new Error('VALIDATION_FAILED: uang kurang utk barang pengganti');
+  } else if (mode !== 'pas') throw new Error('VALIDATION_FAILED: mode tidak dikenal');
+  const toSaldo = adjustments.filter((a) => a.type === 'ke_saldo').reduce((s, a) => s + a.amount, 0);
+  const adjustments_total = adjustments.filter((a) => a.type === 'pembulatan_kembalian').reduce((s, a) => s + a.amount, 0);
+  return {
+    total: t, adjustments, adjustments_total, cash_received: received, change_given: change,
+    payments: [{ method: 'tunai', amount: t + toSaldo, stage: 'biasa' }], // = received - change
+  };
+}

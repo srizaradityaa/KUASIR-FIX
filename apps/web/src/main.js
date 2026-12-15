@@ -13,6 +13,7 @@ import {
 } from './auth.js';
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
+import { QUICK_CASH, suggestCash, changeReceh, settle } from '../../../packages/shared/kembalian.mjs';
 import { subscribePush, pushSupported, listNotifications } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
@@ -979,6 +980,71 @@ function speak(text) {
 }
 
 /** MS-2.4 / FR-KSR-01..03: tambah barang (scan/ketik/grid) + keranjang. */
+/** MS-5.1 (FR-BYR-01/02): layar bayar tunai. BAYAR -> Uang Pas -> SELESAI = 3 ketukan. */
+function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDone }) {
+  const [received, setReceived] = useState(null);
+  const [mode, setMode] = useState('pas');
+  const [swap, setSwap] = useState(null); // {product, unit, price}
+  const rp = (n) => `Rp${n.toLocaleString('id-ID')}`;
+  const opt = { enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000 };
+  const receh = received == null ? 0 : changeReceh(total, received, opt);
+  const kurang = received != null && received < total;
+  // BR-KMB-07: barang receh = ditandai pemilik; bila belum ada, sarankan harga jual <= Rp1.000.
+  const [swapList, setSwapList] = useState([]);
+  useEffect(() => {
+    (async () => {
+      const marked = products.filter((p) => p.is_receh_item);
+      const pool = marked.length ? marked : products;
+      const out = [];
+      for (const p of pool) {
+        const units = unitsByProduct[p.id] || [];
+        const unit = units.find((u) => u.is_default) ?? units[0];
+        if (!unit) continue;
+        const { price } = await computePrice(unit.id, 1);
+        const pr = price ?? unit.price;
+        if (marked.length || pr <= 1000) out.push({ product: p, unit, price: pr });
+        if (out.length >= 8) break;
+      }
+      setSwapList(out);
+    })();
+  }, [products]);
+  const pick = (v) => { setReceived(v); setMode('pas'); setSwap(null); };
+  let res = null, err = null;
+  if (received != null) {
+    try { res = settle({ total, received, mode, swapPrice: swap?.price ?? 0, hasCustomer: false, ...opt, account: cfg.change_rounding_account ?? 'pendapatan_lain' }); }
+    catch (e) { err = e.message.replace('VALIDATION_FAILED: ', ''); }
+  }
+  const sug = suggestCash(total);
+  const shortfall = swap && receh > 0 && swap.price > receh ? swap.price - receh : 0;
+  return html`<div style="position:fixed;inset:0;background:var(--surface);z-index:30;overflow:auto;padding:16px">
+    <h2>Bayar tunai</h2>
+    <div style="font-size:1.6em;font-weight:900;color:var(--money)">Total ${rp(total)}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
+      <button class="primary" onClick=${() => pick(total)}>Uang Pas</button>
+      ${QUICK_CASH.map((v) => html`<button key=${v} onClick=${() => pick(v)}>${rp(v)}</button>`)}
+      ${sug ? html`<button class="outline-accent" onClick=${() => pick(sug)}>${rp(sug)}</button>` : null}
+    </div>
+    <label>Uang diterima <input type="number" inputmode="numeric" value=${received ?? ''} onInput=${(e) => pick(e.target.value === '' ? null : Number(e.target.value))} /></label>
+    ${kurang ? html`<p style="color:var(--danger-text);font-weight:700">Uang kurang ${rp(total - received)}</p>` : null}
+    ${received != null && !kurang && receh > 0 ? html`<div>
+      <p><b>Kembalian ${rp(received - total)} mengandung receh ${rp(receh)}. Pilih:</b></p>
+      <label><input type="radio" name="m" checked=${mode === 'pas'} onChange=${() => { setMode('pas'); setSwap(null); }} /> Kembalian pas ${rp(received - total)}</label><br/>
+      <label><input type="radio" name="m" checked=${mode === 'bulat'} onChange=${() => { setMode('bulat'); setSwap(null); }} /> Dibulatkan ${rp(received - total - receh)} (pembulatan ${rp(receh)})</label><br/>
+      <label><input type="radio" name="m" checked=${mode === 'barang'} onChange=${() => setMode('barang')} /> ${rp(received - total - receh)} + barang pengganti</label>
+      ${mode === 'barang' ? html`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">
+        ${swapList.length ? swapList.map((it) => html`<button key=${it.product.id} class=${swap?.product.id === it.product.id ? 'primary' : ''} onClick=${() => setSwap(it)}>${it.product.nama} ${rp(it.price)}</button>`) : html`<span>Belum ada barang receh. Tandai di layar Produk.</span>`}
+      </div>` : null}
+      ${shortfall ? html`<p style="color:var(--danger-text)">Kurang ${rp(shortfall)}</p>` : null}
+    </div>` : null}
+    ${res ? html`<p style="font-size:1.4em;font-weight:900">Kembalian ${rp(res.change_given)}${res.total !== total ? html` <small>(total nota ${rp(res.total)})</small>` : null}</p>` : null}
+    ${err && !kurang && received != null ? html`<p style="color:var(--danger-text)">${err}</p>` : null}
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button onClick=${onCancel}>Batal</button>
+      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving} onClick=${() => onDone({ received, mode, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
+    </div>
+  </div>`;
+}
+
 function CashierScreen({ member, onBack }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -1171,7 +1237,10 @@ function CashierScreen({ member, onBack }) {
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(null);
   /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
-  const selesai = async () => {
+  const [showPay, setShowPay] = useState(false);
+  const [payCfg, setPayCfg] = useState({});
+  const bayar = async () => { if (cart.length === 0) return; setPayCfg((await getMeta('toko_settings')) ?? {}); setShowPay(true); };
+  const selesai = async (pay) => {
     if (cart.length === 0) return;
     setSaving(true);
     try {
@@ -1179,11 +1248,12 @@ function CashierScreen({ member, onBack }) {
       const session = drawer ? await openSessionOf(drawer.id) : null;
       // Mode latihan (perangkat belum dipasangkan, tanpa laci server) tetap boleh jual tanpa sesi.
       if (!session && (await getDeviceId())) throw new Error('Laci belum dibuka. Buka laci dulu di menu Laci.');
-      const { receipt_no, total } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: session?.id ?? null });
+      const { receipt_no, total, change_given } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: session?.id ?? null, pay });
+      setShowPay(false);
       kickSync(); // MS-3.1: jangan tunggu siklus berkala, coba kirim segera
       // Temuan #18: SELESAI dulu salah ucapkan speakTotal() (sama sprt tombol TOTAL/BAYAR) --
       // skr ucapkanKembalian (uang pas di MS-2.6 -> "Terima kasih", bukan ulang sebut total).
-      if (soundOn) speak(ucapkanKembalian(0));
+      if (soundOn) speak(ucapkanKembalian(change_given));
       setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
       setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
       setTimeout(() => setSavedMsg(null), 6000);
@@ -1201,7 +1271,7 @@ function CashierScreen({ member, onBack }) {
     const onKey = (e) => {
       if (e.key === 'F2') { e.preventDefault(); searchRef.current?.focus(); }
       else if (e.key === 'F4') { e.preventDefault(); holdCart(); }
-      else if (e.key === 'F9') { e.preventDefault(); selesai(); }
+      else if (e.key === 'F9') { e.preventDefault(); bayar(); }
       else if (e.key === 'Escape') { e.preventDefault(); cancelAll(); }
     };
     window.addEventListener('keydown', onKey);
@@ -1327,11 +1397,12 @@ function CashierScreen({ member, onBack }) {
               <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none;min-height:auto" onClick=${speakTotal}>
                 TOTAL Rp${grandTotal.toLocaleString('id-ID')}
               </button>
-              <button class="primary" style="flex:1;font-size:1.1em" disabled=${cart.length === 0 || saving} onClick=${selesai}>SELESAI [F9]</button>
+              <button class="primary" style="flex:1;font-size:1.1em" disabled=${cart.length === 0 || saving} onClick=${bayar}>BAYAR [F9]</button>
             </div>
           </div>
         </div>
       </div>
+      ${showPay ? html`<${PayPanel} total=${grandTotal} cfg=${payCfg} products=${products} unitsByProduct=${unitsByProduct} saving=${saving} onCancel=${() => setShowPay(false)} onDone=${selesai} />` : null}
       ${oneHand ? html`<div style="height:140px"></div>` : null}
     </div>
   `;

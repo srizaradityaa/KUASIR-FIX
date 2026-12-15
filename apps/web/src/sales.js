@@ -4,6 +4,7 @@
 import { db, enqueueOutbox, getMeta, setMeta, detectClockJump } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
+import { settle } from '../../../packages/shared/kembalian.mjs';
 import { supabase } from './supabase.js';
 
 export async function getTokoId() {
@@ -50,7 +51,7 @@ const SOURCE_CODE = { Eceran: 'eceran', Grosir: 'grosir', Promo: 'promo', Khusus
  * `cart`: baris dari CashierScreen (lihat main.js) -- qty, unit_price, discount_c, price_source, dst.
  * Mengembalikan {id, receipt_no, total}.
  */
-export async function saveSale(member, { cart, buyerName = '', note = '', cartDiscount = 0, sessionId = null }) {
+export async function saveSale(member, { cart, buyerName = '', note = '', cartDiscount = 0, sessionId = null, pay = null }) {
   if (cart.length === 0) throw new Error('VALIDATION_FAILED: keranjang kosong');
   const toko_id = await getTokoId();
   const device_id = await getDeviceId();
@@ -59,6 +60,10 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
   const { jumped: client_clock_jumped, correctedAt, rawNow } = await detectClockJump();
   const now = correctedAt.toISOString();
   const deviceRawNow = rawNow.toISOString();
+
+  // MS-5.1: pay = {received, mode, swapRow}; tanpa pay = uang pas (mode latihan/jalur lama).
+  if (pay?.mode === 'barang' && pay.swapRow) cart = [...cart, { ...pay.swapRow, is_receh_swap: true }];
+  const cfg = (await getMeta('toko_settings')) ?? {};
 
   return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.meta, db.outbox, async () => {
     const receipt_no = await nextReceiptNo();
@@ -77,6 +82,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
         free_name: row.is_free ? row.nama : null, qty: row.qty, qty_base,
         unit_price: row.unit_price, price_source: SOURCE_CODE[row.price_source] ?? 'manual',
         discount: row.discount_c || 0, line_total, note: row.note || null,
+        is_receh_swap: !!row.is_receh_swap,
         approver_id: row.approver_id || null, // Temuan #15: jejak audit override harga/diskon (BR-TRX-10)
       });
       // Mutasi stok lokal (turunan, dikoreksi server saat sinkron) -- item bebas tak kurangi stok (BR-TRX-09).
@@ -90,25 +96,36 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
       }
     }
 
-    const { subtotal, discount_total, total } = saleTotals(items, cartDiscount); // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
+    const { subtotal, discount_total, total: cartTotal } = saleTotals(items, cartDiscount); // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
+    const swapPrice = pay?.mode === 'barang' ? saleLineTotal(cart[cart.length - 1]) : 0;
+    // Barang pengganti sudah ada di cartTotal; settle() menambahnya lagi, jadi kurangkan dulu.
+    const st = settle({
+      total: cartTotal - swapPrice, received: pay?.received ?? cartTotal, mode: pay?.mode ?? 'pas', swapPrice,
+      enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000,
+      account: cfg.change_rounding_account ?? 'pendapatan_lain', hasCustomer: !!pay?.hasCustomer,
+    });
+    const total = st.total;
 
     const sale = {
       id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: null,
       buyer_name: buyerName || null, note: note || null, kind: 'jual', order_id: null,
-      subtotal, discount_total, adjustments_total: 0, tax_amount: 0, total,
-      cash_received: total, change_given: 0, // MS-2.6: selesai dgn uang pas saja (Fase 5: pembayaran lengkap)
+      subtotal, discount_total, adjustments_total: st.adjustments_total, tax_amount: 0, total,
+      cash_received: st.cash_received, change_given: st.change_given,
       occurred_at: now, device_time: deviceRawNow, client_clock_jumped,
     };
-    const payment = { id: uuid7(), sale_id: saleId, method: 'tunai', amount: total, stage: 'biasa' };
+    const payment = { id: uuid7(), sale_id: saleId, ...st.payments[0] };
+    const adjustments = st.adjustments.map((a) => ({ id: uuid7(), sale_id: saleId, ...a }));
 
     await db.sales.put(sale);
     for (const it of items) await db.sale_items.put(it);
     await db.sale_payments.put(payment);
+    // shortcut: adjustments disimpan di sale (bukan store sendiri) sampai ada kebutuhan baca terpisah; sync.js sudah mengirim sale.adjustments.
+    sale.adjustments = adjustments; await db.sales.put(sale);
 
     // MS-3.1: sync_push (0014/0032) mengharap SATU kejadian 'sale' berisi items/payments
     // bersarang (bukan 3 baris terpisah) -- bentuk ini harus sama persis dgn yg dibaca server.
-    await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments: [payment], adjustments: [] } });
+    await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments: [payment], adjustments } });
 
-    return { id: saleId, receipt_no, total };
+    return { id: saleId, receipt_no, total, change_given: st.change_given };
   });
 }
