@@ -6,7 +6,7 @@ import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
 import { supabase } from './supabase.js';
 
-async function getTokoId() {
+export async function getTokoId() {
   let id = await getMeta('toko_id');
   if (id) return id;
   const { data } = await supabase.auth.getSession();
@@ -50,7 +50,7 @@ const SOURCE_CODE = { Eceran: 'eceran', Grosir: 'grosir', Promo: 'promo', Khusus
  * `cart`: baris dari CashierScreen (lihat main.js) -- qty, unit_price, discount_c, price_source, dst.
  * Mengembalikan {id, receipt_no, total}.
  */
-export async function saveSale(member, { cart, buyerName = '', note = '', cartDiscount = 0 }) {
+export async function saveSale(member, { cart, buyerName = '', note = '', cartDiscount = 0, sessionId = null }) {
   if (cart.length === 0) throw new Error('VALIDATION_FAILED: keranjang kosong');
   const toko_id = await getTokoId();
   const device_id = await getDeviceId();
@@ -93,7 +93,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     const { subtotal, discount_total, total } = saleTotals(items, cartDiscount); // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
 
     const sale = {
-      id: saleId, toko_id, device_id, member_id: member.id, receipt_no, customer_id: null,
+      id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: null,
       buyer_name: buyerName || null, note: note || null, kind: 'jual', order_id: null,
       subtotal, discount_total, adjustments_total: 0, tax_amount: 0, total,
       cash_received: total, change_given: 0, // MS-2.6: selesai dgn uang pas saja (Fase 5: pembayaran lengkap)

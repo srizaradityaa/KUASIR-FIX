@@ -68,6 +68,39 @@ async function pushBatch() {
   return batch.length === BATCH_SIZE;
 }
 
+// Temuan #33: klien dulu tak punya sync_pull sama sekali. Tabel yg sudah punya toko lokal
+// ditimpa-gabung per id; sisanya disimpan mentah di `pulled` agar tak hilang saat kursor maju.
+// shortcut: master_changes & tabel fakta lain belum diterapkan ke toko master lokal -- milestone pemiliknya.
+const PULL_STORES = new Set(['drawer_sessions', 'sales', 'sale_items', 'sale_payments']);
+
+async function pullBatch() {
+  if (!(await deviceId()) || !navigator.onLine) return false;
+  const cursor = (await getMeta('pull_cursor')) ?? 0;
+  const { data, error } = await supabase.rpc('sync_pull', { cursor, limit: 500 });
+  if (error) throw error;
+  await recordServerTime(data.server_time);
+  await db.transaction('rw', db.drawer_sessions, db.sales, db.sale_items, db.sale_payments, db.pulled, db.meta, async () => {
+    for (const [table, rows] of Object.entries(data.changes ?? {})) {
+      if (PULL_STORES.has(table)) {
+        for (const r of rows) await db[table].put({ ...(await db[table].get(r.id)), ...r });
+      } else {
+        await db.pulled.bulkPut(rows.map((r) => ({ key: `${table}:${r.id}`, table, row: r })));
+      }
+    }
+    await setMeta('pull_cursor', data.next_cursor);
+  });
+  return !!data.has_more;
+}
+
+async function pullNoLock() {
+  try { let more = true; while (more) more = await pullBatch(); } catch { /* coba lagi siklus berikut */ }
+}
+
+async function pullWithLock() {
+  if (!('locks' in navigator)) return pullNoLock();
+  return navigator.locks.request('kuasir-sync-pull', { ifAvailable: true }, (lock) => lock && pullNoLock());
+}
+
 async function drainNoLock() {
   try {
     let more = true;
@@ -87,7 +120,7 @@ async function drainWithLock() {
 /** Panggil sekali saat app siap: jalan langsung, lalu ulang saat 'online' dan berkala (mundur
  * bertahap sampai 60dtk bila gagal berturut-turut). Kembalikan fungsi utk berhenti (cleanup). */
 export function startSyncLoop() {
-  const tick = () => drainWithLock();
+  const tick = async () => { await drainWithLock(); await pullWithLock(); };
   tick();
   window.addEventListener('online', tick);
   const schedule = () => { loopTimer = setTimeout(async () => { await tick(); schedule(); }, backoffMs); };

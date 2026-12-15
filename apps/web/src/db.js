@@ -33,6 +33,11 @@ db.version(3).stores({
   sale_payments: 'id, sale_id', // §7.3
 });
 
+db.version(4).stores({
+  drawer_sessions: 'id, drawer_id, status', // MS-4.1, Model data §5.2 -- lokal + hasil sync_pull
+  pulled: 'key, table', // baris sync_pull utk tabel yg belum punya toko lokal sendiri (jangan hilang saat kursor maju)
+});
+
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {
   if (navigator.storage?.persist) {

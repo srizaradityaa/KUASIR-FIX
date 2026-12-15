@@ -31,6 +31,7 @@ import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbila
 import { saveSale, getDeviceId } from './sales.js';
 import { startSyncLoop, kickSync, pendingCount } from './sync.js';
 import { listOpenRejections, resolveRejection } from './review.js';
+import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf } from './drawer.js';
 
 const html = htm.bind(h);
 
@@ -455,6 +456,61 @@ function ReviewScreen({ member, onBack }) {
         </div>
       `)}
       ${msg ? html`<p>${msg}</p>` : null}
+    </div>
+  `;
+}
+
+/** MS-4.1 FR-LAC-01/02: buka laci + saldo perkiraan. */
+function LaciScreen({ member, onBack, onOpened }) {
+  const [st, setSt] = useState(null);
+  const [bal, setBal] = useState(null);
+  const [modal, setModal] = useState('');
+  const [msg, setMsg] = useState(null);
+  // shortcut: izin "berizin lihat saldo" (FR-LAC-02 AC1) dipetakan ke pemilik atau see_selisih; BR-ROL-06 belum menamai kunci khusus.
+  const canSeeBalance = member.role === 'pemilik' || !!member.permissions?.see_selisih;
+
+  const load = async () => {
+    const s = await drawerState(member);
+    setSt(s);
+    setBal(s.drawer && s.session ? await drawerBalance(s.drawer.id) : null);
+  };
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, []);
+
+  const buka = async () => {
+    try {
+      await openSession(member, st.drawer, modal);
+      setMsg(null);
+      if (onOpened) onOpened(); else await load();
+    } catch (e) { setMsg(e.message); }
+  };
+
+  return html`
+    <div style="padding:16px;max-width:480px;margin:0 auto">
+      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <h2>Laci${st?.drawer ? ` — ${st.drawer.nama}` : ''}</h2>
+      ${!st ? html`<p>Memuat…</p>` : null}
+      ${st && !st.drawer ? html`<p style="color:var(--muted)">Laci belum tersedia di perangkat ini. Sambungkan ke internet sekali agar daftar laci terunduh.</p>` : null}
+      ${st?.busyBy ? html`<p style="font-weight:700;color:var(--danger-text)">Laci ${st.drawer.nama} sedang dipakai di ${st.busyBy}.</p>` : null}
+      ${st?.drawer && !st.busyBy && !st.session ? html`
+        <p>Laci belum dibuka. Masukkan modal awal.</p>
+        <input type="number" inputmode="numeric" min="0" placeholder="Modal awal (Rp)" value=${modal}
+          onInput=${(e) => setModal(e.target.value)} style="width:100%;font-size:1.3em;padding:12px" />
+        <button class="primary" style="width:100%;margin-top:8px" disabled=${modal === ''} onClick=${buka}>Buka laci</button>` : null}
+      ${st?.session && !st.busyBy ? html`
+        <p style="color:var(--muted)">Laci terbuka${bal?.session?.occurred_at ? ` sejak ${new Date(bal.session.occurred_at).toLocaleTimeString('id-ID')}` : ''}.</p>
+        ${canSeeBalance && bal ? html`
+          <div style="border:2px solid var(--line);border-radius:12px;padding:12px">
+            <div style="color:var(--muted)">Saldo laci perkiraan</div>
+            <div style="font-size:1.8em;font-weight:900;color:var(--money)">Rp${bal.expected.toLocaleString('id-ID')}</div>
+            <small>Modal Rp${bal.opening.toLocaleString('id-ID')} + tunai penjualan Rp${bal.cash.toLocaleString('id-ID')}</small>
+            ${bal.waiting.length ? html`<div style="margin-top:6px;font-weight:700">Perkiraan · menunggu sinkronisasi ${bal.waiting.join(', ')}</div>` : null}
+          </div>` : null}
+        ${member.role === 'pemilik' && bal?.merged.length ? html`
+          <div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:8px;font-weight:700">
+            Sesi digabung: ${bal.merged.length} sesi dari perangkat lain digabung ke sesi ini${bal.merged.some((m) => m.differs) ? ' (modal awalnya berbeda — periksa)' : ''}.
+          </div>` : null}
+        ${onOpened ? html`<button class="primary" style="width:100%;margin-top:8px" onClick=${onOpened}>Lanjut ke kasir</button>` : null}` : null}
+      ${msg ? html`<p style="color:var(--danger-text)">${msg}</p>` : null}
     </div>
   `;
 }
@@ -976,7 +1032,11 @@ function CashierScreen({ member, onBack }) {
     if (cart.length === 0) return;
     setSaving(true);
     try {
-      const { receipt_no, total } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount });
+      const drawer = await myDrawer(member);
+      const session = drawer ? await openSessionOf(drawer.id) : null;
+      // Mode latihan (perangkat belum dipasangkan, tanpa laci server) tetap boleh jual tanpa sesi.
+      if (!session && (await getDeviceId())) throw new Error('Laci belum dibuka. Buka laci dulu di menu Laci.');
+      const { receipt_no, total } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: session?.id ?? null });
       kickSync(); // MS-3.1: jangan tunggu siklus berkala, coba kirim segera
       // Temuan #18: SELESAI dulu salah ucapkan speakTotal() (sama sprt tombol TOTAL/BAYAR) --
       // skr ucapkanKembalian (uang pas di MS-2.6 -> "Terima kasih", bukan ulang sebut total).
@@ -1135,7 +1195,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenReview, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, onOpenReview, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1178,7 +1238,8 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
         </div>` : null}
       <div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
-        <p style="color:var(--muted)">Laci dan menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
+        <button class="outline-accent" style="width:100%;margin-top:8px" onClick=${onOpenLaci}>Laci</button>
+        <p style="color:var(--muted)">Menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
       </div>
     </div>
   `;
@@ -1201,6 +1262,7 @@ function App() {
   const [showProducts, setShowProducts] = useState(false);
   const [showCashier, setShowCashier] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
 
   const refreshMembers = useCallback(async () => setMembers(await listMembers()), []);
 
@@ -1327,6 +1389,11 @@ function App() {
     return html`<${ProductsScreen} member=${active} onBack=${() => setShowProducts(false)} />`;
   }
 
+  if (showLaci) {
+    return html`<${LaciScreen} member=${active} onBack=${() => setShowLaci(null)}
+      onOpened=${showLaci === 'untuk-kasir' ? () => { setShowLaci(null); setShowCashier(true); } : null} />`;
+  }
+
   if (showCashier) {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
@@ -1359,7 +1426,11 @@ function App() {
     restoreWarning=${restoreWarning} onDismissRestoreWarning=${async () => { await setMeta('restore_warning_at', null); setRestoreWarning(null); }}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
     onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
-    onOpenCashier=${() => setShowCashier(true)} onOpenReview=${() => setShowReview(true)}
+    onOpenCashier=${async () => { // FR-LAC-01 AC2: laci belum terbuka -> layar "Buka laci" dulu
+      if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
+      const st = await drawerState(active);
+      if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
+    }} onOpenLaci=${() => setShowLaci('menu')} onOpenReview=${() => setShowReview(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
