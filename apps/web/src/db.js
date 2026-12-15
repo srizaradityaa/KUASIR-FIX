@@ -41,6 +41,9 @@ db.version(4).stores({
 db.version(5).stores({
   drawer_segments: 'id, session_id', // MS-4.2, Model data §5.3 -- hasil sync_pull
 });
+db.version(6).stores({
+  sales: 'id, toko_id, receipt_no, customer_id', // MS-5.2: riwayat per pelanggan
+});
 
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {

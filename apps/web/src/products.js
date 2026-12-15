@@ -28,7 +28,7 @@ function hasPerm(member, key) {
 // "kolom turunan tak dapat diubah klien").
 const MASTER_SKIP_FIELDS = new Set(['id', 'toko_id', 'change_seq', 'updated_at', 'stock_qty', 'current_cost_c100', 'needs_check']);
 
-async function queueMaster(entity, row, memberId = null, oldRow = null) {
+export async function queueMaster(entity, row, memberId = null, oldRow = null) {
   const occurred_at = new Date().toISOString();
   const fields = Object.keys(row).filter((k) => !MASTER_SKIP_FIELDS.has(k)
     && (!oldRow || JSON.stringify(row[k]) !== JSON.stringify(oldRow[k])));

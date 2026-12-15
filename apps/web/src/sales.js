@@ -65,7 +65,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
   if (pay?.mode === 'barang' && pay.swapRow) cart = [...cart, { ...pay.swapRow, is_receh_swap: true }];
   const cfg = (await getMeta('toko_settings')) ?? {};
 
-  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.meta, db.outbox, async () => {
+  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.master_customers, db.meta, db.outbox, async () => {
     const receipt_no = await nextReceiptNo();
     const saleId = uuid7();
 
@@ -102,13 +102,13 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     const st = settle({
       total: cartTotal - swapPrice, received: pay?.received ?? cartTotal, mode: pay?.mode ?? 'pas', swapPrice,
       enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000,
-      account: cfg.change_rounding_account ?? 'pendapatan_lain', hasCustomer: !!pay?.hasCustomer,
+      account: cfg.change_rounding_account ?? 'pendapatan_lain', hasCustomer: !!pay?.customerId,
     });
     const total = st.total;
 
     const sale = {
-      id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: null,
-      buyer_name: buyerName || null, note: note || null, kind: 'jual', order_id: null,
+      id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: pay?.customerId ?? null,
+      buyer_name: pay?.customerName || buyerName || null, note: note || null, kind: 'jual', order_id: null,
       subtotal, discount_total, adjustments_total: st.adjustments_total, tax_amount: 0, total,
       cash_received: st.cash_received, change_given: st.change_given,
       occurred_at: now, device_time: deviceRawNow, client_clock_jumped,
@@ -121,6 +121,8 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     await db.sale_payments.put(payment);
     // shortcut: adjustments disimpan di sale (bukan store sendiri) sampai ada kebutuhan baca terpisah; sync.js sudah mengirim sale.adjustments.
     sale.adjustments = adjustments; await db.sales.put(sale);
+    const toSaldo = adjustments.filter((a) => a.type === 'ke_saldo').reduce((x, a) => x + a.amount, 0);
+    if (toSaldo && pay?.customerId) await db.master_customers.where('id').equals(pay.customerId).modify((c) => { c.saldo_balance = (c.saldo_balance ?? 0) + toSaldo; }); // optimistis; server menghitung ulang
 
     // MS-3.1: sync_push (0014/0032) mengharap SATU kejadian 'sale' berisi items/payments
     // bersarang (bukan 3 baris terpisah) -- bentuk ini harus sama persis dgn yg dibaca server.

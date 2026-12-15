@@ -14,6 +14,8 @@ import {
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, settle } from '../../../packages/shared/kembalian.mjs';
+import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
+import { waLink } from '../../../packages/shared/phone.mjs';
 import { subscribePush, pushSupported, listNotifications } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
@@ -412,6 +414,76 @@ function MembersScreen({ member, onBack }) {
       ${msg ? html`<p>${msg}</p>` : null}
     </div>
   `;
+}
+
+/** MS-5.2 (FR-PLG-01, FR-KAS-05/06): pelanggan, saldo, deposit wadah, anonimisasi. */
+function CustomersScreen({ member, onBack }) {
+  const [list, setList] = useState([]);
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(null); // pelanggan terpilih
+  const [form, setForm] = useState(null); // null | objek form
+  const [stats, setStats] = useState(null);
+  const [today, setToday] = useState([]);
+  const [lists, setLists] = useState([]);
+  const [msg, setMsg] = useState(null);
+  const rp = (n) => `Rp${(n ?? 0).toLocaleString('id-ID')}`;
+  const load = async () => {
+    setList(await listCustomers(q)); setToday(await specialToday());
+    setLists(await db.master_price_lists.toArray());
+    if (sel) setSel((await db.master_customers.get(sel.id)) ?? null);
+  };
+  useEffect(() => { refreshCustomers().catch(() => {}).then(load); }, []);
+  useEffect(() => { load(); }, [q]);
+  useEffect(() => { if (sel) customerStats(sel.id).then(setStats); else setStats(null); }, [sel?.id, sel?.saldo_balance]);
+  const run = async (fn) => { try { await fn(); setMsg(null); await load(); } catch (e) { setMsg(e.message.replace('VALIDATION_FAILED: ', '')); } };
+  const sessionOf = async () => { const d = await myDrawer(member); return d ? (await openSessionOf(d.id))?.id ?? null : null; };
+  const money = (label, fn, needSession) => run(async () => {
+    const v = Number(prompt(label));
+    if (!(v > 0)) return;
+    const sid = await sessionOf();
+    if (needSession && !sid && (await getDeviceId())) throw new Error('Laci belum dibuka.');
+    await fn(member, sel, v, sid);
+  });
+  const save = () => run(async () => { const r = await upsertCustomer(member, form); setForm(null); setSel(r); });
+  const anon = () => run(async () => {
+    if (!confirm(`Anonimkan ${sel.nama}? Data pribadi dihapus permanen; riwayat uang tetap.`)) return;
+    const pin = prompt(`PIN ${member.nama}:`); if (!pin) return;
+    await anonymizeCustomer(member, sel.id, pin); setSel(null);
+  });
+  const f = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  if (form) return html`<main><button onClick=${() => setForm(null)}>← Batal</button><h2>${form.id ? 'Ubah' : 'Tambah'} pelanggan</h2>
+    ${msg ? html`<p role="alert">${msg}</p>` : null}
+    <label>Nama panggilan * <input value=${form.nama ?? ''} onInput=${f('nama')} /></label>
+    <label>Telepon <input value=${form.phone ?? ''} onInput=${f('phone')} inputmode="tel" /></label>
+    <label>Alamat singkat <input value=${form.alamat ?? ''} onInput=${f('alamat')} /></label>
+    <label>Catatan <input value=${form.catatan ?? ''} onInput=${f('catatan')} /></label>
+    <label>Tipe pelanggan (daftar harga) <select value=${form.price_list_id ?? ''} onChange=${f('price_list_id')}><option value="">Eceran</option>${lists.map((l) => html`<option value=${l.id}>${l.nama}</option>`)}</select></label>
+    <label>Preferensi receh <select value=${form.receh_pref ?? ''} onChange=${f('receh_pref')}><option value="">Bawaan toko</option><option value="mau">Mau receh</option><option value="tidak_mau">Tidak mau receh</option></select></label>
+    <label>Tanggal khusus <input type="date" value=${form.special_date ?? ''} onInput=${f('special_date')} /></label>
+    <label>Keterangan tanggal <input value=${form.special_label ?? ''} onInput=${f('special_label')} placeholder="mis. Ulang tahun" /></label>
+    <button class="primary" onClick=${save}>Simpan</button></main>`;
+  if (sel) return html`<main><button onClick=${() => setSel(null)}>← Daftar</button><h2>${sel.nama}</h2>
+    ${msg ? html`<p role="alert">${msg}</p>` : null}
+    <p>${sel.phone_e164 ? html`<a href=${waLink(sel.phone_e164)}>WhatsApp ${sel.phone_e164}</a>` : 'Tanpa telepon'} ${sel.alamat ? ` · ${sel.alamat}` : ''}</p>
+    <p>Kasbon <b>${rp(sel.kasbon_balance)}</b> · Saldo <b>${rp(sel.saldo_balance)}</b> · Deposit <b>${rp(sel.deposit_balance)}</b></p>
+    ${stats ? html`<p>Total belanja ${rp(stats.total)} (${stats.count} nota). Sering dibeli: ${stats.top.map((t) => t.nama).join(', ') || '—'}</p>` : null}
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <button onClick=${() => setForm({ ...sel, phone: sel.phone_e164 })}>Ubah</button>
+      <button onClick=${() => money('Isi saldo (Rp):', isiSaldo, true)}>Isi saldo</button>
+      <button onClick=${() => money('Cairkan saldo tunai (Rp):', cairkanSaldo, true)}>Cairkan saldo</button>
+      <button onClick=${() => money('Terima deposit wadah (Rp):', terimaDeposit, true)}>Terima deposit</button>
+      <button onClick=${() => money('Kembalikan deposit tunai (Rp):', kembalikanDeposit, true)}>Kembalikan deposit</button>
+      ${member.role === 'pemilik' ? html`<button class="link-danger" onClick=${anon}>Anonimkan</button>` : null}
+    </div>
+    ${stats?.history?.length ? html`<h3>Riwayat belanja</h3>${stats.history.map((s) => html`<div key=${s.id}>${new Date(s.occurred_at).toLocaleDateString('id-ID')} · ${s.receipt_no} · ${rp(s.total)}</div>`)}` : null}
+  </main>`;
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Pelanggan</h2>
+    ${today.length ? html`<div class="card"><b>Hari ini:</b> ${today.map((c) => html`<span key=${c.id}> ${c.nama} (${c.special_label ?? 'hari spesial'}) ${c.phone_e164 ? html`<a href=${waLink(c.phone_e164, `Selamat ${c.special_label ?? 'hari spesial'}, ${c.nama}!`)}>Kirim ucapan</a>` : null}</span>`)}</div>` : null}
+    <input placeholder="Cari nama / telepon" value=${q} onInput=${(e) => setQ(e.target.value)} />
+    <button class="primary" onClick=${() => setForm({})}>+ Tambah pelanggan</button>
+    ${list.map((c) => html`<button key=${c.id} style="display:block;width:100%;text-align:left" onClick=${() => setSel(c)}>${c.nama} <small>${c.kasbon_balance ? `kasbon ${rp(c.kasbon_balance)}` : ''}</small></button>`)}
+    ${list.length === 0 ? html`<p>Belum ada pelanggan.</p>` : null}
+  </main>`;
 }
 
 /** MS-4.4 (NFR-SEC-10): detail notifikasi baru terbuka setelah anggota berwenang memasukkan PIN. */
@@ -983,6 +1055,11 @@ function speak(text) {
 /** MS-5.1 (FR-BYR-01/02): layar bayar tunai. BAYAR -> Uang Pas -> SELESAI = 3 ketukan. */
 function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDone }) {
   const [received, setReceived] = useState(null);
+  const [custs, setCusts] = useState([]);
+  const [cust, setCust] = useState(null);
+  useEffect(() => { listCustomers().then(setCusts); }, []);
+  // BR-KMB-03/FR-BYR-02 AC5: pelanggan "tidak mau receh" -> Dibulatkan terpilih otomatis.
+  const pickCust = (id) => { const c = custs.find((x) => x.id === id) ?? null; setCust(c); setMode(c?.receh_pref === 'tidak_mau' ? 'bulat' : 'pas'); setSwap(null); };
   const [mode, setMode] = useState('pas');
   const [swap, setSwap] = useState(null); // {product, unit, price}
   const rp = (n) => `Rp${n.toLocaleString('id-ID')}`;
@@ -1011,7 +1088,7 @@ function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDo
   const pick = (v) => { setReceived(v); setMode('pas'); setSwap(null); };
   let res = null, err = null;
   if (received != null) {
-    try { res = settle({ total, received, mode, swapPrice: swap?.price ?? 0, hasCustomer: false, ...opt, account: cfg.change_rounding_account ?? 'pendapatan_lain' }); }
+    try { res = settle({ total, received, mode, swapPrice: swap?.price ?? 0, hasCustomer: !!cust, ...opt, account: cfg.change_rounding_account ?? 'pendapatan_lain' }); }
     catch (e) { err = e.message.replace('VALIDATION_FAILED: ', ''); }
   }
   const sug = suggestCash(total);
@@ -1024,12 +1101,14 @@ function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDo
       ${QUICK_CASH.map((v) => html`<button key=${v} onClick=${() => pick(v)}>${rp(v)}</button>`)}
       ${sug ? html`<button class="outline-accent" onClick=${() => pick(sug)}>${rp(sug)}</button>` : null}
     </div>
+    <label>Pelanggan (opsional) <select value=${cust?.id ?? ''} onChange=${(e) => pickCust(e.target.value)}><option value="">— tanpa pelanggan —</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
     <label>Uang diterima <input type="number" inputmode="numeric" value=${received ?? ''} onInput=${(e) => pick(e.target.value === '' ? null : Number(e.target.value))} /></label>
     ${kurang ? html`<p style="color:var(--danger-text);font-weight:700">Uang kurang ${rp(total - received)}</p>` : null}
     ${received != null && !kurang && receh > 0 ? html`<div>
       <p><b>Kembalian ${rp(received - total)} mengandung receh ${rp(receh)}. Pilih:</b></p>
       <label><input type="radio" name="m" checked=${mode === 'pas'} onChange=${() => { setMode('pas'); setSwap(null); }} /> Kembalian pas ${rp(received - total)}</label><br/>
       <label><input type="radio" name="m" checked=${mode === 'bulat'} onChange=${() => { setMode('bulat'); setSwap(null); }} /> Dibulatkan ${rp(received - total - receh)} (pembulatan ${rp(receh)})</label><br/>
+      ${cust ? html`<label><input type="radio" name="m" checked=${mode === 'saldo'} onChange=${() => { setMode('saldo'); setSwap(null); }} /> Simpan ${rp(receh)} sebagai saldo ${cust.nama} (kembalian ${rp(received - total - receh)})</label><br/>` : null}
       <label><input type="radio" name="m" checked=${mode === 'barang'} onChange=${() => setMode('barang')} /> ${rp(received - total - receh)} + barang pengganti</label>
       ${mode === 'barang' ? html`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">
         ${swapList.length ? swapList.map((it) => html`<button key=${it.product.id} class=${swap?.product.id === it.product.id ? 'primary' : ''} onClick=${() => setSwap(it)}>${it.product.nama} ${rp(it.price)}</button>`) : html`<span>Belum ada barang receh. Tandai di layar Produk.</span>`}
@@ -1040,7 +1119,7 @@ function PayPanel({ total, cfg, products, unitsByProduct, saving, onCancel, onDo
     ${err && !kurang && received != null ? html`<p style="color:var(--danger-text)">${err}</p>` : null}
     <div style="display:flex;gap:8px;margin-top:12px">
       <button onClick=${onCancel}>Batal</button>
-      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving} onClick=${() => onDone({ received, mode, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
+      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving} onClick=${() => onDone({ received, mode, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
     </div>
   </div>`;
 }
@@ -1409,7 +1488,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1424,6 +1503,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           ${/* Temuan #4 (FR-USR-03 AC2): menu admin tersembunyi di mode sederhana, bukan cuma digerbang izin. */ ''}
           ${member.view_mode === 'lengkap' ? html`
             <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
+            <button class="outline-accent" onClick=${onOpenCustomers} style="min-height:auto">Pelanggan</button>
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
               ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
                 <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
@@ -1483,6 +1563,7 @@ function App() {
   const [showCashier, setShowCashier] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
+  const [showCustomers, setShowCustomers] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
@@ -1624,6 +1705,10 @@ function App() {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
 
+  if (showCustomers) {
+    return html`<${CustomersScreen} member=${active} onBack=${() => setShowCustomers(false)} />`;
+  }
+
   if (showNotif) {
     return html`<${NotifScreen} member=${active} onBack=${() => setShowNotif(false)} />`;
   }
@@ -1660,7 +1745,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
