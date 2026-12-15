@@ -19,6 +19,8 @@ import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/shared/piutang.mjs';
 import { waLink } from '../../../packages/shared/phone.mjs';
+import { receiptLines } from '../../../packages/shared/receipt.mjs';
+import { receiptFor, getTpl, saveTpl, printBle, printBrowser, receiptWaLink } from './print.js';
 import { subscribePush, pushSupported, listNotifications } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
@@ -571,6 +573,30 @@ function QrisScreen({ member, onBack }) {
     ${msg ? html`<p role="alert">${msg}</p>` : null}
     ${res ? html`<p>Catatan aplikasi ${rp(res.app_total)} · merchant ${rp(res.merchant_total)} · <b style=${{ color: res.difference ? 'var(--danger-text)' : 'var(--accent)' }}>${res.difference ? `Selisih ${rp(res.difference)}` : 'Cocok'}</b></p>` : null}
   </main>`;
+}
+
+/** MS-5.9 (FR-STR-01, BR-STR-02/03): Pengaturan > Printer: lebar, template, uji printer, pratinjau. Tersimpan di perangkat. */
+function PrinterScreen({ member, onBack }) {
+  const [tpl, setTpl] = useState(null);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { getTpl().then(setTpl); }, []);
+  if (!tpl) return null;
+  const set = (k, v) => { const n = { ...tpl, [k]: v }; setTpl(n); saveTpl(n); };
+  const sample = receiptLines({ tpl, sale: { receipt_no: 'UJI-000001', occurred_at: new Date().toISOString(), total: 24500, discount_total: 0, tax_amount: 0, cash_received: 30000, change_given: 5500 },
+    items: [{ nama: 'Indomie goreng', qty: 2, unit_price: 3500, line_total: 7000 }, { nama: 'Gula 1 kg', qty: 1, unit_price: 17500, line_total: 17500 }],
+    payments: [{ method: 'tunai', amount: 24500 }], kasir: member.nama, pelanggan: 'Bu Siti', width: tpl.lebar === 80 ? 48 : 32 });
+  const uji = async (how) => { try { if (how === 'ble') await printBle(sample); else printBrowser(sample); setMsg('Halaman uji terkirim.'); } catch (e) { setMsg(e.message); } };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Printer & struk</h2>
+    <label>Lebar kertas <select value=${tpl.lebar} onChange=${(e) => set('lebar', Number(e.target.value))}><option value="58">58 mm</option><option value="80">80 mm</option></select></label>
+    <label>Nama di struk (kosong = nama toko) <input value=${tpl.toko ?? ''} onInput=${(e) => set('toko', e.target.value)} /></label>
+    <label>Alamat <input value=${tpl.alamat ?? ''} onInput=${(e) => set('alamat', e.target.value)} /></label>
+    <label>Kalimat penutup <input value=${tpl.penutup ?? ''} onInput=${(e) => set('penutup', e.target.value)} /></label>
+    <label><input type="checkbox" checked=${tpl.tampil_kasir !== false} onChange=${(e) => set('tampil_kasir', e.target.checked)} /> Tampilkan kasir</label>
+    <label><input type="checkbox" checked=${tpl.tampil_pelanggan !== false} onChange=${(e) => set('tampil_pelanggan', e.target.checked)} /> Tampilkan pelanggan</label>
+    <button class="primary" onClick=${() => uji('ble')}>Uji printer (Bluetooth)</button>
+    <button onClick=${() => uji('browser')}>Uji lewat browser</button>
+    ${msg ? html`<p role="status">${msg}</p>` : null}
+    <h3>Pratinjau</h3><pre style="background:#fff;color:#000;padding:8px;overflow:auto">${sample.join('\n')}</pre></main>`;
 }
 
 /** MS-4.4 (NFR-SEC-10): detail notifikasi baru terbuka setelah anggota berwenang memasukkan PIN. */
@@ -1441,6 +1467,8 @@ function CashierScreen({ member, onBack }) {
   /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
   const [showPay, setShowPay] = useState(false);
   const [payCfg, setPayCfg] = useState({});
+  const [lastSale, setLastSale] = useState(null); // {id, receipt_no} utk cetak/cetak ulang
+  const [printMsg, setPrintMsg] = useState(null);
   const [activeOrder, setActiveOrder] = useState(null); // pesanan yang sedang diselesaikan {id, dp}
   const [custs, setCusts] = useState([]);
   const [custId, setCustId] = useState('');
@@ -1464,6 +1492,15 @@ function CashierScreen({ member, onBack }) {
       setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
       setSavedMsg(`Pesanan ${receipt_no} tersimpan, DP Rp${dp.toLocaleString('id-ID')}`); setTimeout(() => setSavedMsg(null), 6000);
     } catch (e) { alert(e.message.replace('VALIDATION_FAILED: ', '')); } finally { setSaving(false); }
+  };
+  const cetak = async (how) => {
+    try {
+      const { lines, phone } = await receiptFor(lastSale.id, member);
+      if (how === 'ble') await printBle(lines);
+      else if (how === 'browser') printBrowser(lines);
+      else window.open(receiptWaLink(phone, lines), '_blank');
+      setPrintMsg(null);
+    } catch (e) { setPrintMsg(`Struk belum tercetak. ${e.message}`); } // TS-KSR-10: transaksi tetap tersimpan
   };
   const bukaPesanan = async () => setOrders(await listOpenOrders());
   const dpOf = async (o) => (await db.sale_payments.where('sale_id').equals(o.id).toArray()).filter((p) => p.stage === 'dp').reduce((a, p) => a + p.amount, 0);
@@ -1507,13 +1544,14 @@ function CashierScreen({ member, onBack }) {
       const session = drawer ? await openSessionOf(drawer.id) : null;
       // Mode latihan (perangkat belum dipasangkan, tanpa laci server) tetap boleh jual tanpa sesi.
       if (!session && (await getDeviceId())) throw new Error('Laci belum dibuka. Buka laci dulu di menu Laci.');
-      const { receipt_no, total, change_given } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: session?.id ?? null, pay });
+      const { id: saleIdOut, receipt_no, total, change_given } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: session?.id ?? null, pay });
       setShowPay(false); setActiveOrder(null);
       kickSync(); // MS-3.1: jangan tunggu siklus berkala, coba kirim segera
       // Temuan #18: SELESAI dulu salah ucapkan speakTotal() (sama sprt tombol TOTAL/BAYAR) --
       // skr ucapkanKembalian (uang pas di MS-2.6 -> "Terima kasih", bukan ulang sebut total).
       if (soundOn) speak(ucapkanKembalian(change_given));
       setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
+      setLastSale({ id: saleIdOut, receipt_no }); setPrintMsg(null);
       setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
       setTimeout(() => setSavedMsg(null), 6000);
     } catch (e) { alert(e.message); } finally { setSaving(false); }
@@ -1564,6 +1602,13 @@ function CashierScreen({ member, onBack }) {
       </div>
       ${voiceMsg ? html`<div style="background:var(--warn);color:#0b0f1a;padding:6px 16px;font-size:0.85em">${voiceMsg}</div>` : null}
       ${savedMsg ? html`<div style="background:var(--go);color:#0b0f1a;padding:8px 16px;font-weight:700">${savedMsg}</div>` : null}
+      ${lastSale ? html`<div style="padding:6px 16px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <small>Struk ${lastSale.receipt_no}:</small>
+        <button style="min-height:auto" onClick=${() => cetak('ble')}>Cetak (Bluetooth)</button>
+        <button style="min-height:auto" onClick=${() => cetak('browser')}>Cetak lewat browser</button>
+        <button style="min-height:auto" onClick=${() => cetak('wa')}>Kirim WhatsApp</button>
+        <button class="link-danger" style="min-height:auto" onClick=${() => setLastSale(null)}>Tutup</button>
+        ${printMsg ? html`<span role="alert" style="color:var(--danger-text)">${printMsg}</span>` : null}</div>` : null}
       <div style="display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px;max-width:1100px;margin:0 auto">
         <div>
           <input ref=${searchRef} placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)… [F2]" value=${query}
@@ -1679,7 +1724,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onOpenQris, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onOpenQris, onOpenPrinter, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1696,6 +1741,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
             <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
             <button class="outline-accent" onClick=${onOpenCustomers} style="min-height:auto">Pelanggan</button>
             <button class="outline-accent" onClick=${onOpenKasbon} style="min-height:auto">Kasbon</button>
+            <button class="outline-accent" onClick=${onOpenPrinter} style="min-height:auto">Printer</button>
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
               ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
                 <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
@@ -1758,6 +1804,7 @@ function App() {
   const [showCustomers, setShowCustomers] = useState(false);
   const [showKasbon, setShowKasbon] = useState(false);
   const [showQris, setShowQris] = useState(false);
+  const [showPrinter, setShowPrinter] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
@@ -1899,6 +1946,10 @@ function App() {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
 
+  if (showPrinter) {
+    return html`<${PrinterScreen} member=${active} onBack=${() => setShowPrinter(false)} />`;
+  }
+
   if (showQris) {
     return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
   }
@@ -1947,7 +1998,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenQris=${() => setShowQris(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
