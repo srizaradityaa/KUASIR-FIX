@@ -15,6 +15,7 @@ import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, settle } from '../../../packages/shared/kembalian.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
+import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { waLink } from '../../../packages/shared/phone.mjs';
 import { subscribePush, pushSupported, listNotifications } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
@@ -483,6 +484,61 @@ function CustomersScreen({ member, onBack }) {
     <button class="primary" onClick=${() => setForm({})}>+ Tambah pelanggan</button>
     ${list.map((c) => html`<button key=${c.id} style="display:block;width:100%;text-align:left" onClick=${() => setSel(c)}>${c.nama} <small>${c.kasbon_balance ? `kasbon ${rp(c.kasbon_balance)}` : ''}</small></button>`)}
     ${list.length === 0 ? html`<p>Belum ada pelanggan.</p>` : null}
+  </main>`;
+}
+
+/** MS-5.3 (FR-KAS-01..03): daftar & detail kasbon, bayar (FIFO / utang pilihan), pemutihan. */
+function KasbonScreen({ member, onBack }) {
+  const [ov, setOv] = useState(null);
+  const [sort, setSort] = useState('terbesar');
+  const [sel, setSel] = useState(null);
+  const [det, setDet] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const rp = (n) => `Rp${(n ?? 0).toLocaleString('id-ID')}`;
+  const load = async () => {
+    try { setOv(await kasbonOverview()); setMsg(null); } catch (e) { setMsg('Perlu online: ' + e.message); }
+    if (sel) { try { setDet(await kasbonDetail(sel.id)); } catch { /* offline */ } }
+  };
+  useEffect(() => { load(); }, [sel?.id]);
+  const act = async (fn) => { try { await fn(); kickSync(); setTimeout(load, 1500); } catch (e) { alert(e.message.replace('VALIDATION_FAILED: ', '')); } };
+  const bayar = (debtId) => act(async () => {
+    const c = await db.master_customers.get(sel.id);
+    const v = Number(prompt(`Bayar kasbon ${c.nama} (sisa ${rp(c.kasbon_balance)}):`));
+    if (!(v > 0)) return;
+    const d = await myDrawer(member);
+    const sid = d ? (await openSessionOf(d.id))?.id ?? null : null;
+    if (!sid && (await getDeviceId())) throw new Error('Laci belum dibuka.');
+    await bayarKasbon(member, c, v, { sessionId: sid, appliesTo: debtId ?? null });
+  });
+  const putih = () => act(async () => {
+    const c = await db.master_customers.get(sel.id);
+    const reason = prompt(`Putihkan sisa ${rp(c.kasbon_balance)} milik ${c.nama}. Alasan:`);
+    if (reason == null) return;
+    await putihkanKasbon(member, c, reason);
+  });
+  if (sel) {
+    const open = (det?.debts ?? []).filter((d) => d.status !== 'lunas');
+    return html`<main><button onClick=${() => { setSel(null); setDet(null); }}>← Daftar</button><h2>Kasbon ${sel.nama}</h2>
+      <button class="primary" onClick=${() => bayar(null)}>Bayar (utang terlama dulu)</button>
+      ${member.role === 'pemilik' ? html`<button class="link-danger" onClick=${putih}>Putihkan sisa</button>` : null}
+      <h3>Utang</h3>
+      ${(det?.debts ?? []).map((d) => html`<div class="card" key=${d.id}>
+        ${new Date(d.occurred_at).toLocaleDateString('id-ID')} · ${rp(d.amount)} · sisa <b>${rp(d.sisa)}</b> · ${d.status === 'terlambat' ? html`<b style="color:var(--danger-text)">Terlambat</b>` : d.status}
+        <div><small>${d.isi ?? ''} · diberi ${d.pemberi ?? '?'}${d.due_date ? ` · jatuh tempo ${d.due_date}` : ''}</small></div>
+        ${d.status !== 'lunas' ? html`<button style="min-height:auto" onClick=${() => bayar(d.id)}>Bayar utang ini</button>` : null}</div>`)}
+      ${open.length === 0 ? html`<p>Tidak ada utang terbuka.</p>` : null}
+      <h3>Pembayaran</h3>
+      ${(det?.payments ?? []).map((p) => html`<div key=${p.id}>${new Date(p.occurred_at).toLocaleDateString('id-ID')} · ${p.type} ${rp(p.amount)} · ${p.penerima ?? '?'}${p.laci ? ` · ${p.laci}` : ''}${p.reason ? ` · ${p.reason}` : ''}</div>`)}
+    </main>`;
+  }
+  const rows = [...(ov?.customers ?? [])].sort((a, b) => (sort === 'terbesar' ? b.sisa - a.sisa : new Date(a.tertua) - new Date(b.tertua)));
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Kasbon</h2>
+    ${msg ? html`<p role="alert">${msg}</p>` : null}
+    ${ov ? html`<p>Total piutang <b>${rp(ov.total)}</b> · 0–7 hari ${rp(ov.aging.d0_7)} · 8–30 hari ${rp(ov.aging.d8_30)} · >30 hari ${rp(ov.aging.d30p)}</p>` : null}
+    <button class=${sort === 'terbesar' ? 'primary' : ''} onClick=${() => setSort('terbesar')}>Terbesar</button>
+    <button class=${sort === 'terlama' ? 'primary' : ''} onClick=${() => setSort('terlama')}>Terlama</button>
+    ${rows.map((c) => html`<button key=${c.id} style="display:block;width:100%;text-align:left" onClick=${async () => setSel((await db.master_customers.get(c.id)) ?? c)}>${c.nama} — ${rp(c.sisa)} ${c.terlambat ? html`<b style="color:var(--danger-text)">Terlambat</b>` : ''}</button>`)}
+    ${ov && rows.length === 0 ? html`<p>Tidak ada kasbon.</p>` : null}
   </main>`;
 }
 
@@ -1488,7 +1544,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1504,6 +1560,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           ${member.view_mode === 'lengkap' ? html`
             <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
             <button class="outline-accent" onClick=${onOpenCustomers} style="min-height:auto">Pelanggan</button>
+            <button class="outline-accent" onClick=${onOpenKasbon} style="min-height:auto">Kasbon</button>
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
               ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
                 <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
@@ -1564,6 +1621,7 @@ function App() {
   const [showReview, setShowReview] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
   const [showCustomers, setShowCustomers] = useState(false);
+  const [showKasbon, setShowKasbon] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
@@ -1705,6 +1763,10 @@ function App() {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
 
+  if (showKasbon) {
+    return html`<${KasbonScreen} member=${active} onBack=${() => setShowKasbon(false)} />`;
+  }
+
   if (showCustomers) {
     return html`<${CustomersScreen} member=${active} onBack=${() => setShowCustomers(false)} />`;
   }
@@ -1745,7 +1807,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
