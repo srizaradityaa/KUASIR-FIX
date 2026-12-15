@@ -4,7 +4,7 @@
 import { db, enqueueOutbox, getMeta, setMeta, detectClockJump } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
-import { composePay } from '../../../packages/shared/kembalian.mjs';
+import { composePay, composeNonCash } from '../../../packages/shared/kembalian.mjs';
 import { supabase } from './supabase.js';
 
 export async function getTokoId() {
@@ -100,7 +100,9 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     const swapPrice = pay?.mode === 'barang' ? saleLineTotal(cart[cart.length - 1]) : 0;
     // Barang pengganti sudah ada di cartTotal; settle() menambahnya lagi, jadi kurangkan dulu.
     const dp = pay?.order?.dp ?? 0;
-    const st = pay?.asOrder ? {
+    const nonCash = pay?.method && pay.method !== 'tunai' && !pay?.asOrder;
+    const st = nonCash ? composeNonCash({ total: cartTotal - dp, method: pay.method, kasbon: pay.kasbon ?? 0, saldoUse: pay.saldoUse ?? 0, confirmedBy: member.id, reference: pay.reference })
+      : pay?.asOrder ? {
       total: cartTotal, adjustments: [], adjustments_total: 0, cash_received: pay.dp, change_given: 0,
       payments: [{ method: 'tunai', amount: pay.dp, stage: 'dp' }], kasbon: 0, saldoUse: 0, kasbonPay: 0,
     } : composePay({

@@ -63,3 +63,16 @@ export function composePay({ total, received, kasbon = 0, saldoUse = 0, kasbonPa
   if (saldoUse > 0) payments.push({ method: 'saldo', amount: saldoUse, stage: 'biasa' });
   return { ...st, total: st.total - kasbonPay + kasbon + saldoUse, payments, kasbon, saldoUse, kasbonPay };
 }
+
+/** MS-5.6 (FR-BYR-04/05, BR-TRX-04): bayar non-tunai (qris|transfer) utk sisa setelah kasbon/saldo. Tidak menyentuh uang laci. */
+export function composeNonCash({ total, method, kasbon = 0, saldoUse = 0, confirmedBy, reference = null }) {
+  if (!['qris', 'transfer'].includes(method)) throw new Error('VALIDATION_FAILED: metode tidak dikenal');
+  if (!confirmedBy) throw new Error('VALIDATION_FAILED: penerima konfirmasi wajib');
+  const amount = total - kasbon - saldoUse;
+  if (amount < 0) throw new Error('VALIDATION_FAILED: kasbon + saldo melebihi total');
+  const payments = [];
+  if (amount > 0) payments.push({ method, amount, stage: 'biasa', confirmed_by: confirmedBy, reference: reference || null });
+  if (kasbon > 0) payments.push({ method: 'kasbon', amount: kasbon, stage: 'biasa' });
+  if (saldoUse > 0) payments.push({ method: 'saldo', amount: saldoUse, stage: 'biasa' });
+  return { total, adjustments: [], adjustments_total: 0, cash_received: 0, change_given: 0, payments, kasbon, saldoUse, kasbonPay: 0 };
+}

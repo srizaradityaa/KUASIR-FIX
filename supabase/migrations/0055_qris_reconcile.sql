@@ -1,0 +1,3 @@
+-- MS-5.6 (BR-TRX-05, FR-BYR-04 AC3): rekonsiliasi QRIS harian; hanya pemilik + PIN; app_total = Σ sale_payments qris hari buku itu
+-- (hari buku mulai 04:00 Asia/Makassar bila sales.business_date kosong). Selisih != 0 memicu trigger notify_qris (0047).
+-- Fungsi diterapkan live; sumber kebenaran: select pg_get_functiondef('qris_reconcile'::regproc).

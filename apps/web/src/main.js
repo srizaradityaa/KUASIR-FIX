@@ -5,6 +5,7 @@ import { h, render } from 'preact';
 import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { db, requestPersistentStorage, getMeta, setMeta, wipeLocalData } from './db.js';
+import { supabase } from './supabase.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
 import {
@@ -539,6 +540,28 @@ function KasbonScreen({ member, onBack }) {
     <button class=${sort === 'terlama' ? 'primary' : ''} onClick=${() => setSort('terlama')}>Terlama</button>
     ${rows.map((c) => html`<button key=${c.id} style="display:block;width:100%;text-align:left" onClick=${async () => setSel((await db.master_customers.get(c.id)) ?? c)}>${c.nama} — ${rp(c.sisa)} ${c.terlambat ? html`<b style="color:var(--danger-text)">Terlambat</b>` : ''}</button>`)}
     ${ov && rows.length === 0 ? html`<p>Tidak ada kasbon.</p>` : null}
+  </main>`;
+}
+
+/** MS-5.6 (BR-TRX-05, FR-BYR-04 AC3): pemilik mencocokkan total QRIS harian; selisih memicu notifikasi di server. */
+function QrisScreen({ member, onBack }) {
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [total, setTotal] = useState('');
+  const [res, setRes] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const rp = (n) => `Rp${(n ?? 0).toLocaleString('id-ID')}`;
+  const go = async () => {
+    const pin = prompt(`PIN ${member.nama}:`); if (!pin) return;
+    const { data, error } = await supabase.rpc('qris_reconcile', { actor_member_id: member.id, pin, p_date: date, p_merchant_total: Number(total) });
+    if (error) { setMsg(/STEPUP/.test(error.message) ? 'PIN salah.' : 'Gagal (perlu online): ' + error.message); return; }
+    setMsg(null); setRes(data);
+  };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Cocokkan QRIS</h2>
+    <label>Tanggal <input type="date" value=${date} onInput=${(e) => setDate(e.target.value)} /></label>
+    <label>Total masuk di aplikasi merchant (Rp) <input type="number" inputmode="numeric" value=${total} onInput=${(e) => setTotal(e.target.value)} /></label>
+    <button class="primary" disabled=${!(Number(total) >= 0) || total === ''} onClick=${go}>Cocokkan</button>
+    ${msg ? html`<p role="alert">${msg}</p>` : null}
+    ${res ? html`<p>Catatan aplikasi ${rp(res.app_total)} · merchant ${rp(res.merchant_total)} · <b style=${{ color: res.difference ? 'var(--danger-text)' : 'var(--accent)' }}>${res.difference ? `Selisih ${rp(res.difference)}` : 'Cocok'}</b></p>` : null}
   </main>`;
 }
 
@@ -1115,6 +1138,13 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   const [useSaldo, setUseSaldo] = useState(false);
   const [kasbonPay, setKasbonPay] = useState(0);
   const [dueDays, setDueDays] = useState(0);
+  const [method, setMethod] = useState('tunai'); // tunai | qris | transfer
+  const [ref, setRef] = useState('');
+  const [qr, setQr] = useState(null);
+  const [banks, setBanks] = useState([]);
+  useEffect(() => { (async () => { setQr(await getMeta('qris_image')); setBanks(cfg.bank_accounts?.length ? cfg.bank_accounts : ((await getMeta('bank_accounts_local')) ?? [])); })(); }, []);
+  const pickQr = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = async () => { await setMeta('qris_image', r.result); setQr(r.result); }; r.readAsDataURL(f); };
+  const addBank = async () => { const t = prompt('Rekening / e-wallet (mis. BCA 1234567 a.n. Toko):'); if (!t) return; const nb = [...banks, { teks: t }]; await setMeta('bank_accounts_local', nb); setBanks(nb); };
   const [custs, setCusts] = useState([]);
   const [cust, setCust] = useState(null);
   useEffect(() => { listCustomers().then((l) => { setCusts(l); const c = l.find((x) => x.id === initialCustId); if (c) { setCust(c); if (c.receh_pref === 'tidak_mau') setMode('bulat'); } }); }, []);
@@ -1156,10 +1186,23 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
     catch (e) { err = e.message.replace('VALIDATION_FAILED: ', ''); }
   }
   const sug = suggestCash(total);
+  const nonCashAmt = shop - kasbonAmt - saldoUse;
+  const doneNonCash = () => onDone({ method, reference: ref, kasbon: kasbonAmt, saldoUse, kasbonPay: 0, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: overLimit ? () => requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas') : null });
+  const methodBar = html`<div style="display:flex;gap:6px;margin:8px 0">${[['tunai', 'Tunai'], ['qris', 'QRIS'], ['transfer', 'Transfer']].map(([k, l]) => html`<button key=${k} class=${method === k ? 'primary' : ''} onClick=${() => setMethod(k)}>${l}</button>`)}</div>`;
+  if (method !== 'tunai') return html`<div style="position:fixed;inset:0;background:var(--surface);z-index:30;overflow:auto;padding:16px;text-align:center">
+    <h2>Bayar ${method === 'qris' ? 'QRIS' : 'transfer'}</h2>${methodBar}
+    <div style="font-size:3em;font-weight:900;color:var(--money)">${rp(nonCashAmt)}</div>
+    ${method === 'qris' ? (qr ? html`<img src=${qr} alt="QR toko" style="max-width:90%;max-height:50vh" />` : html`<p>QR toko belum ada di perangkat ini.</p>`) : null}
+    ${method === 'qris' ? html`<label>${qr ? 'Ganti' : 'Unggah'} gambar QR toko <input type="file" accept="image/*" onChange=${pickQr} /></label>` : html`<div>${banks.length ? banks.map((b, i) => html`<p key=${i} style="font-size:1.3em">${b.teks ?? `${b.bank} ${b.nomor} a.n. ${b.nama}`}</p>`) : html`<p>Belum ada rekening/e-wallet toko.</p>`}<button onClick=${addBank}>+ Tambah rekening (perangkat ini)</button></div>`}
+    <label>Referensi (opsional) <input value=${ref} onInput=${(e) => setRef(e.target.value)} /></label>
+    <p><small>Periksa notifikasi aplikasi merchant/bank lebih dulu. Tidak menambah uang laci.</small></p>
+    <div style="display:flex;gap:8px;margin-top:12px"><button onClick=${onCancel}>Batal</button>
+      <button class="primary" style="flex:1;font-size:1.2em" disabled=${saving || nonCashAmt < 0} onClick=${doneNonCash}>Sudah diterima</button></div></div>`;
   const shortfall = swap && receh > 0 && swap.price > receh ? swap.price - receh : 0;
   return html`<div style="position:fixed;inset:0;background:var(--surface);z-index:30;overflow:auto;padding:16px">
     <h2>Bayar tunai</h2>
     <div style="font-size:1.6em;font-weight:900;color:var(--money)">Total ${rp(shop)}${total !== shop ? html` <small>· tunai diterima ${rp(total)}</small>` : null}</div>
+    ${methodBar}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
       <button class="primary" onClick=${() => pick(total)}>Uang Pas</button>
       ${QUICK_CASH.map((v) => html`<button key=${v} onClick=${() => pick(v)}>${rp(v)}</button>`)}
@@ -1628,7 +1671,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onOpenQris, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1650,7 +1693,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
                 <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
             ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
               ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenNotif} style="min-height:auto">Notifikasi</button>` : null}
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenNotif} style="min-height:auto">Notifikasi</button><button class="outline-accent" onClick=${onOpenQris} style="min-height:auto">Cocokkan QRIS</button>` : null}
           ` : null}
           <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
             // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
@@ -1706,6 +1749,7 @@ function App() {
   const [showNotif, setShowNotif] = useState(false);
   const [showCustomers, setShowCustomers] = useState(false);
   const [showKasbon, setShowKasbon] = useState(false);
+  const [showQris, setShowQris] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
@@ -1847,6 +1891,10 @@ function App() {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
 
+  if (showQris) {
+    return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
+  }
+
   if (showKasbon) {
     return html`<${KasbonScreen} member=${active} onBack=${() => setShowKasbon(false)} />`;
   }
@@ -1891,7 +1939,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenQris=${() => setShowQris(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 

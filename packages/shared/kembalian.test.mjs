@@ -60,3 +60,14 @@ test('pembulatan + kasbon lama: total belanja naik receh, kasbon lama tak ikut t
   const r = composePay({ total: 24500, received: 40000, kasbonPay: 5000, mode: 'bulat' });
   assert.equal(r.total, 25000); assert.equal(net(r), 30000); assert.equal(sum(r), r.total);
 });
+
+import { composeNonCash } from './kembalian.mjs';
+test('TS-KSR-09 QRIS: uang laci tidak berubah, pembayaran = total, ada pengonfirmasi', () => {
+  const r = composeNonCash({ total: 24500, method: 'qris', confirmedBy: 'm1', reference: 'R1' });
+  assert.equal(net(r), 0); assert.equal(sum(r), 24500); assert.equal(r.payments[0].confirmed_by, 'm1');
+});
+test('transfer + kasbon sebagian', () => {
+  const r = composeNonCash({ total: 30000, method: 'transfer', kasbon: 10000, confirmedBy: 'm1' });
+  assert.deepEqual(r.payments.map((p) => [p.method, p.amount]), [['transfer', 20000], ['kasbon', 10000]]);
+});
+test('non-tunai tanpa pengonfirmasi ditolak', () => assert.throws(() => composeNonCash({ total: 1000, method: 'qris' }), /penerima/));
