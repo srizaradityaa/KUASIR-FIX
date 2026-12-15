@@ -13,6 +13,7 @@ import {
 } from './auth.js';
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
+import { subscribePush, pushSupported, listNotifications } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
 import { isWeakPin } from '../../../packages/shared/pin.mjs';
@@ -410,6 +411,41 @@ function MembersScreen({ member, onBack }) {
       ${msg ? html`<p>${msg}</p>` : null}
     </div>
   `;
+}
+
+/** MS-4.4 (NFR-SEC-10): detail notifikasi baru terbuka setelah anggota berwenang memasukkan PIN. */
+const NOTIF_LABEL = { selisih_laci: 'Selisih laci', catatan_tertunda: 'Catatan perlu perhatian', rekonsiliasi_qris: 'Selisih rekonsiliasi QRIS' };
+function NotifScreen({ member, onBack }) {
+  const [list, setList] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const rp = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
+  const detailText = (n) => {
+    const d = n.detail || {};
+    if (n.type === 'selisih_laci') return `${d.drawer ?? 'Laci'}: selisih ${rp(d.selisih ?? 0)}`;
+    if (n.type === 'catatan_tertunda') return d.message ?? d.entity ?? '';
+    if (n.type === 'rekonsiliasi_qris') return `${d.business_date ?? ''}: selisih ${rp(d.difference ?? 0)}`;
+    return '';
+  };
+  const open = async () => {
+    const pin = prompt(`PIN ${member.nama} untuk membuka notifikasi:`);
+    if (!pin) return;
+    try { setList(await listNotifications(member.id, pin)); setMsg(null); }
+    catch (e) { setMsg(/STEPUP/.test(e.message) ? 'PIN salah.' : 'Gagal (perlu online): ' + e.message); }
+  };
+  const enable = async () => {
+    try { await subscribePush(member.id); setMsg('Notifikasi aktif di perangkat ini.'); }
+    catch (e) { setMsg(e.message); }
+  };
+  return html`<main>
+    <button onClick=${onBack}>← Kembali</button>
+    <h2>Notifikasi</h2>
+    ${msg ? html`<p role="status">${msg}</p>` : null}
+    ${pushSupported() ? html`<button onClick=${enable}>Aktifkan notifikasi di perangkat ini</button>` : html`<p>Perangkat ini belum mendukung notifikasi.</p>`}
+    <button onClick=${open}>Buka notifikasi (PIN)</button>
+    ${list ? (list.length ? list.map((n) => html`<div class="card" key=${n.id}>
+      <b>${NOTIF_LABEL[n.type] ?? n.type}</b> <small>${new Date(n.created_at).toLocaleString('id-ID')}</small>
+      <div>${detailText(n)}</div></div>`) : html`<p>Belum ada notifikasi.</p>`) : null}
+  </main>`;
 }
 
 /** MS-3.6 (BR-OFF-11, BR-OFF-14): "Perlu perhatian" -- catatan tertunda (ditolak server, mis.
@@ -1302,7 +1338,7 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onToggleMode, onChangeMyPin }) {
+function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1322,6 +1358,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
                 <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
             ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
               ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenNotif} style="min-height:auto">Notifikasi</button>` : null}
           ` : null}
           <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
             // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
@@ -1374,6 +1411,7 @@ function App() {
   const [showProducts, setShowProducts] = useState(false);
   const [showCashier, setShowCashier] = useState(false);
   const [showReview, setShowReview] = useState(false);
+  const [showNotif, setShowNotif] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
@@ -1515,6 +1553,10 @@ function App() {
     return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
   }
 
+  if (showNotif) {
+    return html`<${NotifScreen} member=${active} onBack=${() => setShowNotif(false)} />`;
+  }
+
   if (showReview) {
     return html`<${ReviewScreen} member=${active} onBack=${() => setShowReview(false)} />`;
   }
@@ -1547,7 +1589,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 

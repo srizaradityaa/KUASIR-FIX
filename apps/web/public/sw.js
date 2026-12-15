@@ -1,5 +1,5 @@
 // Service worker PWA minimal: precache shell app, offline-first untuk file sendiri (MS-0.1/0.3).
-const CACHE = 'kuasir-shell-v2';
+const CACHE = 'kuasir-shell-v3';
 // Temuan #1: dulu precache './src/*.js' langsung -- sejak build lewat Vite (commit 8b1f6f1)
 // nama bundel dpt hash (assets/index-XXXX.js), jadi addAll() itu akan 404 dan install GAGAL
 // total. Precache cuma file bernama tetap; bundel JS/CSS ter-cache otomatis saat fetch
@@ -35,4 +35,15 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => cached))
   );
+});
+
+// MS-4.4 (NFR-SEC-10): teks push generik dari server; tak ada nominal. Ketuk -> buka app.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { /* abaikan payload rusak */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Kuasir', { body: d.body || 'Ada pemberitahuan baru.', tag: d.tag, icon: './icon-192.png' }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow('./'))));
 });

@@ -4,6 +4,7 @@
 // enqueueOutbox -- tak ada state tambahan yg perlu disimpan di sini).
 import { db, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
 import { supabase } from './supabase.js';
+import { kickDispatch } from './push.js';
 
 const BATCH_SIZE = 50;
 const BASE_INTERVAL_MS = 5000;
@@ -103,9 +104,11 @@ async function pullWithLock() {
 
 async function drainNoLock() {
   try {
+    const had = await db.outbox.count();
     let more = true;
     while (more) more = await pushBatch();
     backoffMs = BASE_INTERVAL_MS;
+    if (had) kickDispatch(); // MS-4.4: notifikasi dibuat trigger saat push; kirim sekarang (tak ada scheduler DB)
   } catch {
     backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);
   }
