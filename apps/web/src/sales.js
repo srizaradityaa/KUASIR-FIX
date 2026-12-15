@@ -86,7 +86,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
         approver_id: row.approver_id || null, // Temuan #15: jejak audit override harga/diskon (BR-TRX-10)
       });
       // Mutasi stok lokal (turunan, dikoreksi server saat sinkron) -- item bebas tak kurangi stok (BR-TRX-09).
-      if (!row.is_free && row.product_id) {
+      if (!row.is_free && row.product_id && !pay?.asOrder) { // BR-TRX-08: pesanan belum mengurangi stok
         const product = await db.master_products.get(row.product_id);
         if (product) {
           product.stock_qty = (product.stock_qty ?? 0) - qty_base;
@@ -99,27 +99,34 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     const { subtotal, discount_total, total: cartTotal } = saleTotals(items, cartDiscount); // BR-TOK-08 pajak: belum ada toggle Pengaturan, tax_amount=0 (shortcut)
     const swapPrice = pay?.mode === 'barang' ? saleLineTotal(cart[cart.length - 1]) : 0;
     // Barang pengganti sudah ada di cartTotal; settle() menambahnya lagi, jadi kurangkan dulu.
-    const st = composePay({
-      total: cartTotal - swapPrice, received: pay?.received ?? cartTotal, mode: pay?.mode ?? 'pas', swapPrice,
+    const dp = pay?.order?.dp ?? 0;
+    const st = pay?.asOrder ? {
+      total: cartTotal, adjustments: [], adjustments_total: 0, cash_received: pay.dp, change_given: 0,
+      payments: [{ method: 'tunai', amount: pay.dp, stage: 'dp' }], kasbon: 0, saldoUse: 0, kasbonPay: 0,
+    } : composePay({
+      total: cartTotal - swapPrice - dp, received: pay?.received ?? cartTotal, mode: pay?.mode ?? 'pas', swapPrice,
       kasbon: pay?.kasbon ?? 0, saldoUse: pay?.saldoUse ?? 0, kasbonPay: pay?.kasbonPay ?? 0,
       enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000,
       account: cfg.change_rounding_account ?? 'pendapatan_lain', hasCustomer: !!pay?.customerId,
     });
-    const total = st.total;
+    const total = pay?.asOrder ? st.total : st.total + dp; // pelunasan: DP ikut membentuk total nota
+    if (pay?.asOrder && !(pay.dp > 0 && pay.dp <= cartTotal)) throw new Error('VALIDATION_FAILED: DP harus > 0 dan tidak melebihi total');
 
     const sale = {
       id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: pay?.customerId ?? null,
-      buyer_name: pay?.customerName || buyerName || null, note: note || null, kind: 'jual', order_id: null,
+      buyer_name: pay?.customerName || buyerName || null, note: note || null, kind: pay?.asOrder ? 'pesanan' : 'jual', order_id: pay?.order?.id ?? null, order_status: pay?.asOrder ? 'terbuka' : null,
       subtotal, discount_total, adjustments_total: st.adjustments_total, tax_amount: 0, total,
       cash_received: st.cash_received, change_given: st.change_given, kasbon_paid_cash: st.kasbonPay,
       occurred_at: now, device_time: deviceRawNow, client_clock_jumped,
     };
-    const paymentRows = st.payments.map((p) => ({ id: uuid7(), sale_id: saleId, ...p }));
+    const paymentRows = [...(dp > 0 ? [{ method: 'dp', amount: dp, stage: 'pelunasan' }] : []), ...st.payments.map((p) => (pay?.order ? { ...p, stage: 'pelunasan' } : p))]
+      .map((p) => ({ id: uuid7(), sale_id: saleId, ...p }));
     const adjustments = st.adjustments.map((a) => ({ id: uuid7(), sale_id: saleId, ...a }));
 
     await db.sales.put(sale);
     for (const it of items) await db.sale_items.put(it);
     for (const p of paymentRows) await db.sale_payments.put(p);
+    if (pay?.order) await db.sales.update(pay.order.id, { order_status: 'selesai' }); // salinan lokal; server menurunkan sendiri
     // shortcut: adjustments disimpan di sale (bukan store sendiri) sampai ada kebutuhan baca terpisah; sync.js sudah mengirim sale.adjustments.
     sale.adjustments = adjustments; await db.sales.put(sale);
     const toSaldo = adjustments.filter((a) => a.type === 'ke_saldo').reduce((x, a) => x + a.amount, 0);
@@ -142,4 +149,24 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
 
     return { id: saleId, receipt_no, total, change_given: st.change_given };
   });
+}
+
+/** MS-5.5 (FR-KSR-04 AC5): batalkan pesanan; DP kembali tunai dari laci aktif atau ke saldo pelanggan. Stok tak berubah. */
+export async function cancelOrder(member, order, { refundTo = 'tunai', sessionId = null } = {}) {
+  if (order.kind !== 'pesanan' || order.order_status !== 'terbuka') throw new Error('VALIDATION_FAILED: pesanan tidak terbuka');
+  if (refundTo === 'saldo' && !order.customer_id) throw new Error('VALIDATION_FAILED: pesanan tanpa pelanggan tak bisa ke saldo');
+  await db.sales.update(order.id, { order_status: 'batal' });
+  await enqueueOutbox({ kind: 'event', entity: 'order_cancel', data: { id: uuid7(), order_id: order.id, refund_to: refundTo, session_id: sessionId, member_id: member.id, occurred_at: new Date().toISOString() } });
+}
+
+/** FR-KSR-04: pesanan terbuka lokal (60 hari). */
+export async function listOpenOrders() {
+  return (await db.sales.toArray()).filter((s) => s.kind === 'pesanan' && s.order_status === 'terbuka').sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+}
+
+/** BR-TRX-12: isi belanja terakhir pelanggan (barang + qty + satuan) dari data lokal. */
+export async function lastBasket(customerId) {
+  const last = (await db.sales.toArray()).filter((s) => s.customer_id === customerId && s.kind === 'jual' && s.status !== 'voided')
+    .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))[0];
+  return last ? db.sale_items.where('sale_id').equals(last.id).toArray() : [];
 }

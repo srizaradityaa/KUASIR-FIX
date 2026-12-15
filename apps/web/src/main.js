@@ -34,7 +34,7 @@ import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { drawerStale, DENOMS, denomTotal } from '../../../packages/shared/laci.mjs';
 import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
-import { saveSale, getDeviceId } from './sales.js';
+import { saveSale, getDeviceId, cancelOrder, listOpenOrders, lastBasket } from './sales.js';
 import { startSyncLoop, kickSync, pendingCount } from './sync.js';
 import { listOpenRejections, resolveRejection } from './review.js';
 import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf, canSeeSelisih, getSettings, handover, closeSession, sessionReport, latestSession } from './drawer.js';
@@ -1109,7 +1109,7 @@ function speak(text) {
 
 /** MS-2.4 / FR-KSR-01..03: tambah barang (scan/ketik/grid) + keranjang. */
 /** MS-5.1 (FR-BYR-01/02): layar bayar tunai. BAYAR -> Uang Pas -> SELESAI = 3 ketukan. */
-function PayPanel({ member, total: shop, cfg, products, unitsByProduct, saving, onCancel, onDone }) {
+function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByProduct, saving, onCancel, onDone }) {
   const [received, setReceived] = useState(null);
   const [kasbonAmt, setKasbonAmt] = useState(0);
   const [useSaldo, setUseSaldo] = useState(false);
@@ -1117,7 +1117,7 @@ function PayPanel({ member, total: shop, cfg, products, unitsByProduct, saving, 
   const [dueDays, setDueDays] = useState(0);
   const [custs, setCusts] = useState([]);
   const [cust, setCust] = useState(null);
-  useEffect(() => { listCustomers().then(setCusts); }, []);
+  useEffect(() => { listCustomers().then((l) => { setCusts(l); const c = l.find((x) => x.id === initialCustId); if (c) { setCust(c); if (c.receh_pref === 'tidak_mau') setMode('bulat'); } }); }, []);
   // BR-KMB-03/FR-BYR-02 AC5: pelanggan "tidak mau receh" -> Dibulatkan terpilih otomatis.
   const pickCust = (id) => { const c = custs.find((x) => x.id === id) ?? null; setCust(c); setMode(c?.receh_pref === 'tidak_mau' ? 'bulat' : 'pas'); setSwap(null); setKasbonAmt(0); setUseSaldo(false); setKasbonPay(0); };
   const saldoUse = cust && useSaldo ? Math.min(cust.saldo_balance ?? 0, shop - kasbonAmt) : 0;
@@ -1382,7 +1382,7 @@ function CashierScreen({ member, onBack }) {
   };
   const cancelAll = () => {
     if (cart.length > 0 && !confirm('Batalkan semua barang di keranjang?')) return;
-    setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
+    setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0); setActiveOrder(null);
   };
 
   const [saving, setSaving] = useState(false);
@@ -1390,18 +1390,74 @@ function CashierScreen({ member, onBack }) {
   /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
   const [showPay, setShowPay] = useState(false);
   const [payCfg, setPayCfg] = useState({});
+  const [activeOrder, setActiveOrder] = useState(null); // pesanan yang sedang diselesaikan {id, dp}
+  const [custs, setCusts] = useState([]);
+  const [custId, setCustId] = useState('');
+  const [orders, setOrders] = useState(null); // null = tertutup
+  const [basket, setBasket] = useState(0);
+  useEffect(() => { listCustomers().then(setCusts); }, []);
+  useEffect(() => { setBasket(0); if (custId) lastBasket(custId).then((b) => setBasket(b.length)); }, [custId]);
+  const sessionIdNow = async () => { const d = await myDrawer(member); return d ? (await openSessionOf(d.id))?.id ?? null : null; };
+  const custName = () => custs.find((c) => c.id === custId)?.nama ?? null;
+  /** FR-KSR-04 AC3 (BR-TRX-08): simpan keranjang sbg pesanan + DP tunai; harga terkunci, stok belum berkurang. */
+  const jadikanPesanan = async () => {
+    if (cart.length === 0) return;
+    const dp = Number(prompt(`Uang muka (DP) tunai, maks Rp${grandTotal.toLocaleString('id-ID')}:`));
+    if (!(dp > 0)) return;
+    setSaving(true);
+    try {
+      const sid = await sessionIdNow();
+      if (!sid && (await getDeviceId())) throw new Error('Laci belum dibuka. Buka laci dulu di menu Laci.');
+      const { receipt_no } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: sid, pay: { asOrder: true, dp, customerId: custId || null, customerName: custName() } });
+      kickSync();
+      setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
+      setSavedMsg(`Pesanan ${receipt_no} tersimpan, DP Rp${dp.toLocaleString('id-ID')}`); setTimeout(() => setSavedMsg(null), 6000);
+    } catch (e) { alert(e.message.replace('VALIDATION_FAILED: ', '')); } finally { setSaving(false); }
+  };
+  const bukaPesanan = async () => setOrders(await listOpenOrders());
+  const dpOf = async (o) => (await db.sale_payments.where('sale_id').equals(o.id).toArray()).filter((p) => p.stage === 'dp').reduce((a, p) => a + p.amount, 0);
+  /** AC4: muat isi pesanan ke keranjang dgn harga terkunci; bayar = sisa setelah DP (metode dp). */
+  const selesaikanPesanan = async (o) => {
+    if (cart.length > 0 && !confirm('Keranjang berisi barang. Kosongkan dan muat pesanan?')) return;
+    const items = await db.sale_items.where('sale_id').equals(o.id).toArray();
+    const rows = [];
+    for (const it of items) {
+      const p = it.product_id ? await db.master_products.get(it.product_id) : null;
+      const u = it.unit_id ? await db.master_product_units.get(it.unit_id) : null;
+      rows.push({ id: uuid7(), product_id: it.product_id, unit_id: it.unit_id, nama: it.free_name ?? p?.nama ?? '?', unit_nama: u?.nama ?? '',
+        is_weighed: !!p?.is_weighed, weigh_step: p?.weigh_step || 250, qty: it.qty, unit_price: it.unit_price, price_source: 'Manual', discount_c: it.discount || 0, note: it.note || '', is_free: !it.product_id });
+    }
+    setCart(rows); setCartDiscount(o.discount_total || 0); setBuyerName(o.buyer_name || ''); setCustId(o.customer_id || '');
+    setActiveOrder({ id: o.id, dp: await dpOf(o) }); setOrders(null);
+  };
+  const batalkanPesanan = async (o) => {
+    const dp = await dpOf(o);
+    let to = 'tunai';
+    if (o.customer_id && confirm(`Kembalikan DP Rp${dp.toLocaleString('id-ID')} ke saldo pelanggan? (Batal = tunai dari laci)`)) to = 'saldo';
+    else if (!confirm(`Batalkan pesanan dan kembalikan DP Rp${dp.toLocaleString('id-ID')} tunai dari laci?`)) return;
+    try { await cancelOrder(member, o, { refundTo: to, sessionId: await sessionIdNow() }); kickSync(); setOrders(await listOpenOrders()); } catch (e) { alert(e.message); }
+  };
+  /** BR-TRX-12 / FR-KSR-05 AC1: isi keranjang dgn belanja terakhir pelanggan, harga saat ini. */
+  const ulangiTerakhir = async () => {
+    for (const it of await lastBasket(custId)) {
+      const p = it.product_id ? products.find((x) => x.id === it.product_id) : null;
+      const u = (unitsByProduct[it.product_id] || []).find((x) => x.id === it.unit_id);
+      if (p && u) await addToCart(p, u, it.qty);
+    }
+  };
   const bayar = async () => { if (cart.length === 0) return; setPayCfg((await getMeta('toko_settings')) ?? {}); setShowPay(true); };
   const selesai = async (pay) => {
     if (cart.length === 0) return;
     setSaving(true);
     try {
+      if (activeOrder) pay = { ...pay, order: activeOrder };
       if (pay?.getApproval) { const ap = await pay.getApproval(); if (!ap) { setSaving(false); return; } pay = { ...pay, approverId: ap }; }
       const drawer = await myDrawer(member);
       const session = drawer ? await openSessionOf(drawer.id) : null;
       // Mode latihan (perangkat belum dipasangkan, tanpa laci server) tetap boleh jual tanpa sesi.
       if (!session && (await getDeviceId())) throw new Error('Laci belum dibuka. Buka laci dulu di menu Laci.');
       const { receipt_no, total, change_given } = await saveSale(member, { cart, buyerName, note: cartNote, cartDiscount, sessionId: session?.id ?? null, pay });
-      setShowPay(false);
+      setShowPay(false); setActiveOrder(null);
       kickSync(); // MS-3.1: jangan tunggu siklus berkala, coba kirim segera
       // Temuan #18: SELESAI dulu salah ucapkan speakTotal() (sama sprt tombol TOTAL/BAYAR) --
       // skr ucapkanKembalian (uang pas di MS-2.6 -> "Terima kasih", bukan ulang sebut total).
@@ -1510,8 +1566,13 @@ function CashierScreen({ member, onBack }) {
               <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); setTotalDiscount(); }}>Diskon total</button>
               <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); setBuyerAndNote(); }}>Catatan & nama pembeli</button>
               <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); holdCart(); }}>Tahan [F4]</button>
+              ${!activeOrder ? html`<button style="min-height:auto" onClick=${() => { setShowCartMenu(false); jadikanPesanan(); }}>Jadikan pesanan (DP)</button>` : null}
+              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); bukaPesanan(); }}>Pesanan terbuka</button>
               <button class="link-danger" onClick=${() => { setShowCartMenu(false); cancelAll(); }}>Batalkan semua [Esc]</button>
             </div>` : null}
+          ${activeOrder ? html`<p style="margin:4px 0"><b>Menyelesaikan pesanan.</b> DP Rp${activeOrder.dp.toLocaleString('id-ID')} dipakai sbg pembayaran.</p>` : null}
+          <select value=${custId} onChange=${(e) => setCustId(e.target.value)} style="margin:4px 0"><option value="">Pembeli umum</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select>
+          ${custId && basket > 0 && !activeOrder ? html`<button style="min-height:auto" onClick=${ulangiTerakhir}>Ulangi belanja terakhir (${basket} barang)</button>` : null}
           <div style="overflow-y:auto;flex:1">
             ${cart.map((row, i) => html`
               <div key=${row.id} style="border-bottom:1px solid var(--line);padding:8px 0">
@@ -1554,7 +1615,13 @@ function CashierScreen({ member, onBack }) {
           </div>
         </div>
       </div>
-      ${showPay ? html`<${PayPanel} member=${member} total=${grandTotal} cfg=${payCfg} products=${products} unitsByProduct=${unitsByProduct} saving=${saving} onCancel=${() => setShowPay(false)} onDone=${selesai} />` : null}
+      ${orders ? html`<div style="position:fixed;inset:0;background:var(--surface);z-index:25;overflow:auto;padding:16px">
+        <button onClick=${() => setOrders(null)}>← Kembali</button><h2>Pesanan terbuka</h2>
+        ${orders.length === 0 ? html`<p>Tidak ada pesanan terbuka.</p>` : null}
+        ${orders.map((o) => html`<div class="card" key=${o.id}><b>${o.receipt_no}</b> ${o.buyer_name ?? ''} · Rp${o.total.toLocaleString('id-ID')}
+          <div style="display:flex;gap:8px"><button class="primary" onClick=${() => selesaikanPesanan(o)}>Selesaikan</button><button class="link-danger" onClick=${() => batalkanPesanan(o)}>Batalkan</button></div></div>`)}
+      </div>` : null}
+      ${showPay ? html`<${PayPanel} member=${member} initialCustId=${custId} total=${grandTotal - (activeOrder?.dp ?? 0)} cfg=${payCfg} products=${products} unitsByProduct=${unitsByProduct} saving=${saving} onCancel=${() => setShowPay(false)} onDone=${selesai} />` : null}
       ${oneHand ? html`<div style="height:140px"></div>` : null}
     </div>
   `;
