@@ -71,3 +71,15 @@ test('transfer + kasbon sebagian', () => {
   assert.deepEqual(r.payments.map((p) => [p.method, p.amount]), [['transfer', 20000], ['kasbon', 10000]]);
 });
 test('non-tunai tanpa pengonfirmasi ditolak', () => assert.throws(() => composeNonCash({ total: 1000, method: 'qris' }), /penerima/));
+
+import { taxIncluded } from './kembalian.mjs';
+test('TS-TAX-01 pajak 11% dari total 111.000 = 11.000 (tak menambah total)', () => { assert.equal(taxIncluded(111000, 1100), 11000); assert.equal(taxIncluded(11100, 1100), 1100); assert.equal(taxIncluded(5000, 0), 0); });
+test('AC1 potong Rp500: total 24.500 uang 24.000 -> total 24.000, potongan 500 "diikhlaskan"', () => {
+  const r = settle({ total: 24500, received: 24000, mode: 'potong' });
+  assert.equal(r.total, 24000); assert.equal(r.adjustments[0].amount, 500); assert.equal(r.adjustments[0].reason, 'diikhlaskan'); assert.equal(r.adjustments_total, -500); assert.equal(net(r), 24000); inv(r);
+});
+test('TS-KMB-03/AC2 potongan 1.500 > batas 1.000 ditolak', () => assert.throws(() => settle({ total: 25500, received: 24000, mode: 'potong' }), /gunakan diskon/));
+test('potongan lewat composePay: nota & pembayaran konsisten', () => {
+  const r = composePay({ total: 24500, received: 24000, mode: 'potong' });
+  assert.equal(r.total, 24000); assert.equal(sum(r), r.total); assert.equal(r.adjustments_total, -500);
+});

@@ -4,7 +4,7 @@
 import { db, enqueueOutbox, getMeta, setMeta, detectClockJump } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
-import { composePay, composeNonCash } from '../../../packages/shared/kembalian.mjs';
+import { composePay, composeNonCash, taxIncluded } from '../../../packages/shared/kembalian.mjs';
 import { supabase } from './supabase.js';
 
 export async function getTokoId() {
@@ -108,7 +108,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     } : composePay({
       total: cartTotal - swapPrice - dp, received: pay?.received ?? cartTotal, mode: pay?.mode ?? 'pas', swapPrice,
       kasbon: pay?.kasbon ?? 0, saldoUse: pay?.saldoUse ?? 0, kasbonPay: pay?.kasbonPay ?? 0,
-      enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000,
+      smallMax: cfg.small_discount_max ?? 1000, enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000,
       account: cfg.change_rounding_account ?? 'pendapatan_lain', hasCustomer: !!pay?.customerId,
     });
     const total = pay?.asOrder ? st.total : st.total + dp; // pelunasan: DP ikut membentuk total nota
@@ -117,7 +117,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     const sale = {
       id: saleId, toko_id, session_id: sessionId, device_id, member_id: member.id, receipt_no, customer_id: pay?.customerId ?? null,
       buyer_name: pay?.customerName || buyerName || null, note: note || null, kind: pay?.asOrder ? 'pesanan' : 'jual', order_id: pay?.order?.id ?? null, order_status: pay?.asOrder ? 'terbuka' : null,
-      subtotal, discount_total, adjustments_total: st.adjustments_total, tax_amount: 0, total,
+      subtotal, discount_total, adjustments_total: st.adjustments_total, tax_amount: cfg.tax_enabled ? taxIncluded(total, cfg.tax_rate_bp ?? 1100) : 0, total, // BR-TOK-08: informasi saja, tak mengubah total/omzet
       cash_received: st.cash_received, change_given: st.change_given, kasbon_paid_cash: st.kasbonPay,
       occurred_at: now, device_time: deviceRawNow, client_clock_jumped,
     };

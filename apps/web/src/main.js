@@ -1193,7 +1193,10 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   const rp = (n) => `Rp${n.toLocaleString('id-ID')}`;
   const opt = { enabled: cfg.change_rounding_enabled ?? true, step: cfg.change_rounding_step ?? 1000 };
   const receh = received == null ? 0 : changeReceh(total, received, opt);
-  const kurang = received != null && received < total;
+  const smallMax = cfg.small_discount_max ?? 1000;
+  const gap = received != null ? total - received : 0;
+  const kurang = received != null && received < total && mode !== 'potong';
+  const needSmallApproval = mode === 'potong' && !(member.role === 'pemilik' || member.permissions?.small_discount);
   // BR-KMB-07: barang receh = ditandai pemilik; bila belum ada, sarankan harga jual <= Rp1.000.
   const [swapList, setSwapList] = useState([]);
   useEffect(() => {
@@ -1253,6 +1256,8 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
     </div>` : null}
     <label>Uang diterima <input type="number" inputmode="numeric" value=${received ?? ''} onInput=${(e) => pick(e.target.value === '' ? null : Number(e.target.value))} /></label>
     ${kurang ? html`<p style="color:var(--danger-text);font-weight:700">Uang kurang ${rp(total - received)}</p>` : null}
+    ${kurang && gap <= smallMax ? html`<button onClick=${() => setMode('potong')}>Potong ${rp(gap)}</button>` : null}
+    ${mode === 'potong' && received != null ? html`<p>Kekurangan ${rp(gap)} diikhlaskan (potongan kecil). <button style="min-height:auto" onClick=${() => setMode('pas')}>Batal potong</button></p>` : null}
     ${received != null && !kurang && receh > 0 ? html`<div>
       <p><b>Kembalian ${rp(received - total)} mengandung receh ${rp(receh)}. Pilih:</b></p>
       <label><input type="radio" name="m" checked=${mode === 'pas'} onChange=${() => { setMode('pas'); setSwap(null); }} /> Kembalian pas ${rp(received - total)}</label><br/>
@@ -1268,7 +1273,7 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
     ${err && !kurang && received != null ? html`<p style="color:var(--danger-text)">${err}</p>` : null}
     <div style="display:flex;gap:8px;margin-top:12px">
       <button onClick=${onCancel}>Batal</button>
-      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving || (received == null)} onClick=${() => onDone({ received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: overLimit ? () => requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas') : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
+      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving || (received == null)} onClick=${() => onDone({ received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: (overLimit || needSmallApproval) ? async () => { if (overLimit) { const a = await requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas'); if (!a) return null; } if (needSmallApproval) return requestApproval(member, 'small_discount', 'Potongan kecil'); return member.id; } : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
     </div>
   </div>`;
 }

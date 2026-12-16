@@ -21,7 +21,14 @@ export function changeReceh(total, received, { enabled = true, step = 1000 } = {
  * cash_received, change_given, payments} atau lempar Error('VALIDATION_FAILED: ...').
  * `total` = total keranjang sebelum penyesuaian. `swapPrice` = harga barang pengganti (mode barang).
  */
-export function settle({ total, received, mode = 'pas', enabled = true, step = 1000, account = 'pendapatan_lain', swapPrice = 0, hasCustomer = false }) {
+export function settle({ total, received, mode = 'pas', enabled = true, step = 1000, account = 'pendapatan_lain', swapPrice = 0, hasCustomer = false, smallMax = 1000 }) {
+  if (mode === 'potong') { // MS-5.11 (BR-KMB-05, FR-BYR-03): kekurangan kecil diikhlaskan, bukan kasbon
+    const gap = total - received;
+    if (gap <= 0) throw new Error('VALIDATION_FAILED: tidak ada kekurangan');
+    if (gap > smallMax) throw new Error(`VALIDATION_FAILED: kekurangan Rp${gap} melebihi batas potongan kecil Rp${smallMax}; gunakan diskon`);
+    return { total: received, adjustments: [{ type: 'potongan_kecil', amount: gap, account: null, reason: 'diikhlaskan' }], adjustments_total: -gap,
+      cash_received: received, change_given: 0, payments: [{ method: 'tunai', amount: received, stage: 'biasa' }] };
+  }
   if (received < total) throw new Error(`VALIDATION_FAILED: Uang kurang Rp${total - received}`);
   const receh = changeReceh(total, received, { enabled, step });
   let t = total, change = received - total;
@@ -75,4 +82,9 @@ export function composeNonCash({ total, method, kasbon = 0, saldoUse = 0, confir
   if (kasbon > 0) payments.push({ method: 'kasbon', amount: kasbon, stage: 'biasa' });
   if (saldoUse > 0) payments.push({ method: 'saldo', amount: saldoUse, stage: 'biasa' });
   return { total, adjustments: [], adjustments_total: 0, cash_received: 0, change_given: 0, payments, kasbon, saldoUse, kasbonPay: 0 };
+}
+
+/** MS-5.10 (BR-TOK-08): pajak sudah termasuk harga = total x tarif / (100% + tarif), dibulatkan; total tak berubah. rateBp = basis poin (1100 = 11%). */
+export function taxIncluded(total, rateBp) {
+  return rateBp > 0 ? Math.round((total * rateBp) / (10000 + rateBp)) : 0;
 }
