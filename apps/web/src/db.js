@@ -45,6 +45,10 @@ db.version(6).stores({
   sales: 'id, toko_id, receipt_no, customer_id', // MS-5.2: riwayat per pelanggan
 });
 
+db.version(7).stores({
+  media_pending: 'name', // MS-6.1/TS-SYN-11: foto nota diantre offline, diunggah saat online
+});
+
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {
   if (navigator.storage?.persist) {

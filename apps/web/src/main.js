@@ -16,6 +16,8 @@ import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
+import { SuppliersScreen, PurchaseScreen, PurchaseReviewScreen } from './purchase_ui.js';
+import { suppliersVisitingToday } from './purchases.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/shared/piutang.mjs';
 import { waLink } from '../../../packages/shared/phone.mjs';
@@ -1729,7 +1731,14 @@ function CashierScreen({ member, onBack }) {
 }
 
 /** Placeholder beranda setelah login -- bilah atas + "Ganti orang" (FR-LOG-03). Kasir sungguhan: MS-2.x+. */
-function Home({ member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onOpenQris, onOpenPrinter, onToggleMode, onChangeMyPin }) {
+// FR-SUP-01 AC1: "Sales <supplier> biasanya datang hari ini".
+function VisitBanner() {
+  const [list, setList] = useState([]);
+  useEffect(() => { suppliersVisitingToday().then(setList).catch(() => {}); }, []);
+  return list.length ? html`<div style="background:var(--surface-tint);padding:8px 16px;font-weight:700">${list.map((s) => `Sales ${s.nama}${s.sales_name ? ` (${s.sales_name})` : ''} biasanya datang hari ini.`).join(' ')}</div>` : null;
+}
+
+function Home({ onOpenStok, member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onOpenQris, onOpenPrinter, onToggleMode, onChangeMyPin }) {
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
@@ -1746,6 +1755,9 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
             <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
             <button class="outline-accent" onClick=${onOpenCustomers} style="min-height:auto">Pelanggan</button>
             <button class="outline-accent" onClick=${onOpenKasbon} style="min-height:auto">Kasbon</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('masuk')} style="min-height:auto">Barang masuk</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
+            ${(member.role === 'pemilik' || member.permissions?.approve_purchase_count) ? html`<button class="outline-accent" onClick=${() => onOpenStok('review')} style="min-height:auto">Persetujuan harga</button>` : null}
             <button class="outline-accent" onClick=${onOpenPrinter} style="min-height:auto">Printer</button>
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
               ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
@@ -1779,6 +1791,7 @@ function Home({ member, online, offline, pending, restoreWarning, onDismissResto
           <span>Laci bersama belum ditutup sejak hari buku kemarin (BR-LAC-12).</span>
           <button class="outline-accent" style="min-height:auto" onClick=${onOpenLaci}>Buka menu Laci</button>
         </div>` : null}
+      <${VisitBanner} />
       <div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
         <button class="outline-accent" style="width:100%;margin-top:8px" onClick=${onOpenLaci}>Laci</button>
@@ -1808,6 +1821,7 @@ function App() {
   const [showNotif, setShowNotif] = useState(false);
   const [showCustomers, setShowCustomers] = useState(false);
   const [showKasbon, setShowKasbon] = useState(false);
+  const [showStok, setShowStok] = useState(null); // 'masuk' | 'supplier' | 'review'
   const [showQris, setShowQris] = useState(false);
   const [showPrinter, setShowPrinter] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
@@ -1959,6 +1973,9 @@ function App() {
     return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
   }
 
+  if (showStok === 'masuk') return html`<${PurchaseScreen} member=${active} onBack=${() => setShowStok(null)} />`;
+  if (showStok === 'supplier') return html`<${SuppliersScreen} member=${active} onBack=${() => setShowStok(null)} />`;
+  if (showStok === 'review') return html`<${PurchaseReviewScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showKasbon) {
     return html`<${KasbonScreen} member=${active} onBack=${() => setShowKasbon(false)} />`;
   }
@@ -2003,7 +2020,7 @@ function App() {
       if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
       const st = await drawerState(active);
       if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
+    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenStok=${setShowStok} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 

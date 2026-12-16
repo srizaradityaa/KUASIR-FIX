@@ -5,6 +5,7 @@
 import { db, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
 import { supabase } from './supabase.js';
 import { kickDispatch } from './push.js';
+import { drainMedia } from './media.js';
 
 const BATCH_SIZE = 50;
 const BASE_INTERVAL_MS = 5000;
@@ -108,6 +109,7 @@ async function drainNoLock() {
     let more = true;
     while (more) more = await pushBatch();
     backoffMs = BASE_INTERVAL_MS;
+    await drainMedia();
     if (had) kickDispatch(); // MS-4.4: notifikasi dibuat trigger saat push; kirim sekarang (tak ada scheduler DB)
   } catch {
     backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);

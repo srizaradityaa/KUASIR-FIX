@@ -1,0 +1,72 @@
+// MS-6.1 (FR-SUP-01, FR-BMS-01; BR-BMS-01..06, BR-HPP-05): supplier, barang masuk, persetujuan harga pegawai.
+import { db, enqueueOutbox } from './db.js';
+import { supabase } from './supabase.js';
+import { uuid7 } from '../../../packages/shared/uuid7.mjs';
+import { summarize } from '../../../packages/shared/purchase.mjs';
+import { queueMaster } from './products.js';
+import { getTokoId } from './sales.js';
+import { queueMedia } from './media.js';
+
+export async function listSuppliers() {
+  return (await db.master_suppliers.toArray()).sort((a, b) => a.nama.localeCompare(b.nama));
+}
+
+/** FR-SUP-01 AC1: nama, kontak, nama sales, hari kunjungan (0=Minggu..6=Sabtu). */
+export async function upsertSupplier(member, { id, nama, phone_e164 = null, sales_name = null, visit_days = [] }) {
+  if (!nama?.trim()) throw new Error('VALIDATION_FAILED: nama supplier wajib');
+  const old = id ? await db.master_suppliers.get(id) : null;
+  const row = { ...(old ?? { debt_balance: 0 }), id: id ?? uuid7(), toko_id: await getTokoId(), nama: nama.trim(), phone_e164, sales_name, visit_days: [...visit_days].sort() };
+  await db.master_suppliers.put(row);
+  // debt_balance diturunkan server (jangan dikirim); larik diubah ke literal Postgres agar pembaruan per-kolom bisa di-cast.
+  const lit = (r) => ({ ...r, visit_days: `{${(r.visit_days ?? []).join(',')}}` });
+  const { debt_balance, field_versions, ...q } = row;
+  const { debt_balance: _d, field_versions: _f, ...qOld } = old ?? {};
+  await queueMaster('suppliers', old ? lit(q) : q, member.id, old ? lit(qOld) : null);
+  return row;
+}
+
+/** AC1 "Hari ini": supplier yang biasanya datang pada hari ini. */
+export async function suppliersVisitingToday(now = new Date()) {
+  return (await listSuppliers()).filter((s) => (s.visit_days ?? []).includes(now.getDay()));
+}
+
+/**
+ * FR-BMS-01 AC1: simpan barang masuk. Stok lokal naik langsung (BR-BMS-03); harga/modal final ditetapkan server
+ * (pegawai -> menunggu persetujuan). `lines`: [{product_id, unit_id, qty, unit_cost, factor, expiry_date?}].
+ */
+export async function savePurchase(member, { supplierId = null, lines, discount = 0, shipping = 0, payment = 'lunas', dueDate = null, photo = null }) {
+  if (!lines.length) throw new Error('VALIDATION_FAILED: isi minimal satu barang');
+  if (lines.some((l) => !(l.qty > 0) || !(l.unit_cost >= 0))) throw new Error('VALIDATION_FAILED: jumlah dan harga harus benar');
+  if (payment === 'tempo' && !supplierId) throw new Error('VALIDATION_FAILED: tempo butuh supplier');
+  const photo_key = photo ? await queueMedia(photo, (photo.type?.split('/')[1] || 'jpg').replace('jpeg', 'jpg')) : null;
+  const sum = summarize(lines, { discount, shipping });
+  const id = uuid7();
+  const data = {
+    id, supplier_id: supplierId, member_id: member.id, payment, due_date: payment === 'tempo' ? dueDate : null, discount, shipping,
+    photo_key, occurred_at: new Date().toISOString(),
+    items: lines.map((l) => ({ id: uuid7(), product_id: l.product_id, unit_id: l.unit_id, qty: l.qty, unit_cost: l.unit_cost, expiry_date: l.expiry_date ?? null })),
+  };
+  await db.transaction('rw', db.master_products, db.master_suppliers, db.outbox, async () => {
+    for (const l of lines) await db.master_products.where('id').equals(l.product_id).modify((p) => { p.stock_qty = (p.stock_qty ?? 0) + l.qty * (l.factor ?? 1); });
+    if (payment === 'tempo' && supplierId) await db.master_suppliers.where('id').equals(supplierId).modify((s) => { s.debt_balance = (s.debt_balance ?? 0) + sum.total; });
+    await enqueueOutbox({ kind: 'event', entity: 'purchase', data });
+  });
+  return { id, total: sum.total };
+}
+
+/** BR-BMS-03: pemilik / izin approve_purchase_count melihat dan memutuskan harga yang menunggu. */
+export async function pendingPurchases() {
+  const { data, error } = await supabase.rpc('purchase_pending_list');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+export async function reviewPurchase(member, purchaseId, action, items = []) {
+  await enqueueOutbox({ kind: 'event', entity: 'purchase_review', data: { id: uuid7(), purchase_id: purchaseId, action, member_id: member.id, items } });
+}
+
+/** FR-SUP-01 AC2: harga beli terakhir per supplier untuk satu barang. */
+export async function priceCompare(productId) {
+  const { data, error } = await supabase.rpc('supplier_price_compare', { p_product: productId });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
