@@ -11,14 +11,14 @@ export const MOVE_LABEL = { sale: 'Jual', void: 'Batal', return: 'Retur jual', p
 export const canAdjustStock = (m) => m?.role === 'pemilik' || !!m?.permissions?.adjust_stock;
 
 /** FR-STK-03: reason rusak|hilang|kedaluwarsa|konsumsi (qty > 0, mengurangi) atau koreksi (selisih bertanda). */
-export async function adjustStock(member, { productId, reason, qtyBase, note = '' }) {
+export async function adjustStock(member, { productId, reason, qtyBase, note = '', batchId = null }) {
   if (!canAdjustStock(member)) throw new Error('VALIDATION_FAILED: tidak punya izin penyesuaian stok');
   if (reason !== 'koreksi' && !(ADJUST_REASONS[reason])) throw new Error('VALIDATION_FAILED: pilih alasan');
   if (!qtyBase || (reason !== 'koreksi' && qtyBase <= 0)) throw new Error('VALIDATION_FAILED: jumlah tidak valid');
   const delta = reason === 'koreksi' ? qtyBase : -qtyBase;
   await db.transaction('rw', db.master_products, db.outbox, async () => {
     await db.master_products.where('id').equals(productId).modify((p) => { p.stock_qty = (p.stock_qty ?? 0) + delta; if (reason === 'koreksi' && p.stock_qty >= 0) p.needs_check = false; }); // salinan lokal; server menurunkan sendiri
-    await enqueueOutbox({ kind: 'event', entity: 'stock_adjust', data: { id: uuid7(), product_id: productId, member_id: member.id, reason, qty_base: qtyBase, note, occurred_at: new Date().toISOString() } });
+    await enqueueOutbox({ kind: 'event', entity: 'stock_adjust', data: { id: uuid7(), product_id: productId, member_id: member.id, reason, qty_base: qtyBase, note, batch_id: batchId, occurred_at: new Date().toISOString() } });
   });
 }
 
@@ -32,3 +32,16 @@ export async function attentionList() {
   if (error) throw new Error(error.message);
   return data ?? [];
 }
+
+/** MS-6.8 (FR-SUP-03): batch per barang (FEFO), batch hampir kedaluwarsa, dan pengingat ke pemilik. */
+export async function batchList(productId) {
+  const { data, error } = await supabase.rpc('batch_list', { p_product: productId });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+export async function expirySoon() {
+  const { data, error } = await supabase.rpc('expiry_soon_list');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+export async function expiryCheck() { await supabase.rpc('expiry_check'); } // buat notifikasi sekali per batch

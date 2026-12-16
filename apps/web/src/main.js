@@ -16,7 +16,7 @@ import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
-import { SuppliersScreen, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
+import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/shared/piutang.mjs';
@@ -1797,6 +1797,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
           <button class="outline-accent" style="min-height:auto" onClick=${onOpenLaci}>Buka menu Laci</button>
         </div>` : null}
       <${VisitBanner} />
+      <${ExpiryBanner} member=${member} />
       <div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
         <button class="outline-accent" style="width:100%;margin-top:8px" onClick=${onOpenLaci}>Laci</button>

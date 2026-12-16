@@ -1,0 +1,6 @@
+-- MS-6.8 (FR-SUP-03; BR-STK-06..): dokumentasi migrasi yang SUDAH diterapkan langsung di database.
+-- stock_batches.notified_at; stock_batches_consume(product, qty bigint) FEFO (expiry_date asc nulls last);
+-- batch_list(p_product), expiry_soon_list(), expiry_check() (notifikasi 'kedaluwarsa' sekali per batch);
+-- patch apply_purchase_event (buat batch + purchase_items.batch_id), apply_purchase_review (koreksi/tolak batch),
+-- apply_sale_event (panggil stock_batches_consume), apply_stock_adjust_event (batch_id).
+-- Sumber kebenaran: fungsi live (pg_get_functiondef).

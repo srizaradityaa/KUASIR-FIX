@@ -6,7 +6,7 @@ import { listProducts, listProductUnits, listCategories } from './products.js';
 import { rollingToday, submitCount, approveCount, pendingCounts, flagDetail, flagList, setSetting, canApproveCount } from './opname.js';
 import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders, supplierOverview, paySupplier, returnToSupplier, settleSupplierReturn, openSupplierReturns } from './purchases.js';
 import { getMeta } from './db.js';
-import { adjustStock, stockCard, attentionList, canAdjustStock, ADJUST_REASONS, MOVE_LABEL } from './stock.js';
+import { adjustStock, batchList, expirySoon, expiryCheck, stockCard, attentionList, canAdjustStock, ADJUST_REASONS, MOVE_LABEL } from './stock.js';
 import { myDrawer, openSessionOf, drawerBalance } from './drawer.js';
 import { summarize, orderMessage } from '../../../packages/shared/purchase.mjs';
 import { buildRestock, restockCsv } from '../../../packages/shared/restock.mjs';
@@ -76,12 +76,14 @@ export function PurchaseScreen({ member, onBack, order = null, preset = null }) 
     const units = await listProductUnits(productId);
     const u = units.find((x) => x.is_purchase_unit) ?? units.find((x) => x.is_default) ?? units[0];
     if (!u) return alert('Barang ini belum punya satuan.');
-    setLines([...lines, { key: crypto.randomUUID(), product_id: productId, unit_id: u.id, units, factor: u.factor, qty: 1, unit_cost: 0 }]);
+    setLines([...lines, { key: crypto.randomUUID(), product_id: productId, unit_id: u.id, units, factor: u.factor, qty: 1, unit_cost: 0, expiry_date: '' }]);
   };
   const patch = (key, p) => setLines(lines.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const sum = summarize(lines, { discount, shipping });
   const nama = (id) => products.find((p) => p.id === id)?.nama ?? '';
   const submit = async () => {
+    const miss = lines.find((l) => products.find((p) => p.id === l.product_id)?.track_expiry && !l.expiry_date);
+    if (miss) return alert(`Isi tanggal kedaluwarsa ${nama(miss.product_id)}.`); // FR-SUP-03 AC1
     setBusy(true);
     try { await savePurchase(member, { orderId: order?.id ?? null, supplierId: supplierId || null, lines, discount, shipping, payment, dueDate: dueDate || null, photo }); kickSync(); onBack(); } catch (e) { say(e); }
     setBusy(false);
@@ -98,6 +100,7 @@ export function PurchaseScreen({ member, onBack, order = null, preset = null }) 
           ${l.units.map((u) => html`<option value=${u.id}>${u.nama}</option>`)}</select></label>
         <label>Jumlah <input type="number" min="1" inputmode="numeric" value=${l.qty} onInput=${(e) => patch(l.key, { qty: Number(e.target.value) })} /></label>
         <label>Harga beli <input type="number" min="0" inputmode="numeric" value=${l.unit_cost} onInput=${(e) => patch(l.key, { unit_cost: Number(e.target.value) })} /></label>
+        ${products.find((p) => p.id === l.product_id)?.track_expiry ? html`<label>Kedaluwarsa <input type="date" value=${l.expiry_date} onInput=${(e) => patch(l.key, { expiry_date: e.target.value })} /></label>` : null}
       </div>
       <small>Nilai ${rp(l.value)} · tambahan modal ${l.alloc >= 0 ? '+' : '−'}${rp(Math.abs(l.alloc))}</small>
       <button style="min-height:auto" onClick=${async () => { try { setCmp({ product: nama(l.product_id), rows: await priceCompare(l.product_id) }); } catch (e) { say(e); } }}>Bandingkan harga</button>
@@ -301,12 +304,13 @@ export function StockScreen({ member, onBack }) {
   const [card, setCard] = useState([]);
   const [att, setAtt] = useState([]);
   const [f, setF] = useState({ reason: 'rusak', qty: '', note: '' });
+  const [batches, setBatches] = useState([]);
   const can = canAdjustStock(member);
   const prod = products.find((p) => p.id === pid);
   const load = async () => {
     setProducts(await listProducts());
     try { setAtt(await attentionList()); } catch { /* offline */ }
-    if (pid) { try { setCard(await stockCard(pid)); } catch { setCard([]); } }
+    if (pid) { try { setCard(await stockCard(pid)); } catch { setCard([]); } try { setBatches(await batchList(pid)); } catch { setBatches([]); } }
   };
   useEffect(() => { load(); }, [pid]);
   const apply = async (extra) => {
@@ -326,6 +330,9 @@ export function StockScreen({ member, onBack }) {
       <label>Jumlah (satuan dasar) <input type="number" min="1" value=${f.qty} onInput=${(e) => setF({ ...f, qty: e.target.value })} /></label>
       <label>Catatan <input value=${f.note} onInput=${(e) => setF({ ...f, note: e.target.value })} /></label>
       <button class="primary" disabled=${!(Number(f.qty) > 0)} onClick=${() => apply({})}>Simpan penyesuaian</button></div>` : null}
+    ${batches.length ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Batch (keluar lebih dulu yang paling dekat kedaluwarsa)</strong>
+      ${batches.map((b) => html`<div>${b.expiry_date ? new Date(b.expiry_date).toLocaleDateString('id-ID') : 'tanpa tanggal'}: sisa ${b.qty_remaining}
+        ${can && b.qty_remaining > 0 && b.expiry_date && new Date(b.expiry_date) <= new Date() ? html`<button style="min-height:auto" onClick=${() => { setF({ ...f, reason: 'kedaluwarsa' }); adjustStock(member, { productId: pid, reason: 'kedaluwarsa', qtyBase: b.qty_remaining, batchId: b.id, note: 'Buang batch kedaluwarsa' }).then(() => { kickSync(); setTimeout(load, 1500); }).catch(say); }}>Buang</button>` : null}</div>`)}</div>` : null}
     ${pid ? html`<table style="width:100%"><tr><th>Waktu</th><th>Jenis</th><th>Jumlah</th><th>Oleh</th><th>Alasan</th></tr>
       ${card.map((m) => html`<tr><td>${new Date(m.occurred_at).toLocaleString('id-ID')}</td><td>${MOVE_LABEL[m.type] ?? m.type}</td><td style=${{ color: m.qty_base < 0 ? 'var(--danger-text)' : 'inherit' }}>${m.qty_base > 0 ? '+' : ''}${m.qty_base}</td><td>${m.member ?? '—'}</td><td>${m.reason ?? ''}</td></tr>`)}</table>
       ${card.length === 0 ? html`<p>Belum ada mutasi (atau perlu online).</p>` : null}` : null}</main>`;
@@ -377,4 +384,11 @@ export function OpnameScreen({ member, onBack }) {
         <button class="primary" onClick=${async () => { await approveCount(member, c.id); kickSync(); setPend(pend.filter((x) => x.id !== c.id)); }}>Setujui</button></div>`)) : null}
       ${member.role === 'pemilik' ? html`<button onClick=${setThr}>Ubah ambang selisih</button>` : null}` : null}
     ${flags.length ? html`<h3>Selisih stok mencurigakan</h3>${flags.map((p) => html`<div>${p.nama}: <strong>${p.level}</strong> <button style="min-height:auto" onClick=${() => showDetail(p)}>Detail</button></div>`)}` : null}</main>`;
+}
+
+/** FR-SUP-03 AC3: batch yang hampir kedaluwarsa muncul di beranda; pemilik dapat pengingat (TS-STK-15). */
+export function ExpiryBanner({ member }) {
+  const [list, setList] = useState([]);
+  useEffect(() => { (async () => { try { if (member?.role === 'pemilik') await expiryCheck(); setList(await expirySoon()); } catch { /* offline */ } })(); }, []);
+  return list.length ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700">Segera kedaluwarsa: ${list.map((b) => `${b.nama} (${b.qty_remaining}, ${new Date(b.expiry_date).toLocaleDateString('id-ID')})`).join(', ')}</div>` : null;
 }
