@@ -1,0 +1,7 @@
+-- MS-6.7 (FR-STK-04, FR-STK-06; BR-STK-04/05/08/09). DOKUMENTASI: diterapkan langsung ke DB (migration 0066_stock_count) + patch stock_count_compute.
+--  stock_count_compute: system_qty_at_count = stok kini - mutasi sesudah counted_at; difference = dihitung - itu; value = difference x modal/100.
+--  apply_stock_count_event: pemilik/approve_purchase_count -> langsung 'approved' + diterapkan (mutasi 'opname' sebesar selisih); pegawai ber-izin stock_count -> 'submitted' (stok tak berubah).
+--  apply_stock_count_approve_event: hanya pemilik/approve_purchase_count. stock_count_apply -> stock_flag_recompute (T1: >=2 dari 3 negatif; T2: nilai negatif >= ambang; sedang = T1+T2; tinggi = 3/3 negatif & total >= ambang).
+--  RPC (PIN): stock_count_pending_list, stock_flag_detail (by_member hanya pemilik), settings_set (kunci sempit: suspicious_value_threshold, rolling_count_per_day). stock_flag_list.
+--  sync_push: entity 'stock_count', 'stock_count_approve'.
+-- Uji live: TS-STK-08 selisih 0; TS-STK-09 pegawai submitted, stok 50 -> 45 setelah disetujui, pegawai tak bisa menyetujui; TS-STK-13 rokok 1x rendah, 2x sedang, 3x tinggi (total -75.000); TS-STK-16 kopi 2 negatif kecil -> rendah.

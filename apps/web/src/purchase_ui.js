@@ -2,7 +2,8 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { listProducts, listProductUnits } from './products.js';
+import { listProducts, listProductUnits, listCategories } from './products.js';
+import { rollingToday, submitCount, approveCount, pendingCounts, flagDetail, flagList, setSetting, canApproveCount } from './opname.js';
 import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders, supplierOverview, paySupplier, returnToSupplier, settleSupplierReturn, openSupplierReturns } from './purchases.js';
 import { getMeta } from './db.js';
 import { adjustStock, stockCard, attentionList, canAdjustStock, ADJUST_REASONS, MOVE_LABEL } from './stock.js';
@@ -328,4 +329,52 @@ export function StockScreen({ member, onBack }) {
     ${pid ? html`<table style="width:100%"><tr><th>Waktu</th><th>Jenis</th><th>Jumlah</th><th>Oleh</th><th>Alasan</th></tr>
       ${card.map((m) => html`<tr><td>${new Date(m.occurred_at).toLocaleString('id-ID')}</td><td>${MOVE_LABEL[m.type] ?? m.type}</td><td style=${{ color: m.qty_base < 0 ? 'var(--danger-text)' : 'inherit' }}>${m.qty_base > 0 ? '+' : ''}${m.qty_base}</td><td>${m.member ?? '—'}</td><td>${m.reason ?? ''}</td></tr>`)}</table>
       ${card.length === 0 ? html`<p>Belum ada mutasi (atau perlu online).</p>` : null}` : null}</main>`;
+}
+
+/** FR-STK-04 / FR-STK-06: opname (bergilir / per kategori), persetujuan, dan tanda selisih mencurigakan. */
+export function OpnameScreen({ member, onBack }) {
+  const [mode, setMode] = useState('bergilir');
+  const [cats, setCats] = useState([]);
+  const [cat, setCat] = useState('');
+  const [rows, setRows] = useState([]);
+  const [vals, setVals] = useState({});
+  const [pend, setPend] = useState(null);
+  const [flags, setFlags] = useState([]);
+  const [detail, setDetail] = useState(null);
+  const blind = !canApproveCount(member); // BR-STK-05: pegawai menghitung buta
+  const loadRows = async () => {
+    setVals({});
+    if (mode === 'bergilir') setRows(await rollingToday());
+    else setRows(cat ? (await listProducts()).filter((p) => p.category_id === cat) : []);
+  };
+  useEffect(() => { listCategories().then(setCats); flagList().then(setFlags).catch(() => {}); }, []);
+  useEffect(() => { loadRows(); }, [mode, cat]);
+  const submit = async () => {
+    const items = rows.filter((p) => vals[p.id] !== undefined && vals[p.id] !== '').map((p) => ({ product_id: p.id, counted_qty: Number(vals[p.id]) }));
+    try { await submitCount(member, { scope: mode === 'bergilir' ? 'bergilir' : 'kategori', categoryId: mode === 'kategori' ? cat : null, items }); kickSync(); alert(blind ? 'Terkirim. Hasil berlaku setelah disetujui pemilik.' : 'Opname tersimpan.'); setVals({}); } catch (e) { say(e); }
+  };
+  const loadPending = async () => { const pin = prompt('PIN Anda:'); if (!pin) return; try { setPend(await pendingCounts(member, pin)); } catch (e) { say(e); } };
+  const showDetail = async (p) => { const pin = prompt('PIN Anda:'); if (!pin) return; try { setDetail({ p, d: await flagDetail(member, pin, p.id) }); } catch (e) { say(e); } };
+  const setThr = async () => {
+    const v = prompt('Ambang nilai selisih mencurigakan (Rp):'); if (v == null || v === '') return;
+    const pin = prompt('PIN pemilik:'); if (!pin) return;
+    try { await setSetting(member, pin, 'suspicious_value_threshold', Number(v)); alert('Ambang diperbarui.'); } catch (e) { say(e); }
+  };
+  if (detail) return html`<main><button onClick=${() => setDetail(null)}>← Kembali</button><h2>Tanda ${detail.d?.level} · ${detail.p.nama}</h2>
+    ${detail.d ? html`<p>Kejadian ${detail.d.occurrences} · total selisih ${detail.d.total_difference} · nilai ${rp(detail.d.total_value)} · ambang ${rp(detail.d.threshold)}</p>
+      <p>Tren selisih: ${detail.d.trend.join(', ')}</p><p><strong>Kemungkinan penyebab (saran, bukan tuduhan):</strong></p><ul>${detail.d.causes.map((c) => html`<li>${c}</li>`)}</ul><p>${detail.d.advice}</p>
+      ${detail.d.by_member ? html`<p><strong>Per penjaga (hanya pemilik)</strong></p>${detail.d.by_member.map((m) => html`<div>${m.member ?? '—'}: ${m.difference} (${rp(m.value)})</div>`)}` : null}` : html`<p>Tanda sudah tidak berlaku.</p>`}</main>`;
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Opname</h2>
+    <div><button class=${mode === 'bergilir' ? 'primary' : ''} onClick=${() => setMode('bergilir')}>Bergilir hari ini</button>
+      <button class=${mode === 'kategori' ? 'primary' : ''} onClick=${() => setMode('kategori')}>Per kategori</button></div>
+    ${mode === 'kategori' ? html`<label>Kategori <select value=${cat} onChange=${(e) => setCat(e.target.value)}><option value="">pilih…</option>${cats.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>` : null}
+    ${rows.length === 0 ? html`<p>Tidak ada barang.</p>` : rows.map((p) => html`<div style="display:flex;gap:8px;align-items:center"><span style="flex:1">${p.nama}${p.suspicion_level ? ` ⚠ ${p.suspicion_level}` : ''}${blind ? '' : ` (sistem ${p.stock_qty ?? 0})`}</span>
+      <input type="number" min="0" style="width:6em" placeholder="hitung" value=${vals[p.id] ?? ''} onInput=${(e) => setVals({ ...vals, [p.id]: e.target.value })} /> ${p.base_unit ?? ''}</div>`)}
+    <button class="primary" disabled=${!Object.values(vals).some((v) => v !== '')} onClick=${submit}>Kirim hasil hitung</button>
+    ${canApproveCount(member) ? html`<h3>Menunggu persetujuan</h3><button onClick=${loadPending}>Muat daftar</button>
+      ${pend ? (pend.length === 0 ? html`<p>Tidak ada.</p>` : pend.map((c) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>${c.by}</strong> · ${c.scope}
+        ${c.items.map((i) => html`<div>${i.product}: hitung ${i.counted} / sistem ${i.system} (${i.difference > 0 ? '+' : ''}${i.difference})</div>`)}
+        <button class="primary" onClick=${async () => { await approveCount(member, c.id); kickSync(); setPend(pend.filter((x) => x.id !== c.id)); }}>Setujui</button></div>`)) : null}
+      ${member.role === 'pemilik' ? html`<button onClick=${setThr}>Ubah ambang selisih</button>` : null}` : null}
+    ${flags.length ? html`<h3>Selisih stok mencurigakan</h3>${flags.map((p) => html`<div>${p.nama}: <strong>${p.level}</strong> <button style="min-height:auto" onClick=${() => showDetail(p)}>Detail</button></div>`)}` : null}</main>`;
 }
