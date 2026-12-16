@@ -7,6 +7,8 @@ import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPu
 import { getMeta } from './db.js';
 import { myDrawer, openSessionOf, drawerBalance } from './drawer.js';
 import { summarize, orderMessage } from '../../../packages/shared/purchase.mjs';
+import { buildRestock, restockCsv } from '../../../packages/shared/restock.mjs';
+import { db } from './db.js';
 import { kickSync } from './sync.js';
 import { tagihLink } from '../../../packages/shared/piutang.mjs';
 
@@ -40,7 +42,7 @@ export function SuppliersScreen({ member, onBack }) {
       <button style="min-height:auto" onClick=${() => setF({ ...s })}>Ubah</button></div>`)}</main>`;
 }
 
-export function PurchaseScreen({ member, onBack, order = null }) {
+export function PurchaseScreen({ member, onBack, order = null, preset = null }) {
   const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [supplierId, setSupplierId] = useState(order?.supplier_id ?? '');
@@ -55,11 +57,13 @@ export function PurchaseScreen({ member, onBack, order = null }) {
   useEffect(() => { (async () => {
     setProducts(await listProducts()); setSuppliers(await listSuppliers());
     // FR-BMS-02 AC2: terima dari pesanan -> baris terisi sisa yang belum datang; jumlah boleh dikurangi (terima parsial).
-    if (order) {
+    if (order || preset) {
       const ls = [];
-      for (const i of order.items.filter((x) => x.ordered > x.received)) {
+      const src = order ? order.items.filter((x) => x.ordered > x.received).map((i) => ({ product_id: i.product_id, unit_id: i.unit_id, qty: i.ordered - i.received }))
+        : preset;
+      for (const i of src) {
         const units = await listProductUnits(i.product_id);
-        ls.push({ key: crypto.randomUUID(), product_id: i.product_id, unit_id: i.unit_id, units, factor: units.find((x) => x.id === i.unit_id)?.factor ?? 1, qty: i.ordered - i.received, unit_cost: 0 });
+        ls.push({ key: crypto.randomUUID(), product_id: i.product_id, unit_id: i.unit_id, units, factor: units.find((x) => x.id === i.unit_id)?.factor ?? 1, qty: i.qty, unit_cost: 0 });
       }
       setLines(ls);
     }
@@ -230,4 +234,60 @@ export function SupplierDebtScreen({ member, onBack }) {
     <button onClick=${() => setRet({ supplierId: (list ?? [])[0]?.id ?? '', claim: 'uang_kembali' })} disabled=${!list?.length}>Retur ke supplier</button>
     ${openRets.length ? html`<h3>Retur menunggu selesai</h3>${openRets.map((r) => html`<div>${r.supplier} · ${r.claim === 'uang_kembali' ? 'uang kembali' : 'tukar barang'} ${rp(r.value)}
       <button onClick=${async () => { await settleSupplierReturn(member, r.id, laci?.id ?? null); kickSync(); setTimeout(load, 1500); }}>Sudah diterima</button></div>`)}` : null}</main>`;
+}
+
+/** FR-KLK-01: daftar kulakan otomatis dari stok <= minimum; dihitung lokal, jalan tanpa internet. */
+export function RestockScreen({ member, onBack }) {
+  const [rows, setRows] = useState(null);
+  const [toBuy, setToBuy] = useState(null); // preset untuk "Jadikan barang masuk"
+  const [extra, setExtra] = useState([]);
+  const [products, setProducts] = useState([]);
+  const canEdit = member.role !== 'pegawai' && member.role !== 'pembantu'; // AC4: pegawai tanpa tombol ubah & modal
+  const load = async () => {
+    const [ps, units, sups] = [await db.master_products.toArray(), await db.master_product_units.toArray(), await listSuppliers()];
+    setProducts(ps);
+    const unitOf = (p) => units.find((u) => u.id === p.last_purchase_unit_id) ?? units.find((u) => u.product_id === p.id && u.is_purchase_unit) ?? units.find((u) => u.product_id === p.id && u.is_default);
+    const auto = buildRestock(ps, unitOf).map((r) => ({ key: r.product.id, product_id: r.product.id, nama: r.product.nama, unit_id: r.unit.id, unit: r.unit.nama, factor: r.unit.factor,
+      qty: r.qty, on: true, supplier_id: r.product.last_supplier_id ?? '', cost: Math.round(((r.product.current_cost_c100 ?? 0) * r.unit.factor) / 100) }));
+    setRows(auto.map((r) => ({ ...r, supplier: sups.find((s) => s.id === r.supplier_id)?.nama ?? 'Tanpa supplier', phone: sups.find((s) => s.id === r.supplier_id)?.phone_e164 ?? null, sales: sups.find((s) => s.id === r.supplier_id)?.sales_name ?? '' })));
+  };
+  useEffect(() => { load(); }, []);
+  const patch = (key, p) => setRows(rows.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  const addManual = async (pid) => {
+    if (!pid || rows.some((r) => r.key === pid)) return;
+    const p = products.find((x) => x.id === pid); const units = await db.master_product_units.where('product_id').equals(pid).toArray();
+    const u = units.find((x) => x.is_purchase_unit) ?? units.find((x) => x.is_default) ?? units[0]; if (!u) return;
+    const sup = (await listSuppliers()).find((s) => s.id === p.last_supplier_id);
+    setRows([...rows, { key: pid, product_id: pid, nama: p.nama, unit_id: u.id, unit: u.nama, factor: u.factor, qty: 1, on: true, supplier_id: p.last_supplier_id ?? '', cost: Math.round(((p.current_cost_c100 ?? 0) * u.factor) / 100), supplier: sup?.nama ?? 'Tanpa supplier', phone: sup?.phone_e164 ?? null, sales: sup?.sales_name ?? '' }]);
+  };
+  if (toBuy) return html`<${PurchaseScreen} member=${member} preset=${toBuy} onBack=${() => setToBuy(null)} />`;
+  if (rows == null) return html`<main><p>Menghitung…</p></main>`;
+  const chosen = rows.filter((r) => r.on);
+  const groups = [...new Set(rows.map((r) => r.supplier))];
+  const csv = () => { const b = new Blob([restockCsv(chosen.map((r) => ({ supplier: r.supplier, product: r.nama, qty: r.qty, unit: r.unit })))], { type: 'text/csv' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'daftar-kulakan.csv'; a.click(); };
+  const wa = async (g) => {
+    const rs = chosen.filter((r) => r.supplier === g); if (!rs.length) return;
+    const toko = (await getMeta('toko_settings'))?.toko_nama ?? 'Toko';
+    window.open(tagihLink(rs[0].phone, orderMessage({ toko, sales: rs[0].sales, items: rs.map((r) => ({ product: r.nama, qty: r.qty, unit: r.unit })) })), '_blank');
+  };
+  const jadikanPesanan = async () => {
+    try {
+      for (const g of groups) { const rs = chosen.filter((r) => r.supplier === g); if (rs.length) await createSupplierOrder(member, { supplierId: rs[0].supplier_id || null, lines: rs.map((r) => ({ product_id: r.product_id, unit_id: r.unit_id, qty: r.qty })) }); }
+      kickSync(); alert('Pesanan dibuat. Lihat di menu Pesanan supplier.');
+    } catch (e) { say(e); }
+  };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Daftar kulakan</h2>
+    ${rows.length === 0 ? html`<p>Belum ada barang yang perlu dibeli.</p>` : null}
+    ${groups.map((g) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>${g}</strong>
+      ${rows.filter((r) => r.supplier === g).map((r) => html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="checkbox" checked=${r.on} disabled=${!canEdit} onChange=${() => patch(r.key, { on: !r.on })} />
+        <span style="flex:1">${r.nama}</span>
+        ${canEdit ? html`<input type="number" min="1" style="width:5em" value=${r.qty} onInput=${(e) => patch(r.key, { qty: Number(e.target.value) })} />` : html`<span>${r.qty}</span>`} ${r.unit}
+        ${canEdit && r.cost ? html`<small>modal ${rp(r.cost)}</small>` : null}
+        ${canEdit ? html`<button class="link-danger" style="min-height:auto" onClick=${() => setRows(rows.filter((x) => x.key !== r.key))}>Hapus</button>` : null}</div>`)}
+      <button style="min-height:auto" onClick=${() => wa(g)}>WhatsApp ${g === 'Tanpa supplier' ? '' : 'ke supplier'}</button></div>`)}
+    ${canEdit ? html`<label>Tambah manual <select value="" onChange=${(e) => { addManual(e.target.value); e.target.value = ''; }}><option value="">pilih barang…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>` : null}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button onClick=${() => window.print()}>Cetak</button><button onClick=${csv}>Excel (CSV)</button>
+      ${canEdit ? html`<button class="primary" disabled=${!chosen.length} onClick=${() => setToBuy(chosen.map((r) => ({ product_id: r.product_id, unit_id: r.unit_id, qty: r.qty })))}>Jadikan barang masuk</button>
+        <button disabled=${!chosen.length} onClick=${jadikanPesanan}>Jadikan pesanan</button>` : null}</div></main>`;
 }
