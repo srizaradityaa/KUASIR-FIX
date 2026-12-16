@@ -1,0 +1,6 @@
+-- MS-6.6 (FR-STK-01..03, BR-STK-01..03). DOKUMENTASI: diterapkan langsung ke DB (migration 0065_stock_adjust_card).
+--  apply_stock_adjust_event: alasan rusak|hilang|kedaluwarsa|konsumsi (mengurangi) | koreksi (selisih bertanda, menghapus "Perlu dicek" bila stok >= 0); perlu pemilik/izin adjust_stock;
+--    mutasi menyimpan unit_cost_c100 (kerugian = jumlah x modal); konsumsi -> owner_entries 'konsumsi' = jumlah x modal (bukan kerugian). Idempoten per id mutasi.
+--  stock_card(product, limit), stock_attention_list(): memakai device_toko_id().
+--  apply_sale_event: needs_check = needs_check OR stok baru < 0 (TS-STK-11). sync_push: entity 'stock_adjust'.
+-- Uji live: TS-STK-10 stok 10 -> 8, kerugian 2 x 2.500; konsumsi 2 mi modal 2.800 -> pos pemilik 5.600; pegawai tanpa izin ditolak; dua penjualan stok 1 -> -1 + Perlu dicek; koreksi menutup tanda.

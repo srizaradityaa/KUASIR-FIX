@@ -5,6 +5,7 @@ import htm from 'htm';
 import { listProducts, listProductUnits } from './products.js';
 import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders, supplierOverview, paySupplier, returnToSupplier, settleSupplierReturn, openSupplierReturns } from './purchases.js';
 import { getMeta } from './db.js';
+import { adjustStock, stockCard, attentionList, canAdjustStock, ADJUST_REASONS, MOVE_LABEL } from './stock.js';
 import { myDrawer, openSessionOf, drawerBalance } from './drawer.js';
 import { summarize, orderMessage } from '../../../packages/shared/purchase.mjs';
 import { buildRestock, restockCsv } from '../../../packages/shared/restock.mjs';
@@ -290,4 +291,41 @@ export function RestockScreen({ member, onBack }) {
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button onClick=${() => window.print()}>Cetak</button><button onClick=${csv}>Excel (CSV)</button>
       ${canEdit ? html`<button class="primary" disabled=${!chosen.length} onClick=${() => setToBuy(chosen.map((r) => ({ product_id: r.product_id, unit_id: r.unit_id, qty: r.qty })))}>Jadikan barang masuk</button>
         <button disabled=${!chosen.length} onClick=${jadikanPesanan}>Jadikan pesanan</button>` : null}</div></main>`;
+}
+
+/** FR-STK-01..03: kartu stok, penyesuaian, dan barang "Perlu dicek". */
+export function StockScreen({ member, onBack }) {
+  const [products, setProducts] = useState([]);
+  const [pid, setPid] = useState('');
+  const [card, setCard] = useState([]);
+  const [att, setAtt] = useState([]);
+  const [f, setF] = useState({ reason: 'rusak', qty: '', note: '' });
+  const can = canAdjustStock(member);
+  const prod = products.find((p) => p.id === pid);
+  const load = async () => {
+    setProducts(await listProducts());
+    try { setAtt(await attentionList()); } catch { /* offline */ }
+    if (pid) { try { setCard(await stockCard(pid)); } catch { setCard([]); } }
+  };
+  useEffect(() => { load(); }, [pid]);
+  const apply = async (extra) => {
+    try { await adjustStock(member, { productId: pid, reason: f.reason, qtyBase: Number(f.qty), note: f.note, ...extra }); kickSync(); setF({ ...f, qty: '', note: '' }); setTimeout(load, 1500); } catch (e) { say(e); }
+  };
+  const sesuaikan = async (p) => {
+    const v = prompt(`Stok ${p.nama} sebenarnya (sekarang tercatat ${p.stock_qty}):`);
+    if (v == null || v === '') return;
+    try { await adjustStock(member, { productId: p.id, reason: 'koreksi', qtyBase: Number(v) - p.stock_qty, note: 'Sesuaikan stok minus' }); kickSync(); setTimeout(load, 1500); } catch (e) { say(e); }
+  };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Stok</h2>
+    ${att.length ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px"><strong>Perlu dicek</strong>
+      ${att.map((p) => html`<div>${p.nama}: ${p.stock_qty} ${p.base_unit ?? ''} ${can ? html`<button style="min-height:auto" onClick=${() => sesuaikan(p)}>Sesuaikan stok</button>` : null}</div>`)}</div>` : null}
+    <label>Kartu stok barang <select value=${pid} onChange=${(e) => setPid(e.target.value)}><option value="">pilih…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
+    ${prod && can ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Penyesuaian ${prod.nama}</strong>
+      <label>Alasan <select value=${f.reason} onChange=${(e) => setF({ ...f, reason: e.target.value })}>${Object.entries(ADJUST_REASONS).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select></label>
+      <label>Jumlah (satuan dasar) <input type="number" min="1" value=${f.qty} onInput=${(e) => setF({ ...f, qty: e.target.value })} /></label>
+      <label>Catatan <input value=${f.note} onInput=${(e) => setF({ ...f, note: e.target.value })} /></label>
+      <button class="primary" disabled=${!(Number(f.qty) > 0)} onClick=${() => apply({})}>Simpan penyesuaian</button></div>` : null}
+    ${pid ? html`<table style="width:100%"><tr><th>Waktu</th><th>Jenis</th><th>Jumlah</th><th>Oleh</th><th>Alasan</th></tr>
+      ${card.map((m) => html`<tr><td>${new Date(m.occurred_at).toLocaleString('id-ID')}</td><td>${MOVE_LABEL[m.type] ?? m.type}</td><td style=${{ color: m.qty_base < 0 ? 'var(--danger-text)' : 'inherit' }}>${m.qty_base > 0 ? '+' : ''}${m.qty_base}</td><td>${m.member ?? '—'}</td><td>${m.reason ?? ''}</td></tr>`)}</table>
+      ${card.length === 0 ? html`<p>Belum ada mutasi (atau perlu online).</p>` : null}` : null}</main>`;
 }
