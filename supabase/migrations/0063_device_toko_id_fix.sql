@@ -1,0 +1,2 @@
+-- Temuan #41. DOKUMENTASI (diterapkan langsung): device_toko_id() = toko dari JWT perangkat (tolak jika dicabut); purchase_pending_list,
+-- supplier_price_compare, supplier_order_list, supplier_debts, supplier_overview memakai device_toko_id() bukan auth_toko_id() (anggota login password).

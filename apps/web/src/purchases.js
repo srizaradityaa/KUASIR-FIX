@@ -87,3 +87,46 @@ export async function listSupplierOrders() {
   if (error) throw new Error(error.message);
   return data ?? [];
 }
+
+/** FR-SUP-02: utang supplier + faktur tempo (server, perlu online). */
+export async function supplierOverview() {
+  const { data, error } = await supabase.rpc('supplier_overview');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/**
+ * BR-BMS-08: bayar dari laci aktif + luar laci + uang pribadi (hanya Pemilik). Sisa yang tak dibayar tetap utang.
+ * shortcut: server tak memeriksa uang laci cukup (urutan sinkron bisa menolak yang sah); klien yang membatasi, upgrade bila ada selisih kronis.
+ */
+export async function paySupplier(member, { supplierId, drawer = 0, outside = 0, owner = 0, purchaseId = null, sessionId = null }) {
+  if (owner > 0 && member.role !== 'pemilik') throw new Error('VALIDATION_FAILED: uang pribadi hanya untuk pemilik');
+  const total = drawer + outside + owner;
+  if (!(total > 0)) throw new Error('VALIDATION_FAILED: jumlah bayar harus > 0');
+  if (drawer > 0 && !sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
+  await db.transaction('rw', db.master_suppliers, db.outbox, async () => {
+    await db.master_suppliers.where('id').equals(supplierId).modify((s) => { s.debt_balance = (s.debt_balance ?? 0) - total; });
+    await enqueueOutbox({ kind: 'event', entity: 'supplier_payment', data: { id: uuid7(), supplier_id: supplierId, member_id: member.id, purchase_id: purchaseId,
+      from_drawer: drawer, from_outside: outside, from_owner: owner, session_id: sessionId, occurred_at: new Date().toISOString() } });
+  });
+  return total;
+}
+
+/** BR-BMS-09 / FR-SUP-03: retur rusak/kedaluwarsa; klaim potong_utang | uang_kembali | tukar_barang. `items`: [{product_id, qty_base, value}]. */
+export async function returnToSupplier(member, { supplierId, claim, items }) {
+  if (!items.length || items.some((i) => !(i.qty_base > 0) || !(i.value >= 0))) throw new Error('VALIDATION_FAILED: isi barang, jumlah, dan nilai retur');
+  const id = uuid7();
+  await db.transaction('rw', db.master_products, db.outbox, async () => {
+    for (const i of items) await db.master_products.where('id').equals(i.product_id).modify((p) => { p.stock_qty = (p.stock_qty ?? 0) - i.qty_base; });
+    await enqueueOutbox({ kind: 'event', entity: 'supplier_return', data: { id, op: 'create', supplier_id: supplierId, claim, member_id: member.id,
+      occurred_at: new Date().toISOString(), items: items.map((i) => ({ id: uuid7(), ...i })) } });
+  });
+  return id;
+}
+export const settleSupplierReturn = (member, id, sessionId = null) => enqueueOutbox({ kind: 'event', entity: 'supplier_return',
+  data: { id, op: 'settle', member_id: member.id, session_id: sessionId, occurred_at: new Date().toISOString() } });
+export async function openSupplierReturns() {
+  const { data, error } = await supabase.rpc('supplier_return_open_list');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}

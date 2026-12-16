@@ -3,8 +3,9 @@ import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { listProducts, listProductUnits } from './products.js';
-import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders } from './purchases.js';
+import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders, supplierOverview, paySupplier, returnToSupplier, settleSupplierReturn, openSupplierReturns } from './purchases.js';
 import { getMeta } from './db.js';
+import { myDrawer, openSessionOf, drawerBalance } from './drawer.js';
 import { summarize, orderMessage } from '../../../packages/shared/purchase.mjs';
 import { kickSync } from './sync.js';
 import { tagihLink } from '../../../packages/shared/piutang.mjs';
@@ -178,4 +179,55 @@ function OrderForm({ member, onBack }) {
       <select value=${l.unit_id} onChange=${(e) => patch(l.key, { unit_id: e.target.value })}>${l.units.map((u) => html`<option value=${u.id}>${u.nama}</option>`)}</select>
       <button class="link-danger" style="min-height:auto" onClick=${() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>`)}
     <button class="primary" disabled=${!lines.length} onClick=${save}>Simpan pesanan</button></main>`;
+}
+
+/** FR-SUP-02 / FR-SUP-03: utang supplier (bayar gabungan, jatuh tempo H-3) dan retur + klaim. */
+export function SupplierDebtScreen({ member, onBack }) {
+  const [list, setList] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [f, setF] = useState({ drawer: 0, outside: 0, owner: 0, purchaseId: '' });
+  const [laci, setLaci] = useState(null);
+  const [ret, setRet] = useState(null);
+  const [openRets, setOpenRets] = useState([]);
+  const [products, setProducts] = useState([]);
+  const isOwner = member.role === 'pemilik';
+  const load = async () => {
+    try { setList(await supplierOverview()); setOpenRets(await openSupplierReturns()); } catch (e) { say('Perlu online: ' + e.message); setList([]); }
+  };
+  useEffect(() => { load(); listProducts().then(setProducts); (async () => { const d = await myDrawer(member); const b = d ? await drawerBalance(d.id) : null; setLaci(b ? { id: b.session.id, expected: b.expected } : null); })(); }, []);
+  const soon = (d) => d && (new Date(d) - Date.now()) / 86400000 <= 3; // BR-BMS-07: pengingat H-3 (tampilan; notifikasi dorong menunggu penjadwal Fase 8)
+  const pay = async () => {
+    try {
+      if (!isOwner && f.drawer > (laci?.expected ?? 0)) throw new Error(`VALIDATION_FAILED: uang laci hanya ${rp(laci?.expected ?? 0)}; sisanya tetap utang`);
+      await paySupplier(member, { supplierId: sel.id, drawer: f.drawer, outside: f.outside, owner: isOwner ? f.owner : 0, purchaseId: f.purchaseId || null, sessionId: laci?.id ?? null });
+      kickSync(); setSel(null); setF({ drawer: 0, outside: 0, owner: 0, purchaseId: '' }); setTimeout(load, 1500);
+    } catch (e) { say(e); }
+  };
+  const doReturn = async () => {
+    try { await returnToSupplier(member, { supplierId: ret.supplierId, claim: ret.claim, items: [{ product_id: ret.product_id, qty_base: Number(ret.qty), value: Number(ret.value) }] }); kickSync(); setRet(null); setTimeout(load, 1500); } catch (e) { say(e); }
+  };
+  if (ret) return html`<main><button onClick=${() => setRet(null)}>← Batal</button><h2>Retur ke supplier</h2>
+    <label>Barang <select value=${ret.product_id ?? ''} onChange=${(e) => setRet({ ...ret, product_id: e.target.value })}><option value="">pilih…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
+    <label>Jumlah (satuan dasar) <input type="number" min="1" value=${ret.qty ?? ''} onInput=${(e) => setRet({ ...ret, qty: e.target.value })} /></label>
+    <label>Nilai klaim <input type="number" min="0" value=${ret.value ?? ''} onInput=${(e) => setRet({ ...ret, value: e.target.value })} /></label>
+    <label>Klaim <select value=${ret.claim} onChange=${(e) => setRet({ ...ret, claim: e.target.value })}>
+      <option value="potong_utang">Potong utang</option><option value="uang_kembali">Uang kembali</option><option value="tukar_barang">Tukar barang</option></select></label>
+    <button class="primary" onClick=${doReturn}>Simpan retur</button></main>`;
+  if (sel) return html`<main><button onClick=${() => setSel(null)}>← Daftar</button><h2>Bayar ${sel.nama}</h2><p>Utang ${rp(sel.debt_balance)}</p>
+    <label>Untuk faktur <select value=${f.purchaseId} onChange=${(e) => setF({ ...f, purchaseId: e.target.value })}><option value="">Utang terlama dulu</option>
+      ${sel.debts.filter((d) => d.sisa > 0).map((d) => html`<option value=${d.purchase_id}>${new Date(d.occurred_at).toLocaleDateString('id-ID')} · sisa ${rp(d.sisa)}${d.due_date ? ` · tempo ${d.due_date}` : ''}</option>`)}</select></label>
+    <label>Dari laci ${laci ? `(ada ${rp(laci.expected)})` : '(laci belum dibuka)'} <input type="number" min="0" value=${f.drawer} onInput=${(e) => setF({ ...f, drawer: Number(e.target.value) })} /></label>
+    <label>Dari luar laci <input type="number" min="0" value=${f.outside} onInput=${(e) => setF({ ...f, outside: Number(e.target.value) })} /></label>
+    ${isOwner ? html`<label>Dari uang pribadi (dicatat sebagai pinjaman ke usaha) <input type="number" min="0" value=${f.owner} onInput=${(e) => setF({ ...f, owner: Number(e.target.value) })} /></label>` : null}
+    <p><strong>Total bayar ${rp(f.drawer + f.outside + (isOwner ? f.owner : 0))}</strong></p>
+    <button class="primary" onClick=${pay}>Bayar</button></main>`;
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Utang supplier</h2>
+    ${list == null ? html`<p>Memuat…</p>` : list.length === 0 ? html`<p>Tidak ada utang supplier.</p>` : list.map((s) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0">
+      <strong>${s.nama}</strong> · ${rp(s.debt_balance)}
+      ${s.next_due ? html`<div style=${{ color: soon(s.next_due) ? 'var(--danger-text)' : 'var(--muted)', fontWeight: soon(s.next_due) ? 700 : 400 }}>Jatuh tempo terdekat ${s.next_due}${soon(s.next_due) ? ' (≤ 3 hari)' : ''}</div>` : null}
+      <button class="primary" onClick=${() => setSel(s)}>Bayar</button>
+      <button onClick=${() => setRet({ supplierId: s.id, claim: 'potong_utang' })}>Retur</button></div>`)}
+    <button onClick=${() => setRet({ supplierId: (list ?? [])[0]?.id ?? '', claim: 'uang_kembali' })} disabled=${!list?.length}>Retur ke supplier</button>
+    ${openRets.length ? html`<h3>Retur menunggu selesai</h3>${openRets.map((r) => html`<div>${r.supplier} · ${r.claim === 'uang_kembali' ? 'uang kembali' : 'tukar barang'} ${rp(r.value)}
+      <button onClick=${async () => { await settleSupplierReturn(member, r.id, laci?.id ?? null); kickSync(); setTimeout(load, 1500); }}>Sudah diterima</button></div>`)}` : null}</main>`;
 }

@@ -1,0 +1,1 @@
+-- MS-6.4. DOKUMENTASI (diterapkan langsung): supplier_return_open_list() = retur berstatus 'terbuka' (uang kembali / tukar barang) toko perangkat.

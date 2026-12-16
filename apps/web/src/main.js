@@ -16,7 +16,7 @@ import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
-import { SuppliersScreen, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen } from './purchase_ui.js';
+import { SuppliersScreen, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/shared/piutang.mjs';
@@ -1758,6 +1758,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             <button class="outline-accent" onClick=${() => onOpenStok('masuk')} style="min-height:auto">Barang masuk</button>
             <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('utang')} style="min-height:auto">Utang supplier</button>
             ${(member.role === 'pemilik' || member.permissions?.approve_purchase_count) ? html`<button class="outline-accent" onClick=${() => onOpenStok('review')} style="min-height:auto">Persetujuan harga</button>` : null}
             <button class="outline-accent" onClick=${onOpenPrinter} style="min-height:auto">Printer</button>
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
@@ -1975,6 +1976,7 @@ function App() {
   }
 
   if (showStok === 'masuk') return html`<${PurchaseScreen} member=${active} onBack=${() => setShowStok(null)} />`;
+  if (showStok === 'utang') return html`<${SupplierDebtScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'pesanan') return html`<${SupplierOrdersScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'supplier') return html`<${SuppliersScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'review') return html`<${PurchaseReviewScreen} member=${active} onBack=${() => setShowStok(null)} />`;

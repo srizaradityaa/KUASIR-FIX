@@ -1,0 +1,6 @@
+-- MS-6.4 (FR-SUP-02/03, BR-BMS-07/08/09). DOKUMENTASI: diterapkan langsung ke DB (migration 0062_supplier_debt_returns); fungsi live = sumber kebenaran.
+--  apply_supplier_payment_event: bayar supplier = from_drawer (cash_entries -1 'bayar_supplier') + from_outside + from_owner (owner_entries 'pinjaman_masuk', hanya pemilik);
+--    total <= utang; utang supplier turun. Idempoten per id.
+--  apply_supplier_return_event: op create (stok turun, claim potong_utang -> ledger 'klaim' + selesai) | settle (uang_kembali -> cash_entries +1 'masuk_lain'; tukar_barang -> stok kembali).
+--  supplier_debts / supplier_overview: faktur tempo, bayar langsung per faktur + bayar tanpa faktur dialokasikan menurut jatuh tempo.
+--  sync_push: entity 'supplier_payment', 'supplier_return'.
