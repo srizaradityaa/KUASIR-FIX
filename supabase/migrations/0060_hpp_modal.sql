@@ -1,0 +1,6 @@
+-- MS-6.2 (BR-HPP-01..07). DOKUMENTASI: perubahan diterapkan langsung ke DB lewat patch pg_get_functiondef.
+-- 1) apply_sale_event: sale_items.cost_c100 = (hpp_method='last')
+--      ? cost_history terakhir dgn effective_from <= waktu kejadian penjualan (fallback products.current_cost_c100)
+--      : products.current_cost_c100 saat diterima server (urutan server_seq).
+-- 2) purchase_apply_cost: rata-rata berbobot hanya bila stok lama > 0 DAN modal lama > 0 (modal 0 = belum diketahui).
+-- Hasil uji live (rollback): TS-STK-01 1566667, TS-HPP-01 320000, TS-HPP-02 208333, TS-HPP-03 300000, TS-HPP-04 laba lama tak berubah.
