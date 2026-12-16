@@ -15,7 +15,7 @@ import {
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
-import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, anonymizeCustomer, customerStats, specialToday } from './customers.js';
+import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
@@ -451,6 +451,16 @@ function CustomersScreen({ member, onBack }) {
     if (needSession && !sid && (await getDeviceId())) throw new Error('Laci belum dibuka.');
     await fn(member, sel, v, sid);
   });
+  const kembaliTabung = () => run(async () => {
+    const ws = (await db.master_products.toArray()).filter((p) => p.kind === 'wadah');
+    const w = ws.length === 1 ? ws[0] : ws.find((p) => p.nama === prompt(`Wadah apa? (${ws.map((p) => p.nama).join(', ')})`));
+    if (!w) return;
+    const v = Number(prompt('Deposit yang dikembalikan (Rp):', sel.deposit_balance || ''));
+    if (!(v > 0)) return;
+    const sid = await sessionOf();
+    if (!sid && (await getDeviceId())) throw new Error('Laci belum dibuka.');
+    await tabungKembali(member, sel, v, sid, w.id, confirm('Kembalikan ke saldo pelanggan? (Batal = tunai dari laci)'));
+  });
   const save = () => run(async () => { const r = await upsertCustomer(member, form); setForm(null); setSel(r); });
   const anon = () => run(async () => {
     if (!confirm(`Anonimkan ${sel.nama}? Data pribadi dihapus permanen; riwayat uang tetap.`)) return;
@@ -479,7 +489,7 @@ function CustomersScreen({ member, onBack }) {
       <button onClick=${() => money('Isi saldo (Rp):', isiSaldo, true)}>Isi saldo</button>
       <button onClick=${() => money('Cairkan saldo tunai (Rp):', cairkanSaldo, true)}>Cairkan saldo</button>
       <button onClick=${() => money('Terima deposit wadah (Rp):', terimaDeposit, true)}>Terima deposit</button>
-      <button onClick=${() => money('Kembalikan deposit tunai (Rp):', kembalikanDeposit, true)}>Kembalikan deposit</button>
+      <button onClick=${kembaliTabung}>Tabung kembali</button>
       ${member.role === 'pemilik' ? html`<button class="link-danger" onClick=${anon}>Anonimkan</button>` : null}
     </div>
     ${stats?.history?.length ? html`<h3>Riwayat belanja</h3>${stats.history.map((s) => html`<div key=${s.id}>${new Date(s.occurred_at).toLocaleDateString('id-ID')} · ${s.receipt_no} · ${rp(s.total)}</div>`)}` : null}
@@ -977,6 +987,10 @@ function ProductsScreen({ member, onBack }) {
             ${['stok', 'titipan', 'isi_ulang', 'wadah', 'jasa', 'layanan'].map((k) => html`<option value=${k}>${k}</option>`)}
           </select>
         </label>
+        ${edit.kind === 'isi_ulang' ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px"><strong>Isi ulang (BR-ISI-01)</strong>
+          <label style="display:block">Barang wadah kosong<br/><select value=${edit.container_product_id ?? ''} onChange=${(e) => setEdit({ ...edit, container_product_id: e.target.value })}><option value="">pilih…</option>${products.filter((p) => p.kind === 'wadah').map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
+          <label style="display:block">Harga wadah (Beli baru)<br/><input type="number" min="0" value=${edit.container_price ?? ''} onInput=${(e) => setEdit({ ...edit, container_price: e.target.value })} /></label>
+          <label style="display:block">Deposit wadah (Pinjam)<br/><input type="number" min="0" value=${edit.deposit_price ?? ''} onInput=${(e) => setEdit({ ...edit, deposit_price: e.target.value })} /></label></div>` : null}
         <label style="display:block;margin-top:8px">Kode singkat<br/>
           <input value=${edit.kode_singkat ?? ''} onInput=${(e) => setEdit({ ...edit, kode_singkat: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Merek<br/>
@@ -1343,6 +1357,7 @@ function CashierScreen({ member, onBack }) {
       id: uuid7(), product_id: product.id, unit_id: unit.id, nama: product.nama, unit_nama: unit.nama,
       is_weighed: !!product.is_weighed, weigh_step: product.weigh_step || 250, qty,
       unit_price: price ?? unit.price, price_source: source ?? 'Eceran', discount_c: 0, note: '', is_free: false,
+      ...(product.kind === 'isi_ulang' && product.container_product_id ? { refill_mode: 'tukar', refill: { base_price: price ?? unit.price, container_price: product.container_price ?? 0, deposit_price: product.deposit_price ?? 0, container_product_id: product.container_product_id } } : {}),
     }]);
   };
 
@@ -1405,8 +1420,17 @@ function CashierScreen({ member, onBack }) {
   const pageItems = favorites.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const maxPage = Math.max(0, Math.ceil(favorites.length / PAGE_SIZE) - 1);
 
-  const changeQty = (row, qty) => setCart((c) => c.map((r) => (r.id === row.id ? { ...r, qty } : r)));
-  const removeRow = (id) => setCart((c) => c.filter((r) => r.id !== id));
+  const changeQty = (row, qty) => setCart((c) => c.map((r) => (r.id === row.id || r.linked_to === row.id ? { ...r, qty } : r)));
+  const removeRow = (id) => setCart((c) => c.filter((r) => r.id !== id && r.linked_to !== id));
+  // FR-ISI-01 AC1/AC2: Tukar isi (harga isi) | Beli baru (isi + wadah) | Pinjam + deposit (isi + baris deposit, uang titipan).
+  const setRefillMode = (row, mode) => setCart((c) => {
+    const r0 = row.refill;
+    const rest = c.filter((r) => r.linked_to !== row.id).map((r) => (r.id === row.id ? { ...r, refill_mode: mode, unit_price: r0.base_price + (mode === 'baru' ? r0.container_price : 0) } : r));
+    if (mode !== 'deposit') return rest;
+    const i = rest.findIndex((r) => r.id === row.id);
+    const dep = { id: uuid7(), product_id: null, unit_id: null, nama: `Deposit ${row.nama}`, unit_nama: '', is_weighed: false, qty: row.qty, unit_price: r0.deposit_price, price_source: 'Khusus', discount_c: 0, note: '', is_free: true, refill_mode: 'deposit', container_product_id: r0.container_product_id, linked_to: row.id };
+    return [...rest.slice(0, i + 1), dep, ...rest.slice(i + 1)];
+  });
 
   const changeUnit = async (row) => {
     const units = unitsByProduct[row.product_id] || [];
@@ -1684,6 +1708,7 @@ function CashierScreen({ member, onBack }) {
                   <button style="min-height:auto" onClick=${() => setOpenRow(openRow === row.id ? null : row.id)}>⋯</button>
                 </div>
                 <div style="color:var(--muted);font-size:0.85em">${row.unit_nama || 'pcs'} · ${row.price_source}</div>
+                ${row.refill ? html`<div style="display:flex;gap:6px;margin-top:4px">${[['tukar', 'Tukar isi'], ['baru', 'Beli baru'], ['deposit', 'Pinjam + deposit']].map(([k, l]) => html`<button key=${k} class=${row.refill_mode === k ? 'primary' : ''} style="flex:1;font-size:1.05em" onClick=${() => setRefillMode(row, k)}>${l}</button>`)}</div>` : null}
                 <div class="qty-stepper" style="display:flex;align-items:center;gap:8px;margin-top:4px">
                   <button class="minus" onClick=${() => changeQty(row, Math.max(row.is_weighed ? 0 : 1, row.qty - (row.is_weighed ? row.weigh_step : 1)))}>−</button>
                   <span onClick=${() => { const v = Number(prompt(row.is_weighed ? 'Berat (gram):' : 'Jumlah:', row.qty)); if (Number.isFinite(v) && v > 0) changeQty(row, v); }}

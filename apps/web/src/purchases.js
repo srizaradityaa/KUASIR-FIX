@@ -44,7 +44,7 @@ export async function savePurchase(member, { orderId = null, supplierId = null, 
   const data = {
     id, supplier_id: supplierId, order_id: orderId, member_id: member.id, payment, due_date: payment === 'tempo' ? dueDate : null, discount, shipping,
     photo_key, occurred_at: new Date().toISOString(),
-    items: lines.map((l) => ({ id: uuid7(), product_id: l.product_id, unit_id: l.unit_id, qty: l.qty, unit_cost: l.unit_cost, expiry_date: l.expiry_date ?? null })),
+    items: lines.map((l) => ({ id: uuid7(), product_id: l.product_id, unit_id: l.unit_id, qty: l.qty, unit_cost: l.unit_cost, expiry_date: l.expiry_date ?? null, empty_containers_returned: l.empty_returned || 0 })),
   };
   await db.transaction('rw', db.master_products, db.master_suppliers, db.outbox, async () => {
     for (const l of lines) await db.master_products.where('id').equals(l.product_id).modify((p) => { p.stock_qty = (p.stock_qty ?? 0) + l.qty * (l.factor ?? 1); if (supplierId) p.last_supplier_id = supplierId; p.last_purchase_unit_id = l.unit_id; }); // salinan lokal; server menurunkan sendiri

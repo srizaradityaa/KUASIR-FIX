@@ -45,3 +45,8 @@ export async function expirySoon() {
   return data ?? [];
 }
 export async function expiryCheck() { await supabase.rpc('expiry_check'); } // buat notifikasi sekali per batch
+export async function containerReport() {
+  const { data, error } = await supabase.rpc('container_report');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}

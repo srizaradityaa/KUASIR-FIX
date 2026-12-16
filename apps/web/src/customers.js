@@ -56,7 +56,12 @@ async function ledger(member, c, account, type, amount, { sessionId = null, meth
 export const isiSaldo = (m, c, amt, sessionId) => ledger(m, c, 'saldo', 'masuk', amt, { sessionId });
 export const cairkanSaldo = (m, c, amt, sessionId) => ledger(m, c, 'saldo', 'cair', amt, { sessionId }); // mengurangi uang seharusnya laci (AC3)
 export const terimaDeposit = (m, c, amt, sessionId) => ledger(m, c, 'deposit', 'terima', amt, { sessionId });
-export const kembalikanDeposit = (m, c, amt, sessionId) => ledger(m, c, 'deposit', 'kembali', amt, { sessionId });
+export const kembalikanDeposit = (m, c, amt, sessionId, containerProductId = null) => ledger(m, c, 'deposit', 'kembali', amt, { sessionId, containerProductId });
+/** FR-KAS-06 AC2: tabung kembali -> wadah kosong +1 (server); deposit dikembalikan tunai atau ke saldo (tunai keluar + saldo masuk = laci netral). */
+export async function tabungKembali(m, c, amt, sessionId, containerProductId, keSaldo) {
+  await kembalikanDeposit(m, c, amt, sessionId, containerProductId);
+  if (keSaldo) await isiSaldo(m, c, amt, sessionId);
+}
 
 export async function anonymizeCustomer(member, customerId, pin) {
   const { error } = await supabase.rpc('customer_anonymize', { actor_member_id: member.id, pin, p_customer: customerId });

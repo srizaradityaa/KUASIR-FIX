@@ -1,0 +1,7 @@
+-- MS-6.9 (FR-ISI-01, FR-KAS-06; BR-ISI-01..05): dokumentasi migrasi yang SUDAH diterapkan langsung (0068-0070).
+-- apply_sale_event: refill_mode 'tukar' -> wadah kosong +qty (container_in); baris deposit (product_id null, refill_mode 'deposit',
+--   container_product_id di item) -> customer_ledger deposit/terima ber-sale_id + customers.deposit_balance; tanpa pelanggan ditolak.
+-- sync_push customer_ledger: deposit/kembali + container_product_id -> wadah kosong +1 (deposit_in).
+-- apply_purchase_event (0069): purchase_items.empty_containers_returned -> wadah -n (container_out).
+-- container_report() (0070): penuh, kosong, dipinjam, total per barang isi ulang.
+-- Sumber kebenaran: fungsi live (pg_get_functiondef).

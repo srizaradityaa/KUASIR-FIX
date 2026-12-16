@@ -6,7 +6,7 @@ import { listProducts, listProductUnits, listCategories } from './products.js';
 import { rollingToday, submitCount, approveCount, pendingCounts, flagDetail, flagList, setSetting, canApproveCount } from './opname.js';
 import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders, supplierOverview, paySupplier, returnToSupplier, settleSupplierReturn, openSupplierReturns } from './purchases.js';
 import { getMeta } from './db.js';
-import { adjustStock, batchList, expirySoon, expiryCheck, stockCard, attentionList, canAdjustStock, ADJUST_REASONS, MOVE_LABEL } from './stock.js';
+import { adjustStock, containerReport, batchList, expirySoon, expiryCheck, stockCard, attentionList, canAdjustStock, ADJUST_REASONS, MOVE_LABEL } from './stock.js';
 import { myDrawer, openSessionOf, drawerBalance } from './drawer.js';
 import { summarize, orderMessage } from '../../../packages/shared/purchase.mjs';
 import { buildRestock, restockCsv } from '../../../packages/shared/restock.mjs';
@@ -100,6 +100,7 @@ export function PurchaseScreen({ member, onBack, order = null, preset = null }) 
           ${l.units.map((u) => html`<option value=${u.id}>${u.nama}</option>`)}</select></label>
         <label>Jumlah <input type="number" min="1" inputmode="numeric" value=${l.qty} onInput=${(e) => patch(l.key, { qty: Number(e.target.value) })} /></label>
         <label>Harga beli <input type="number" min="0" inputmode="numeric" value=${l.unit_cost} onInput=${(e) => patch(l.key, { unit_cost: Number(e.target.value) })} /></label>
+        ${products.find((p) => p.id === l.product_id)?.container_product_id ? html`<label>Wadah kosong diserahkan <input type="number" min="0" inputmode="numeric" value=${l.empty_returned ?? 0} onInput=${(e) => patch(l.key, { empty_returned: Number(e.target.value) })} /></label>` : null}
         ${products.find((p) => p.id === l.product_id)?.track_expiry ? html`<label>Kedaluwarsa <input type="date" value=${l.expiry_date} onInput=${(e) => patch(l.key, { expiry_date: e.target.value })} /></label>` : null}
       </div>
       <small>Nilai ${rp(l.value)} · tambahan modal ${l.alloc >= 0 ? '+' : '−'}${rp(Math.abs(l.alloc))}</small>
@@ -305,11 +306,13 @@ export function StockScreen({ member, onBack }) {
   const [att, setAtt] = useState([]);
   const [f, setF] = useState({ reason: 'rusak', qty: '', note: '' });
   const [batches, setBatches] = useState([]);
+  const [wadah, setWadah] = useState([]);
   const can = canAdjustStock(member);
   const prod = products.find((p) => p.id === pid);
   const load = async () => {
     setProducts(await listProducts());
     try { setAtt(await attentionList()); } catch { /* offline */ }
+    try { setWadah(await containerReport()); } catch { /* offline */ }
     if (pid) { try { setCard(await stockCard(pid)); } catch { setCard([]); } try { setBatches(await batchList(pid)); } catch { setBatches([]); } }
   };
   useEffect(() => { load(); }, [pid]);
@@ -324,6 +327,8 @@ export function StockScreen({ member, onBack }) {
   return html`<main><button onClick=${onBack}>← Kembali</button><h2>Stok</h2>
     ${att.length ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px"><strong>Perlu dicek</strong>
       ${att.map((p) => html`<div>${p.nama}: ${p.stock_qty} ${p.base_unit ?? ''} ${can ? html`<button style="min-height:auto" onClick=${() => sesuaikan(p)}>Sesuaikan stok</button>` : null}</div>`)}</div>` : null}
+    ${wadah.length ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Isi ulang dan wadah</strong>
+      ${wadah.map((w) => html`<div>${w.nama}: penuh ${w.penuh} · kosong ${w.kosong} · dipinjam ${w.dipinjam} · total wadah ${w.total}</div>`)}</div>` : null}
     <label>Kartu stok barang <select value=${pid} onChange=${(e) => setPid(e.target.value)}><option value="">pilih…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
     ${prod && can ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Penyesuaian ${prod.nama}</strong>
       <label>Alasan <select value=${f.reason} onChange=${(e) => setF({ ...f, reason: e.target.value })}>${Object.entries(ADJUST_REASONS).map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select></label>

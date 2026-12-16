@@ -53,6 +53,7 @@ const SOURCE_CODE = { Eceran: 'eceran', Grosir: 'grosir', Promo: 'promo', Khusus
  */
 export async function saveSale(member, { cart, buyerName = '', note = '', cartDiscount = 0, sessionId = null, pay = null }) {
   if (cart.length === 0) throw new Error('VALIDATION_FAILED: keranjang kosong');
+  if (cart.some((r) => r.refill_mode === 'deposit') && !pay?.customerId) throw new Error('VALIDATION_FAILED: pilih pelanggan untuk Pinjam + deposit'); // BR-ISI-02
   const toko_id = await getTokoId();
   const device_id = await getDeviceId();
   // Temuan #27: client_clock_jumped dari jangkar monoton (bukan bandingkan 2 offset beku --
@@ -82,7 +83,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
         free_name: row.is_free ? row.nama : null, qty: row.qty, qty_base,
         unit_price: row.unit_price, price_source: SOURCE_CODE[row.price_source] ?? 'manual',
         discount: row.discount_c || 0, line_total, note: row.note || null,
-        is_receh_swap: !!row.is_receh_swap,
+        is_receh_swap: !!row.is_receh_swap, refill_mode: row.refill_mode ?? null, container_product_id: row.container_product_id ?? null,
         approver_id: row.approver_id || null, // Temuan #15: jejak audit override harga/diskon (BR-TRX-10)
       });
       // Mutasi stok lokal (turunan, dikoreksi server saat sinkron) -- item bebas tak kurangi stok (BR-TRX-09).

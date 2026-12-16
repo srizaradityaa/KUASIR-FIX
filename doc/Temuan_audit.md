@@ -149,3 +149,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Server (0067, live): batch per pembelian, konsumsi FEFO saat jual, daftar batch ≤7 hari, notifikasi sekali per batch, buang batch lewat `stock_adjust` + `batch_id`. Diuji live (TS-STK-14/15, AC4).
 - Klien: tanggal kedaluwarsa wajib untuk barang `track_expiry` (AC1), kartu batch di Stok, `ExpiryBanner` di beranda (AC3).
 - Batas diketahui: mutasi beli tidak diberi `batch_id`; void/retur jual belum mengembalikan batch (MS-7.5/7.6); tukar batch kanvas (FR-SUP-03 AC2) hanya sebagian. Belum diuji di browser.
+
+### MS-6.9 Isi ulang dan wadah (selesai)
+- Server (0068-0070, live): Tukar isi → wadah kosong +1; Pinjam+deposit → baris deposit (uang titipan) masuk buku deposit pelanggan; tabung kembali → wadah +1; kulakan agen: wadah diserahkan → wadah −n; `container_report()` (penuh/kosong/dipinjam/total). Diuji live: TS-FTR-12 (penuh 9, kosong 6), TS-DEP-01, TS-FTR-14 (penuh +10, kosong −5).
+- Klien: tombol Tukar isi / Beli baru / Pinjam + deposit di baris kasir; kolom wadah di form produk isi ulang; "Wadah kosong diserahkan" di barang masuk; "Tabung kembali" di pelanggan; kartu wadah di layar Stok.
+- Batas: stok lokal wadah tidak digeser offline (server menurunkan); "dipinjam" = jumlah baris deposit (1 baris = 1 tabung); laporan omzet (Fase 8) wajib mengecualikan baris deposit (product null + refill_mode deposit); TS-FTR-13 (Beli baru) lewat harga isi+wadah di klien, belum diuji di browser.

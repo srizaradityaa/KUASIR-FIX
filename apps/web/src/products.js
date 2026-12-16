@@ -101,6 +101,9 @@ export async function upsertProduct(member, target) {
     is_favorite: !!target.is_favorite,
     is_receh_item: !!target.is_receh_item,
     track_expiry: !!target.track_expiry,
+    container_product_id: target.kind === 'isi_ulang' ? (target.container_product_id || null) : null, // FR-ISI-01
+    container_price: target.kind === 'isi_ulang' ? Number(target.container_price) || 0 : null,
+    deposit_price: target.kind === 'isi_ulang' ? Number(target.deposit_price) || 0 : null,
     photo_key: target.photo_key ?? existing?.photo_key ?? null, // unggah foto: MS-5.8 (belum ada)
     current_cost_c100: existing?.current_cost_c100 ?? 0,
     stock_qty: existing?.stock_qty ?? 0, // stok nyata lewat barang masuk/opname (fase lain)
