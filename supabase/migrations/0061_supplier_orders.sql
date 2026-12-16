@@ -1,0 +1,6 @@
+-- MS-6.3 (FR-BMS-02, BR-BMS-04/10). DOKUMENTASI: diterapkan langsung ke DB (migration 0061_supplier_orders); fungsi live adalah sumber kebenaran.
+--  purchase_order_progress(order): qty_received = Σ purchase_items (order_id sama, barang+satuan sama, bukan 'rejected'); status selesai | sebagian | dipesan.
+--  apply_supplier_order_event(toko, data): op create (idempoten) | sent (sent_via_wa_at) | cancel (hanya draf/dipesan).
+--  supplier_order_list(): pesanan terbuka + item (dipesan/diterima). apply_purchase_event / apply_purchase_review memanggil purchase_order_progress.
+--  sync_push: entity 'supplier_order'.
+-- Uji live: TS-SUP-01 pesan 20, terima 12 -> 'sebagian' (12/20); terima 8 lagi -> 'selesai'; batal setelah ada penerimaan ditolak; kirim ulang -> duplicate.

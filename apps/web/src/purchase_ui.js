@@ -3,9 +3,11 @@ import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { listProducts, listProductUnits } from './products.js';
-import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare } from './purchases.js';
-import { summarize } from '../../../packages/shared/purchase.mjs';
+import { listSuppliers, upsertSupplier, savePurchase, pendingPurchases, reviewPurchase, priceCompare, createSupplierOrder, markOrderSent, cancelSupplierOrder, listSupplierOrders } from './purchases.js';
+import { getMeta } from './db.js';
+import { summarize, orderMessage } from '../../../packages/shared/purchase.mjs';
 import { kickSync } from './sync.js';
+import { tagihLink } from '../../../packages/shared/piutang.mjs';
 
 const html = htm.bind(h);
 const rp = (n) => `Rp${Math.round(n ?? 0).toLocaleString('id-ID')}`;
@@ -37,10 +39,10 @@ export function SuppliersScreen({ member, onBack }) {
       <button style="min-height:auto" onClick=${() => setF({ ...s })}>Ubah</button></div>`)}</main>`;
 }
 
-export function PurchaseScreen({ member, onBack }) {
+export function PurchaseScreen({ member, onBack, order = null }) {
   const [products, setProducts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [supplierId, setSupplierId] = useState('');
+  const [supplierId, setSupplierId] = useState(order?.supplier_id ?? '');
   const [lines, setLines] = useState([]);
   const [discount, setDiscount] = useState(0);
   const [shipping, setShipping] = useState(0);
@@ -49,7 +51,18 @@ export function PurchaseScreen({ member, onBack }) {
   const [photo, setPhoto] = useState(null);
   const [cmp, setCmp] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { (async () => { setProducts(await listProducts()); setSuppliers(await listSuppliers()); })(); }, []);
+  useEffect(() => { (async () => {
+    setProducts(await listProducts()); setSuppliers(await listSuppliers());
+    // FR-BMS-02 AC2: terima dari pesanan -> baris terisi sisa yang belum datang; jumlah boleh dikurangi (terima parsial).
+    if (order) {
+      const ls = [];
+      for (const i of order.items.filter((x) => x.ordered > x.received)) {
+        const units = await listProductUnits(i.product_id);
+        ls.push({ key: crypto.randomUUID(), product_id: i.product_id, unit_id: i.unit_id, units, factor: units.find((x) => x.id === i.unit_id)?.factor ?? 1, qty: i.ordered - i.received, unit_cost: 0 });
+      }
+      setLines(ls);
+    }
+  })(); }, []);
 
   const addLine = async (productId) => {
     if (!productId) return;
@@ -63,10 +76,10 @@ export function PurchaseScreen({ member, onBack }) {
   const nama = (id) => products.find((p) => p.id === id)?.nama ?? '';
   const submit = async () => {
     setBusy(true);
-    try { await savePurchase(member, { supplierId: supplierId || null, lines, discount, shipping, payment, dueDate: dueDate || null, photo }); kickSync(); onBack(); } catch (e) { say(e); }
+    try { await savePurchase(member, { orderId: order?.id ?? null, supplierId: supplierId || null, lines, discount, shipping, payment, dueDate: dueDate || null, photo }); kickSync(); onBack(); } catch (e) { say(e); }
     setBusy(false);
   };
-  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Barang masuk</h2>
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>${order ? 'Terima pesanan' : 'Barang masuk'}</h2>
     <label>Supplier <select value=${supplierId} onChange=${(e) => setSupplierId(e.target.value)}>
       <option value="">(tanpa supplier)</option>${suppliers.map((s) => html`<option value=${s.id}>${s.nama}</option>`)}</select></label>
     <label>Tambah barang <select value="" onChange=${(e) => { addLine(e.target.value); e.target.value = ''; }}>
@@ -115,4 +128,54 @@ export function PurchaseReviewScreen({ member, onBack }) {
       <button class="primary" onClick=${() => decide(p, 'approve')}>Setujui</button>
       <button onClick=${() => decide(p, 'correct')}>Koreksi</button>
       <button class="link-danger" onClick=${() => decide(p, 'reject')}>Tolak</button></div>`)}</main>`;
+}
+
+/** FR-BMS-02: buat pesanan ke supplier, kirim lewat WhatsApp, terima bertahap. */
+export function SupplierOrdersScreen({ member, onBack }) {
+  const [orders, setOrders] = useState(null);
+  const [recv, setRecv] = useState(null);
+  const [form, setForm] = useState(null);
+  const load = async () => { try { setOrders(await listSupplierOrders()); } catch (e) { say('Perlu online: ' + e.message); setOrders([]); } };
+  useEffect(() => { load(); }, []);
+  if (recv) return html`<${PurchaseScreen} member=${member} order=${recv} onBack=${() => { setRecv(null); setTimeout(load, 1500); }} />`;
+  if (form) return html`<${OrderForm} member=${member} onBack=${() => { setForm(null); setTimeout(load, 1500); }} />`;
+  const wa = async (o) => {
+    const toko = (await getMeta('toko_settings'))?.toko_nama ?? 'Toko';
+    const sup = (await listSuppliers()).find((s) => s.id === o.supplier_id);
+    const msg = orderMessage({ toko, sales: sup?.sales_name ?? '', items: o.items.filter((i) => i.ordered > i.received).map((i) => ({ product: i.product, qty: i.ordered - i.received, unit: i.unit })) });
+    window.open(tagihLink(o.phone, msg), '_blank');
+    await markOrderSent(o.id); kickSync(); setTimeout(load, 1500);
+  };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Pesanan supplier</h2>
+    <button class="primary" onClick=${() => setForm(true)}>Pesanan baru</button>
+    ${orders == null ? html`<p>Memuat…</p>` : orders.length === 0 ? html`<p>Tidak ada pesanan terbuka.</p>` : orders.map((o) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0">
+      <strong>${o.supplier ?? 'Tanpa supplier'}</strong> · ${o.status === 'sebagian' ? 'Diterima sebagian' : o.status}${o.sent_via_wa_at ? ' · sudah dikirim WA' : ''}
+      ${o.items.map((i) => html`<div>${i.product}: ${i.received}/${i.ordered} ${i.unit}${i.ordered > i.received ? ` (sisa ${i.ordered - i.received})` : ' ✓'}</div>`)}
+      <button onClick=${() => wa(o)}>Kirim lewat WhatsApp</button>
+      <button class="primary" onClick=${() => setRecv(o)}>Terima barang</button>
+      ${o.status === 'dipesan' ? html`<button class="link-danger" onClick=${async () => { await cancelSupplierOrder(o.id); kickSync(); setTimeout(load, 1500); }}>Batalkan</button>` : null}</div>`)}</main>`;
+}
+
+function OrderForm({ member, onBack }) {
+  const [products, setProducts] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [supplierId, setSupplierId] = useState('');
+  const [lines, setLines] = useState([]);
+  useEffect(() => { (async () => { setProducts(await listProducts()); setSuppliers(await listSuppliers()); })(); }, []);
+  const add = async (pid) => {
+    if (!pid) return;
+    const units = await listProductUnits(pid);
+    const u = units.find((x) => x.is_purchase_unit) ?? units.find((x) => x.is_default) ?? units[0];
+    if (u) setLines([...lines, { key: crypto.randomUUID(), product_id: pid, unit_id: u.id, units, qty: 1 }]);
+  };
+  const patch = (key, p) => setLines(lines.map((l) => (l.key === key ? { ...l, ...p } : l)));
+  const save = async () => { try { await createSupplierOrder(member, { supplierId: supplierId || null, lines }); kickSync(); onBack(); } catch (e) { say(e); } };
+  return html`<main><button onClick=${onBack}>← Batal</button><h2>Pesanan baru</h2>
+    <label>Supplier <select value=${supplierId} onChange=${(e) => setSupplierId(e.target.value)}><option value="">(tanpa supplier)</option>${suppliers.map((s) => html`<option value=${s.id}>${s.nama}</option>`)}</select></label>
+    <label>Tambah barang <select value="" onChange=${(e) => { add(e.target.value); e.target.value = ''; }}><option value="">pilih barang…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
+    ${lines.map((l) => html`<div>${products.find((p) => p.id === l.product_id)?.nama}
+      <input type="number" min="1" style="width:5em" value=${l.qty} onInput=${(e) => patch(l.key, { qty: Number(e.target.value) })} />
+      <select value=${l.unit_id} onChange=${(e) => patch(l.key, { unit_id: e.target.value })}>${l.units.map((u) => html`<option value=${u.id}>${u.nama}</option>`)}</select>
+      <button class="link-danger" style="min-height:auto" onClick=${() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>`)}
+    <button class="primary" disabled=${!lines.length} onClick=${save}>Simpan pesanan</button></main>`;
 }

@@ -18,3 +18,9 @@ export function summarize(lines, { discount = 0, shipping = 0 } = {}) {
     cost_c100: l.qty * (l.factor ?? 1) > 0 ? Math.round(((values[i] + alloc[i]) * 100) / (l.qty * (l.factor ?? 1))) : 0 }));
   return { rows, subtotal: values.reduce((a, b) => a + b, 0), total: values.reduce((a, b) => a + b, 0) - discount + shipping };
 }
+
+/** FR-BMS-02 AC1 / BR-BMS-10: isi pesan WhatsApp ke supplier (hanya tautan wa.me, BR-WA-01). */
+export function orderMessage({ toko, sales = '', items }) {
+  const rows = items.map((i) => `- ${i.product}: ${i.qty} ${i.unit}`).join('\n');
+  return `Halo${sales ? ` ${sales}` : ''}, saya dari ${toko}. Mau pesan:\n${rows}\nTerima kasih.`;
+}

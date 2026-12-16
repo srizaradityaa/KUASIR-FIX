@@ -15,3 +15,9 @@ test('summarize: total = subtotal - diskon + ongkir; modal per satuan dasar 1/10
   assert.deepEqual(s.rows.map((r) => r.cost_c100), [9666700, 4833300]);
 });
 test('nilai nol tidak membagi dengan nol', () => { assert.deepEqual(allocate([0, 0], 500), [0, 0]); });
+
+import { orderMessage } from './purchase.mjs';
+test('FR-BMS-02 AC1: pesan WhatsApp memuat daftar barang', () => {
+  const m = orderMessage({ toko: 'Warung Nazilla', sales: 'Pak Budi', items: [{ product: 'Mie', qty: 20, unit: 'dus' }] });
+  assert.match(m, /Warung Nazilla/); assert.match(m, /- Mie: 20 dus/);
+});
