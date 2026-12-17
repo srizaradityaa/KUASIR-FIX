@@ -14,10 +14,10 @@ export function createNav(hist, listen, defer = queueMicrotask) {
   });
   return {
     depth: () => layers.length,
-    open(close) {
+    open(close, name = '') {
       const layer = { close, popped: false };
       layers.push(layer);
-      hist.pushState({ layer: layers.length }, '');
+      hist.pushState({ layer: layers.length }, '', name ? `#/${name}` : undefined); // alamat menunjukkan posisi; muat ulang tetap mulai dari awal (shortcut: URL belum dibuka-ulang jadi layar)
       return () => { // dipanggil saat layar ditutup lewat state (bukan popstate)
         const i = layers.indexOf(layer);
         if (i < 0) return; // sudah ditutup oleh popstate
@@ -37,7 +37,10 @@ let nav;
 const get = () => (nav ??= createNav(window.history, (fn) => window.addEventListener('popstate', fn)));
 
 /** Daftarkan layar/sub-layar: `open` true -> dorong entri riwayat; Back browser memanggil `close`. */
-export function useBackLayer(open, close) {
+export function useBackLayer(open, close, name) {
   const ref = useRef(close); ref.current = close;
-  useEffect(() => (open ? get().open(() => ref.current()) : undefined), [open]);
+  useEffect(() => (open ? get().open(() => ref.current(), name) : undefined), [open]);
 }
+
+// URL basi (#/pelanggan) setelah muat ulang dibersihkan: app selalu mulai dari awal.
+if (typeof window !== 'undefined' && window.location.hash.startsWith('#/')) window.history.replaceState(null, '', window.location.pathname);

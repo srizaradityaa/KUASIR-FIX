@@ -430,8 +430,8 @@ function CustomersScreen({ member, onBack }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(null); // pelanggan terpilih
   const [form, setForm] = useState(null); // null | objek form
-  useBackLayer(!!sel, () => setSel(null)); // Back: detail -> daftar, bukan beranda
-  useBackLayer(!!form, () => setForm(null));
+  useBackLayer(!!sel, () => setSel(null), 'pelanggan/detail'); // Back: detail -> daftar, bukan beranda
+  useBackLayer(!!form, () => setForm(null), 'pelanggan/form');
   const [stats, setStats] = useState(null);
   const [today, setToday] = useState([]);
   const [lists, setLists] = useState([]);
@@ -1861,19 +1861,19 @@ function App() {
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   // Back browser/HP menutup layar teratas satu langkah (nav.js), bukan loncat ke beranda.
-  useBackLayer(showDevices, () => setShowDevices(false));
-  useBackLayer(showMembers, () => setShowMembers(false));
-  useBackLayer(showProducts, () => setShowProducts(false));
-  useBackLayer(showCashier, () => setShowCashier(false));
-  useBackLayer(showReview, () => setShowReview(false));
-  useBackLayer(showNotif, () => setShowNotif(false));
-  useBackLayer(showCustomers, () => setShowCustomers(false));
-  useBackLayer(showKasbon, () => setShowKasbon(false));
-  useBackLayer(!!showStok, () => setShowStok(null));
-  useBackLayer(showQris, () => setShowQris(false));
-  useBackLayer(showPrinter, () => setShowPrinter(false));
-  useBackLayer(!!showLaci, () => setShowLaci(null));
-  useBackLayer(!!picking, () => setPicking(null)); // Back dari layar PIN -> daftar anggota
+  useBackLayer(showDevices, () => setShowDevices(false), 'perangkat');
+  useBackLayer(showMembers, () => setShowMembers(false), 'anggota');
+  useBackLayer(showProducts, () => setShowProducts(false), 'produk');
+  useBackLayer(showCashier, () => setShowCashier(false), 'kasir');
+  useBackLayer(showReview, () => setShowReview(false), 'persetujuan');
+  useBackLayer(showNotif, () => setShowNotif(false), 'notifikasi');
+  useBackLayer(showCustomers, () => setShowCustomers(false), 'pelanggan');
+  useBackLayer(showKasbon, () => setShowKasbon(false), 'kasbon');
+  useBackLayer(!!showStok, () => setShowStok(null), 'stok/' + showStok);
+  useBackLayer(showQris, () => setShowQris(false), 'qris');
+  useBackLayer(showPrinter, () => setShowPrinter(false), 'printer');
+  useBackLayer(!!showLaci, () => setShowLaci(null), 'laci/' + showLaci);
+  useBackLayer(!!picking, () => setPicking(null), 'masuk/pin'); // Back dari layar PIN -> daftar anggota
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
     if (!active) { setStaleDrawer(false); return; }
     drawerState(active).then((d) => setStaleDrawer(d.drawer?.type === 'bersama' && drawerStale(d.session))).catch(() => {});
