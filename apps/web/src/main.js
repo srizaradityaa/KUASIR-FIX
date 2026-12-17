@@ -1873,6 +1873,7 @@ function App() {
   useBackLayer(showQris, () => setShowQris(false));
   useBackLayer(showPrinter, () => setShowPrinter(false));
   useBackLayer(!!showLaci, () => setShowLaci(null));
+  useBackLayer(!!picking, () => setPicking(null)); // Back dari layar PIN -> daftar anggota
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
     if (!active) { setStaleDrawer(false); return; }
     drawerState(active).then((d) => setStaleDrawer(d.drawer?.type === 'bersama' && drawerStale(d.session))).catch(() => {});
