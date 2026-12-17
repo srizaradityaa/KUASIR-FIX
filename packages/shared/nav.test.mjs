@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNav } from '../../apps/web/src/nav.js';
+import { createNav } from './nav.mjs';
 
 // riwayat palsu: entri awal = beranda
 function fake() {
