@@ -1,0 +1,6 @@
+-- MS-7.1 (FR-TTP-01; BR-TTP-01..05): dokumentasi migrasi yang SUDAH diterapkan langsung.
+-- apply_consignment_receipt_event (consign_in), consignment_overview, apply_consignment_settlement_event
+-- (terjual = awal + masuk - sisa; setoran = terjual x harga setor; stok = sisa - retur; laci -> cash_entries 'setoran_titipan'),
+-- consignment_report (masuk/terjual/sisa/setoran/laba); sync_push entities consignment_receipt, consignment_settlement;
+-- apply_sale_event: modal titipan = consign_price x 100 dan sale_items.consignor_id terisi.
+-- Sumber kebenaran: fungsi live.

@@ -49,6 +49,10 @@ db.version(7).stores({
   media_pending: 'name', // MS-6.1/TS-SYN-11: foto nota diantre offline, diunggah saat online
 });
 
+db.version(8).stores({
+  master_consignors: 'id, toko_id', // MS-7.1: penitip barang titipan
+});
+
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {
   if (navigator.storage?.persist) {

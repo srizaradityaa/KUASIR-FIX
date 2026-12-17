@@ -16,6 +16,8 @@ import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { useBackLayer } from './nav.js';
+import { ConsignScreen } from './consign_ui.js';
+import { listConsignors } from './consign.js';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
@@ -867,6 +869,8 @@ function emptyProduct() {
 /** MS-2.1 / FR-PRD-01 + FR-PRD-08: daftar produk (pola kartu UI-UX §2.1b), tambah/ubah, arsip, barcode tak dikenal. */
 function ProductsScreen({ member, onBack }) {
   const [products, setProducts] = useState([]);
+  const [consignors, setConsignors] = useState([]);
+  useEffect(() => { listConsignors().then(setConsignors); }, []);
   const [categories, setCategories] = useState([]);
   const [prices, setPrices] = useState({}); // product_id -> harga satuan dasar
   const [allUnits, setAllUnits] = useState({}); // product_id -> satuan[] (utk formatStock)
@@ -994,6 +998,9 @@ function ProductsScreen({ member, onBack }) {
           <label style="display:block">Barang wadah kosong<br/><select value=${edit.container_product_id ?? ''} onChange=${(e) => setEdit({ ...edit, container_product_id: e.target.value })}><option value="">pilih…</option>${products.filter((p) => p.kind === 'wadah').map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
           <label style="display:block">Harga wadah (Beli baru)<br/><input type="number" min="0" value=${edit.container_price ?? ''} onInput=${(e) => setEdit({ ...edit, container_price: e.target.value })} /></label>
           <label style="display:block">Deposit wadah (Pinjam)<br/><input type="number" min="0" value=${edit.deposit_price ?? ''} onInput=${(e) => setEdit({ ...edit, deposit_price: e.target.value })} /></label></div>` : null}
+        ${edit.kind === 'titipan' ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px"><strong>Barang titipan (BR-TTP-01)</strong>
+          <label style="display:block">Penitip<br/><select value=${edit.consignor_id ?? ''} onChange=${(e) => setEdit({ ...edit, consignor_id: e.target.value })}><option value="">pilih…</option>${consignors.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
+          <label style="display:block">Harga setor per satuan dasar<br/><input type="number" min="0" value=${edit.consign_price ?? ''} onInput=${(e) => setEdit({ ...edit, consign_price: e.target.value })} /></label></div>` : null}
         <label style="display:block;margin-top:8px">Kode singkat<br/>
           <input value=${edit.kode_singkat ?? ''} onInput=${(e) => setEdit({ ...edit, kode_singkat: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Merek<br/>
@@ -1785,6 +1792,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             <button class="outline-accent" onClick=${onOpenKasbon} style="min-height:auto">Kasbon</button>
             <button class="outline-accent" onClick=${() => onOpenStok('masuk')} style="min-height:auto">Barang masuk</button>
             <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('titipan')} style="min-height:auto">Titipan</button>
             <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('utang')} style="min-height:auto">Utang supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('kulakan')} style="min-height:auto">Daftar kulakan</button>
@@ -2021,6 +2029,7 @@ function App() {
     return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
   }
 
+  if (showStok === 'titipan') return html`<${ConsignScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'masuk') return html`<${PurchaseScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'opname') return html`<${OpnameScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'stok') return html`<${StockScreen} member=${active} onBack=${() => setShowStok(null)} />`;

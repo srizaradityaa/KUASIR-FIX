@@ -166,3 +166,7 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - #46: Back browser tak bertahap (tak ada history stack) → `nav.js` + `useBackLayer`; diuji Chromium (Beranda→Pelanggan→Form, Back 1 langkah tiap kali, UI Kembali/Batal tidak merusak).
 - Cloudflare Pages `ribang`: GitHub KUASIR-FIX, branch `main`, root `apps/web`, build `npm install && npm run build`, output `dist`, deploy otomatis sukses; tanpa env var, tanpa domain kustom, tanpa `_headers`/`_redirects`. Rekomendasi: tambah `public/_headers` (CSP, X-Content-Type-Options, Referrer-Policy, `Cache-Control: no-cache` untuk `/sw.js` dan `/index.html`); preview deployment untuk semua cabang aktif.
 - #47: `seed.js` (anggota demo + PIN dikenal: Sri 2468 dst.) masih jalan di produksi; perangkat terpasang berisi anggota demo lokal sampai sinkron. Hapus saat sync_pull anggota nyata siap (MS-3.2 mengganti).
+
+### MS-7.1 Barang titipan (selesai)
+- Server (0072, live) diuji: titip 50, jual 40, sisa 8 → terjual 42, setoran Rp33.600, selisih 2, kas laci −33.600 `setoran_titipan`, laba per penitip Rp8.000 (modal titipan = harga setor, tak mengubah modal sendiri). Klien: `ConsignScreen`, `consign.mjs` (pratinjau lokal, 3 tes).
+- Batas: baseline setoran perlu online; titipan tak masuk nilai persediaan (laporan Fase 8 wajib mengecualikan `kind='titipan'`); retur jual titipan (MS-7.6) belum.
