@@ -15,6 +15,7 @@ import {
 import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
+import { useBackLayer } from './nav.js';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
@@ -429,6 +430,8 @@ function CustomersScreen({ member, onBack }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(null); // pelanggan terpilih
   const [form, setForm] = useState(null); // null | objek form
+  useBackLayer(!!sel, () => setSel(null)); // Back: detail -> daftar, bukan beranda
+  useBackLayer(!!form, () => setForm(null));
   const [stats, setStats] = useState(null);
   const [today, setToday] = useState([]);
   const [lists, setLists] = useState([]);
@@ -1857,6 +1860,19 @@ function App() {
   const [showPrinter, setShowPrinter] = useState(false);
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
+  // Back browser/HP menutup layar teratas satu langkah (nav.js), bukan loncat ke beranda.
+  useBackLayer(showDevices, () => setShowDevices(false));
+  useBackLayer(showMembers, () => setShowMembers(false));
+  useBackLayer(showProducts, () => setShowProducts(false));
+  useBackLayer(showCashier, () => setShowCashier(false));
+  useBackLayer(showReview, () => setShowReview(false));
+  useBackLayer(showNotif, () => setShowNotif(false));
+  useBackLayer(showCustomers, () => setShowCustomers(false));
+  useBackLayer(showKasbon, () => setShowKasbon(false));
+  useBackLayer(!!showStok, () => setShowStok(null));
+  useBackLayer(showQris, () => setShowQris(false));
+  useBackLayer(showPrinter, () => setShowPrinter(false));
+  useBackLayer(!!showLaci, () => setShowLaci(null));
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
     if (!active) { setStaleDrawer(false); return; }
     drawerState(active).then((d) => setStaleDrawer(d.drawer?.type === 'bersama' && drawerStale(d.session))).catch(() => {});
