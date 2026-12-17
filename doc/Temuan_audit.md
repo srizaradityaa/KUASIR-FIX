@@ -154,3 +154,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Server (0068-0070, live): Tukar isi → wadah kosong +1; Pinjam+deposit → baris deposit (uang titipan) masuk buku deposit pelanggan; tabung kembali → wadah +1; kulakan agen: wadah diserahkan → wadah −n; `container_report()` (penuh/kosong/dipinjam/total). Diuji live: TS-FTR-12 (penuh 9, kosong 6), TS-DEP-01, TS-FTR-14 (penuh +10, kosong −5).
 - Klien: tombol Tukar isi / Beli baru / Pinjam + deposit di baris kasir; kolom wadah di form produk isi ulang; "Wadah kosong diserahkan" di barang masuk; "Tabung kembali" di pelanggan; kartu wadah di layar Stok.
 - Batas: stok lokal wadah tidak digeser offline (server menurunkan); "dipinjam" = jumlah baris deposit (1 baris = 1 tabung); laporan omzet (Fase 8) wajib mengecualikan baris deposit (product null + refill_mode deposit); TS-FTR-13 (Beli baru) lewat harga isi+wadah di klien, belum diuji di browser.
+
+## Audit Fase 6 (MS-6.1..6.9)
+- Advisor keamanan: tidak ada RPC Fase 6 yang bisa dieksekusi anon. Temuan baru #43: `purchase_allocate` search_path mutable → diperbaiki (0071). Sisanya: RPC `authenticated` SECURITY DEFINER disengaja (JWT perangkat), leaked-password-protection (setelan dashboard), RLS tanpa policy pada tabel server-only (disengaja).
+- Invarian stok = Σ mutasi: 0 produk menyimpang. Semua uji live Fase 6 lulus (lihat catatan per milestone).
+- Terbuka (dibawa ke akhir): #34, #39, #33 sebagian, `member_touch_login` tanpa cek kepemilikan; belum ada uji browser/dua-HP.
