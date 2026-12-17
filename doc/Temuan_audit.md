@@ -159,3 +159,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Advisor keamanan: tidak ada RPC Fase 6 yang bisa dieksekusi anon. Temuan baru #43: `purchase_allocate` search_path mutable → diperbaiki (0071). Sisanya: RPC `authenticated` SECURITY DEFINER disengaja (JWT perangkat), leaked-password-protection (setelan dashboard), RLS tanpa policy pada tabel server-only (disengaja).
 - Invarian stok = Σ mutasi: 0 produk menyimpang. Semua uji live Fase 6 lulus (lihat catatan per milestone).
 - Terbuka (dibawa ke akhir): #34, #39, #33 sebagian, `member_touch_login` tanpa cek kepemilikan; belum ada uji browser/dua-HP.
+
+## Audit navigasi dan Cloudflare Pages (2026-12-17)
+- #44 (kritis): `auth.js` memanggil `supabase.rpc(...).catch(...)`; builder supabase-js 2.120 tak punya `.catch` → `TypeError` setelah PIN benar, login macet di layar PIN. Terbukti di Chromium; diperbaiki dengan `Promise.resolve(...)`.
+- #45: `sw.js` cache-first untuk `index.html` dan byte `sw.js` tak berubah antar-deploy → pengguna terjebak di versi lama. Diperbaiki: navigasi network-first, `CACHE` v4.
+- #46: Back browser tak bertahap (tak ada history stack) → `nav.js` + `useBackLayer`; diuji Chromium (Beranda→Pelanggan→Form, Back 1 langkah tiap kali, UI Kembali/Batal tidak merusak).
+- Cloudflare Pages `ribang`: GitHub KUASIR-FIX, branch `main`, root `apps/web`, build `npm install && npm run build`, output `dist`, deploy otomatis sukses; tanpa env var, tanpa domain kustom, tanpa `_headers`/`_redirects`. Rekomendasi: tambah `public/_headers` (CSP, X-Content-Type-Options, Referrer-Policy, `Cache-Control: no-cache` untuk `/sw.js` dan `/index.html`); preview deployment untuk semua cabang aktif.
+- #47: `seed.js` (anggota demo + PIN dikenal: Sri 2468 dst.) masih jalan di produksi; perangkat terpasang berisi anggota demo lokal sampai sinkron. Hapus saat sync_pull anggota nyata siap (MS-3.2 mengganti).

@@ -62,7 +62,7 @@ export async function attemptLogin(memberId, pin) {
   await setMeta('last_activity_at', new Date().toISOString());
   // MS-1.3 syarat lulus: device_members terisi saat anggota pertama masuk. Offline-tolerant:
   // gagal diam-diam (coba lagi login berikutnya) -- verifikasi PIN di atas sudah lokal/sah.
-  supabase.rpc('member_touch_login', { p_member_id: memberId }).catch(() => {});
+  Promise.resolve(supabase.rpc('member_touch_login', { p_member_id: memberId })).catch(() => {}); // builder supabase-js hanya punya then(), tak ada .catch
   return { ok: true, member };
 }
 
