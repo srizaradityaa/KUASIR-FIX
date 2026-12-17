@@ -2,10 +2,10 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
-import { listConsignors, upsertConsignor, receiveConsignment, consignmentOverview, consignmentReport, settleConsignment, canConsign } from './consign.js';
+import { canCashService, recordCashService, listConsignors, upsertConsignor, receiveConsignment, consignmentOverview, consignmentReport, settleConsignment, canConsign } from './consign.js';
 import { listProducts } from './products.js';
 import { listProviders, upsertProvider, topUpProvider, ppobOverview } from './ppob.js';
-import { settlementPreview } from '../../../packages/shared/consign.mjs';
+import { settlementPreview, cashServiceEffect } from '../../../packages/shared/consign.mjs';
 import { myDrawer, openSessionOf } from './drawer.js';
 import { kickSync } from './sync.js';
 const html = htm.bind(h);
@@ -83,4 +83,25 @@ export function PpobScreen({ member, onBack }) {
       <div>Saldo ${saldo(p.id) ? rp(saldo(p.id).balance) : '— (perlu online)'} ${saldo(p.id)?.low ? html`<b style="color:var(--danger-text)"> · saldo menipis</b>` : null}</div>
       <button onClick=${() => isi(p)}>Isi saldo</button></div>`)}
     ${local.length === 0 ? html`<p>Belum ada penyedia.</p>` : null}</main>`;
+}
+
+/** FR-PPB-02: tarik tunai / transfer tunai. Hanya anggota berizin `cash_service` (BR-PPB-08). */
+export function CashServiceScreen({ member, onBack }) {
+  const [f, setF] = useState({ type: 'tarik_tunai', principal: '', admin: '' });
+  if (!canCashService(member)) return html`<main><button onClick=${onBack}>← Kembali</button><p>Menu ini perlu izin.</p></main>`;
+  const P = Number(f.principal) || 0, A = Number(f.admin) || 0;
+  const ef = cashServiceEffect(f.type, P, A);
+  const simpan = async () => {
+    try {
+      const d = await myDrawer(member); const s = d ? await openSessionOf(d.id) : null;
+      await recordCashService(member, { type: f.type, principal: P, adminFee: A, sessionId: s?.id ?? null });
+      kickSync(); setF({ ...f, principal: '', admin: '' }); alert('Tercatat.');
+    } catch (e) { say(e); }
+  };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>Jasa tunai</h2>
+    <div style="display:flex;gap:8px">${[['tarik_tunai', 'Tarik tunai'], ['transfer_tunai', 'Transfer tunai']].map(([k, l]) => html`<button key=${k} class=${f.type === k ? 'primary' : ''} style="flex:1" onClick=${() => setF({ ...f, type: k })}>${l}</button>`)}</div>
+    <label>Nominal (Rp) <input type="number" min="1" inputmode="numeric" value=${f.principal} onInput=${(e) => setF({ ...f, principal: e.target.value })} /></label>
+    <label>Biaya admin (Rp) <input type="number" min="0" inputmode="numeric" value=${f.admin} onInput=${(e) => setF({ ...f, admin: e.target.value })} /></label>
+    ${P > 0 ? html`<p>Laci ${ef.laci >= 0 ? 'bertambah' : 'berkurang'} <b>${rp(Math.abs(ef.laci))}</b> · pendapatan lain ${rp(ef.pendapatan)} (bukan omzet)</p>` : null}
+    <button class="primary" disabled=${!(P > 0) || (f.type === 'tarik_tunai' && A > P)} onClick=${simpan}>Catat</button></main>`;
 }

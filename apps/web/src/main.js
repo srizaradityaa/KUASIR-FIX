@@ -19,7 +19,8 @@ import { useBackLayer } from './nav.js';
 import { ConsignScreen } from './consign_ui.js';
 import { listConsignors } from './consign.js';
 import { listProviders, ppobOverview } from './ppob.js';
-import { PpobScreen } from './consign_ui.js';
+import { PpobScreen, CashServiceScreen } from './consign_ui.js';
+import { canCashService } from './consign.js';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
@@ -1816,6 +1817,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('titipan')} style="min-height:auto">Titipan</button>
             <button class="outline-accent" onClick=${() => onOpenStok('ppob')} style="min-height:auto">PPOB</button>
+            ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')} style="min-height:auto">Jasa tunai</button>` : null}
             <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('utang')} style="min-height:auto">Utang supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('kulakan')} style="min-height:auto">Daftar kulakan</button>
@@ -2052,6 +2054,7 @@ function App() {
     return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
   }
 
+  if (showStok === 'jasatunai') return html`<${CashServiceScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'ppob') return html`<${PpobScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'titipan') return html`<${ConsignScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'masuk') return html`<${PurchaseScreen} member=${active} onBack=${() => setShowStok(null)} />`;

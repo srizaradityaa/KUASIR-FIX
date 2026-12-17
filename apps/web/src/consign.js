@@ -45,3 +45,12 @@ export async function settleConsignment(member, { consignorId, remaining, return
   if (paidFrom === 'laci' && !sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
   await enqueueOutbox({ kind: 'event', entity: 'consignment_settlement', data: { id: uuid7(), consignor_id: consignorId, counted_remaining: remaining, returned_qty: returned, paid_from: paidFrom, session_id: sessionId, member_id: member.id, occurred_at: new Date().toISOString() } });
 }
+
+export const canCashService = (m) => !m?.is_minor && (m?.role === 'pemilik' || !!m?.permissions?.cash_service); // BR-PPB-08
+/** FR-PPB-02: dicatat dari layar jasa sendiri (bukan keranjang). */
+export async function recordCashService(member, { type, principal, adminFee, sessionId }) {
+  if (!canCashService(member)) throw new Error('PERMISSION_REQUIRED: jasa tunai perlu izin');
+  if (!(principal > 0) || adminFee < 0) throw new Error('VALIDATION_FAILED: nominal tidak valid');
+  if (!sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
+  await enqueueOutbox({ kind: 'event', entity: 'cash_service', data: { id: uuid7(), type, principal, admin_fee: adminFee, session_id: sessionId, member_id: member.id, occurred_at: new Date().toISOString() } });
+}

@@ -8,3 +8,8 @@ export function settlementPreview(rows, remaining) {
   });
   return { lines, total: lines.reduce((a, l) => a + l.jumlah, 0), selisih: lines.reduce((a, l) => a + l.selisih, 0), valid: lines.every((l) => l.valid) };
 }
+
+/** MS-7.3 (BR-PPB-05/06): pengaruh ke laci; pendapatan = biaya admin (pendapatan lain, bukan omzet). */
+export function cashServiceEffect(type, principal, adminFee) {
+  return { laci: type === 'transfer_tunai' ? principal + adminFee : -(principal - adminFee), pendapatan: adminFee };
+}

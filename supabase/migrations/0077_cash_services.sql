@@ -1,0 +1,6 @@
+-- MS-7.3 (FR-PPB-02, BR-PPB-05..08). DOKUMENTASI: fungsi live di database adalah sumber kebenaran.
+-- apply_cash_service_event(p_toko, p_data): pemilik atau permissions.cash_service, bukan is_minor;
+--   type tarik_tunai|transfer_tunai; principal>0; admin_fee>=0; tarik: admin<=principal; session_id wajib (sesi laci di toko ini).
+-- sync_push entity 'cash_service' -> insert cash_services.
+-- session_cash_flow: + sum(transfer_tunai: principal+admin ; tarik_tunai: -(principal-admin)).
+-- Biaya admin = pendapatan lain, bukan omzet.

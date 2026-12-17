@@ -175,3 +175,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - #48: pembaruan master generik di `sync_push` tak membatasi kolom maupun toko: perangkat mana pun bisa mengubah `stock_qty`, saldo/utang, `members.role/permissions/pin_hash`, `toko_settings`, dan baris toko lain. Diperbaiki (0073/0074) dan diuji: stok 999 ditolak, nama produk toko lain tak berubah, peran tak berubah, baris baru tidak membawa stok/modal dari klien. Belum ada pembatasan per peran untuk edit master (pegawai masih boleh ubah harga produk): dibawa ke audit akhir.
 - Server PPOB diuji (TS-PPB-01): tagihan PLN Rp10.000 + admin Rp2.000 → saldo −Rp10.000, modal = nominal, laba Rp2.000; pulsa Rp12.000 (beli Rp10.200); isi Rp100.000 dari laci → kas −Rp100.000; saldo di bawah ambang → notifikasi; jasa/layanan tak mengubah stok; duplikasi ditolak.
 - Klien: layar PPOB, form produk layanan, kasir (nominal bebas + admin + nomor pelanggan + peringatan saldo menipis). Batas: validasi `unit_price = nominal + admin` hanya di klien; cetak nomor pelanggan di struk belum.
+
+## MS-7.3 Tarik dan transfer tunai
+- Server `0077_cash_services` live; uji: tarik 100.000 admin 5.000 + transfer 200.000 admin 5.000 → arus laci +110.000 (−95.000 + 205.000); pegawai tanpa izin dan anak (is_minor) ditolak.
+- Klien: layar "Jasa tunai" (hanya pemilik/izin `cash_service`), `cashServiceEffect` + tes TS-PPB-02.
+- shortcut: saldo laci lokal (`drawer.js sessionCash`) belum memuat jasa tunai; server yang berwenang, upgrade saat MS-7.4 buku kas.

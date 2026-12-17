@@ -14,3 +14,8 @@ test('sisa melebihi masuk tidak valid; sisa awal ikut dihitung', () => {
   assert.equal(settlementPreview([{ product_id: 'a', nama: 'A', consign_price: 100, start_qty: 0, received: 5, sold_recorded: 0 }], { a: 9 }).valid, false);
   assert.equal(settlementPreview([{ product_id: 'a', nama: 'A', consign_price: 100, start_qty: 4, received: 6, sold_recorded: 0 }], { a: 3 }).lines[0].terjual, 7);
 });
+import { cashServiceEffect } from './consign.mjs';
+test('TS-PPB-02: tarik 100.000 admin 5.000 -> laci -95.000; transfer 200.000 admin 5.000 -> laci +205.000', () => {
+  assert.deepEqual(cashServiceEffect('tarik_tunai', 100000, 5000), { laci: -95000, pendapatan: 5000 });
+  assert.deepEqual(cashServiceEffect('transfer_tunai', 200000, 5000), { laci: 205000, pendapatan: 5000 });
+});
