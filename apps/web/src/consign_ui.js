@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { listConsignors, upsertConsignor, receiveConsignment, consignmentOverview, consignmentReport, settleConsignment, canConsign } from './consign.js';
 import { listProducts } from './products.js';
+import { listProviders, upsertProvider, topUpProvider, ppobOverview } from './ppob.js';
 import { settlementPreview } from '../../../packages/shared/consign.mjs';
 import { myDrawer, openSessionOf } from './drawer.js';
 import { kickSync } from './sync.js';
@@ -56,4 +57,30 @@ export function ConsignScreen({ member, onBack }) {
     <h3>Laporan per penitip</h3>
     ${rep.length === 0 ? html`<p>Belum ada data (atau perlu online).</p>` : html`<table style="width:100%"><tr><th>Penitip</th><th>Masuk</th><th>Terjual</th><th>Sisa</th><th>Setoran</th><th>Laba</th></tr>
       ${rep.map((r) => html`<tr><td>${r.nama}</td><td>${r.masuk}</td><td>${r.terjual}</td><td>${r.sisa}</td><td>${rp(r.setoran)}</td><td>${rp(r.laba)}</td></tr>`)}</table>`}</main>`;
+}
+
+/** FR-PPB-01 AC4/AC5: penyedia, saldo, isi saldo dari laci / luar laci. */
+export function PpobScreen({ member, onBack }) {
+  const [ov, setOv] = useState([]);
+  const [local, setLocal] = useState([]);
+  const load = async () => { setLocal(await listProviders()); try { setOv(await ppobOverview()); } catch { /* offline */ } };
+  useEffect(() => { load(); }, []);
+  if (!canConsign(member)) return html`<main><button onClick=${onBack}>← Kembali</button><p>Menu PPOB perlu izin pemilik.</p></main>`;
+  const saldo = (id) => ov.find((x) => x.id === id);
+  const tambah = async () => { const nama = prompt('Nama penyedia (mis. Agen A):'); if (!nama) return; const th = prompt('Ambang saldo rendah (Rp, boleh kosong):', ''); try { await upsertProvider(member, { nama, low_balance_threshold: th ? Number(th) : null }); kickSync(); await load(); } catch (e) { say(e); } };
+  const isi = async (p) => {
+    const amount = Number(prompt(`Isi saldo ${p.nama} (Rp):`)); if (!(amount > 0)) return;
+    const fromDrawer = confirm('Diambil dari laci? (Batal = dari luar laci)');
+    try {
+      let sessionId = null;
+      if (fromDrawer) { const d = await myDrawer(member); sessionId = d ? (await openSessionOf(d.id))?.id ?? null : null; }
+      await topUpProvider(member, { providerId: p.id, amount, fromDrawer, sessionId }); kickSync(); setTimeout(load, 1500);
+    } catch (e) { say(e); }
+  };
+  return html`<main><button onClick=${onBack}>← Kembali</button><h2>PPOB</h2>
+    <button onClick=${tambah}>+ Penyedia</button>
+    ${local.map((p) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>${p.nama}</strong>
+      <div>Saldo ${saldo(p.id) ? rp(saldo(p.id).balance) : '— (perlu online)'} ${saldo(p.id)?.low ? html`<b style="color:var(--danger-text)"> · saldo menipis</b>` : null}</div>
+      <button onClick=${() => isi(p)}>Isi saldo</button></div>`)}
+    ${local.length === 0 ? html`<p>Belum ada penyedia.</p>` : null}</main>`;
 }

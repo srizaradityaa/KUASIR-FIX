@@ -1,0 +1,8 @@
+-- Dokumentasi migrasi yang SUDAH diterapkan langsung (0073-0076).
+-- 0073/0074 (temuan #48 kritis): sync_push master generik: kolom turunan/sensitif ditolak (stock_qty, current_cost_c100,
+--   saldo/utang, balance, ...), members/devices/toko_settings dikeluarkan dari jalur generik, dan baris harus milik toko perangkat
+--   (master_row_in_toko). Insert '*' tetap membawa id.
+-- 0075 (MS-7.2): apply_ppob_ledger_event (isi/jual/koreksi; isi dari laci -> cash_entries 'isi_ppob'; saldo rendah -> notifikasi),
+--   ppob_overview; apply_sale_event: jasa/layanan tanpa stok, modal layanan (nominal bebas = nominal), ppob_ref/amount/admin_fee.
+-- 0076: modal layanan nominal tetap dari product_units.cost_price_c100.
+-- Sumber kebenaran: fungsi live.

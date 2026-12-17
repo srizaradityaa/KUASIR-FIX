@@ -170,3 +170,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 ### MS-7.1 Barang titipan (selesai)
 - Server (0072, live) diuji: titip 50, jual 40, sisa 8 → terjual 42, setoran Rp33.600, selisih 2, kas laci −33.600 `setoran_titipan`, laba per penitip Rp8.000 (modal titipan = harga setor, tak mengubah modal sendiri). Klien: `ConsignScreen`, `consign.mjs` (pratinjau lokal, 3 tes).
 - Batas: baseline setoran perlu online; titipan tak masuk nilai persediaan (laporan Fase 8 wajib mengecualikan `kind='titipan'`); retur jual titipan (MS-7.6) belum.
+
+### MS-7.2 PPOB dan jasa (selesai) + temuan #48 (kritis)
+- #48: pembaruan master generik di `sync_push` tak membatasi kolom maupun toko: perangkat mana pun bisa mengubah `stock_qty`, saldo/utang, `members.role/permissions/pin_hash`, `toko_settings`, dan baris toko lain. Diperbaiki (0073/0074) dan diuji: stok 999 ditolak, nama produk toko lain tak berubah, peran tak berubah, baris baru tidak membawa stok/modal dari klien. Belum ada pembatasan per peran untuk edit master (pegawai masih boleh ubah harga produk): dibawa ke audit akhir.
+- Server PPOB diuji (TS-PPB-01): tagihan PLN Rp10.000 + admin Rp2.000 → saldo −Rp10.000, modal = nominal, laba Rp2.000; pulsa Rp12.000 (beli Rp10.200); isi Rp100.000 dari laci → kas −Rp100.000; saldo di bawah ambang → notifikasi; jasa/layanan tak mengubah stok; duplikasi ditolak.
+- Klien: layar PPOB, form produk layanan, kasir (nominal bebas + admin + nomor pelanggan + peringatan saldo menipis). Batas: validasi `unit_price = nominal + admin` hanya di klien; cetak nomor pelanggan di struk belum.

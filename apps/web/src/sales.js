@@ -2,6 +2,7 @@
 // harga snapshot. Pembayaran lengkap (tunai/QRIS/transfer/kasbon/campuran, kembalian) ada di
 // Fase 5 (FR-BYR); di sini transaksi diselesaikan dgn UANG PAS saja (syarat lulus MS-2.6).
 import { db, enqueueOutbox, getMeta, setMeta, detectClockJump } from './db.js';
+import { queueServiceSales } from './ppob.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
 import { composePay, composeNonCash, taxIncluded } from '../../../packages/shared/kembalian.mjs';
@@ -84,12 +85,13 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
         unit_price: row.unit_price, price_source: SOURCE_CODE[row.price_source] ?? 'manual',
         discount: row.discount_c || 0, line_total, note: row.note || null,
         is_receh_swap: !!row.is_receh_swap, refill_mode: row.refill_mode ?? null, container_product_id: row.container_product_id ?? null,
+        ppob_ref: row.ppob_ref ?? null, ppob_amount: row.ppob_amount ?? null, ppob_admin_fee: row.ppob_admin_fee ?? null,
         approver_id: row.approver_id || null, // Temuan #15: jejak audit override harga/diskon (BR-TRX-10)
       });
       // Mutasi stok lokal (turunan, dikoreksi server saat sinkron) -- item bebas tak kurangi stok (BR-TRX-09).
       if (!row.is_free && row.product_id && !pay?.asOrder) { // BR-TRX-08: pesanan belum mengurangi stok
         const product = await db.master_products.get(row.product_id);
-        if (product) {
+        if (product && !['jasa', 'layanan'].includes(product.kind)) {
           product.stock_qty = (product.stock_qty ?? 0) - qty_base;
           product.needs_check = product.stock_qty < 0;
           await db.master_products.put(product);
@@ -138,6 +140,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
     // MS-3.1: sync_push (0014/0032) mengharap SATU kejadian 'sale' berisi items/payments
     // bersarang (bukan 3 baris terpisah) -- bentuk ini harus sama persis dgn yg dibaca server.
     await enqueueOutbox({ kind: 'event', entity: 'sale', data: { ...sale, items, payments: paymentRows, adjustments, kasbon_paid_cash: st.kasbonPay } });
+    if (!pay?.asOrder) await queueServiceSales(member, items); // FR-PPB-01: saldo penyedia berkurang (server hitung dari harga beli)
     // MS-5.4: utang / pakai saldo / bayar kasbon lama = kejadian buku pelanggan ber-sale_id (diproses server per kejadian).
     if (pay?.customerId) {
       const led = [];

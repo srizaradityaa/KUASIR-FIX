@@ -18,6 +18,8 @@ import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packa
 import { useBackLayer } from './nav.js';
 import { ConsignScreen } from './consign_ui.js';
 import { listConsignors } from './consign.js';
+import { listProviders, ppobOverview } from './ppob.js';
+import { PpobScreen } from './consign_ui.js';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
@@ -870,7 +872,8 @@ function emptyProduct() {
 function ProductsScreen({ member, onBack }) {
   const [products, setProducts] = useState([]);
   const [consignors, setConsignors] = useState([]);
-  useEffect(() => { listConsignors().then(setConsignors); }, []);
+  const [providers, setProviders] = useState([]);
+  useEffect(() => { listConsignors().then(setConsignors); listProviders().then(setProviders); }, []);
   const [categories, setCategories] = useState([]);
   const [prices, setPrices] = useState({}); // product_id -> harga satuan dasar
   const [allUnits, setAllUnits] = useState({}); // product_id -> satuan[] (utk formatStock)
@@ -925,7 +928,7 @@ function ProductsScreen({ member, onBack }) {
   const openEdit = async (p) => {
     const unit = await db.master_product_units.where('product_id').equals(p.id).first();
     const bcs = await db.master_product_barcodes.where('product_id').equals(p.id).toArray();
-    setEdit({ ...p, price: unit?.price ?? 0, min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '',
+    setEdit({ ...p, price: unit?.price ?? 0, cost_rp: unit?.cost_price_c100 != null ? unit.cost_price_c100 / 100 : '', min_stock: p.min_stock ?? '', target_stock: p.target_stock ?? '',
       tags: (p.tags ?? []).join(', '), barcodes: bcs.map((b) => b.barcode).join(', ') });
     setUnits(p.id ? await listProductUnits(p.id) : []);
     setNewUnit({ nama: '', factor: '', price: '' });
@@ -998,6 +1001,11 @@ function ProductsScreen({ member, onBack }) {
           <label style="display:block">Barang wadah kosong<br/><select value=${edit.container_product_id ?? ''} onChange=${(e) => setEdit({ ...edit, container_product_id: e.target.value })}><option value="">pilih…</option>${products.filter((p) => p.kind === 'wadah').map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
           <label style="display:block">Harga wadah (Beli baru)<br/><input type="number" min="0" value=${edit.container_price ?? ''} onInput=${(e) => setEdit({ ...edit, container_price: e.target.value })} /></label>
           <label style="display:block">Deposit wadah (Pinjam)<br/><input type="number" min="0" value=${edit.deposit_price ?? ''} onInput=${(e) => setEdit({ ...edit, deposit_price: e.target.value })} /></label></div>` : null}
+        ${edit.kind === 'layanan' ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px"><strong>Layanan PPOB (BR-PPB-01)</strong>
+          <label style="display:block">Penyedia (saldo)<br/><select value=${edit.ppob_provider_id ?? ''} onChange=${(e) => setEdit({ ...edit, ppob_provider_id: e.target.value })}><option value="">pilih…</option>${providers.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
+          <label style="display:block"><input type="checkbox" checked=${edit.open_amount != null} onChange=${(e) => setEdit({ ...edit, open_amount: e.target.checked ? 0 : null })} /> Nominal bebas (tagihan; harga beli = nominal)</label>
+          ${edit.open_amount != null ? html`<label style="display:block">Biaya admin toko bawaan (Rp)<br/><input type="number" min="0" value=${edit.admin_fee ?? ''} onInput=${(e) => setEdit({ ...edit, admin_fee: e.target.value })} /></label>`
+            : html`<label style="display:block">Harga beli (Rp)<br/><input type="number" min="0" value=${edit.cost_rp ?? ''} onInput=${(e) => setEdit({ ...edit, cost_rp: e.target.value })} /></label>`}</div>` : null}
         ${edit.kind === 'titipan' ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px"><strong>Barang titipan (BR-TTP-01)</strong>
           <label style="display:block">Penitip<br/><select value=${edit.consignor_id ?? ''} onChange=${(e) => setEdit({ ...edit, consignor_id: e.target.value })}><option value="">pilih…</option>${consignors.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
           <label style="display:block">Harga setor per satuan dasar<br/><input type="number" min="0" value=${edit.consign_price ?? ''} onInput=${(e) => setEdit({ ...edit, consign_price: e.target.value })} /></label></div>` : null}
@@ -1358,15 +1366,29 @@ function CashierScreen({ member, onBack }) {
     if (!unit) { alert('Produk belum punya satuan. Lengkapi di layar Produk.'); return; }
     // Temuan #20: dulu gerbang ini dilewati total utk produk timbang (`!product.is_weighed`),
     // padahal BR-STK-02 tak mengecualikan produk timbang dari status allow_negative_stock.
-    if ((product.stock_qty ?? 0) <= 0) {
+    if ((product.stock_qty ?? 0) <= 0 && !['jasa', 'layanan'].includes(product.kind)) { // jasa/PPOB tanpa stok (BR-PPB-07)
       const allowNegative = (await getMeta('allow_negative_stock')) ?? true; // BR-STK-02, bawaan diizinkan
       if (!allowNegative && !(await requestApproval(member, 'adjust_stock', 'Jual barang stok 0'))) return;
     }
+    let ppob = {};
+    if (product.kind === 'layanan' && product.ppob_provider_id) { // FR-PPB-01 AC2/AC3/AC5
+      if (product.open_amount != null) {
+        const nominal = Number(prompt(`Nominal ${product.nama} (Rp):`, product.open_amount || ''));
+        if (!(nominal > 0)) return;
+        const admin = Number(prompt('Biaya admin toko (Rp):', product.admin_fee ?? 0));
+        if (!Number.isFinite(admin) || admin < 0) return;
+        ppob = { ppob_amount: nominal, ppob_admin_fee: admin, fixedPrice: nominal + admin };
+      }
+      const ref = prompt('Nomor pelanggan / token (boleh kosong):', '');
+      if (ref) ppob.ppob_ref = ref.trim();
+      ppobOverview().then((ov) => { const pv = ov.find((x) => x.id === product.ppob_provider_id); if (pv?.low) alert(`Saldo PPOB ${pv.nama} menipis (Rp${pv.balance.toLocaleString('id-ID')}). Isi saldo segera.`); }).catch(() => {});
+    }
     const { price, source } = await computePrice(unit.id, qty);
     setCart((c) => [...c, {
+      ...(ppob.ppob_amount != null || ppob.ppob_ref ? { ppob_ref: ppob.ppob_ref ?? null, ppob_amount: ppob.ppob_amount ?? null, ppob_admin_fee: ppob.ppob_admin_fee ?? null } : {}),
       id: uuid7(), product_id: product.id, unit_id: unit.id, nama: product.nama, unit_nama: unit.nama,
       is_weighed: !!product.is_weighed, weigh_step: product.weigh_step || 250, qty,
-      unit_price: price ?? unit.price, price_source: source ?? 'Eceran', discount_c: 0, note: '', is_free: false,
+      unit_price: ppob.fixedPrice ?? price ?? unit.price, price_source: ppob.fixedPrice ? 'Manual' : (source ?? 'Eceran'), discount_c: 0, note: '', is_free: false,
       ...(product.kind === 'isi_ulang' && product.container_product_id ? { refill_mode: 'tukar', refill: { base_price: price ?? unit.price, container_price: product.container_price ?? 0, deposit_price: product.deposit_price ?? 0, container_product_id: product.container_product_id } } : {}),
     }]);
   };
@@ -1793,6 +1815,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             <button class="outline-accent" onClick=${() => onOpenStok('masuk')} style="min-height:auto">Barang masuk</button>
             <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('titipan')} style="min-height:auto">Titipan</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('ppob')} style="min-height:auto">PPOB</button>
             <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('utang')} style="min-height:auto">Utang supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('kulakan')} style="min-height:auto">Daftar kulakan</button>
@@ -2029,6 +2052,7 @@ function App() {
     return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
   }
 
+  if (showStok === 'ppob') return html`<${PpobScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'titipan') return html`<${ConsignScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'masuk') return html`<${PurchaseScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'opname') return html`<${OpnameScreen} member=${active} onBack=${() => setShowStok(null)} />`;

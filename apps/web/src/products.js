@@ -102,6 +102,9 @@ export async function upsertProduct(member, target) {
     is_receh_item: !!target.is_receh_item,
     track_expiry: !!target.track_expiry,
     container_product_id: target.kind === 'isi_ulang' ? (target.container_product_id || null) : null, // FR-ISI-01
+    ppob_provider_id: target.kind === 'layanan' ? (target.ppob_provider_id || null) : null, // FR-PPB-01
+    open_amount: target.kind === 'layanan' && target.open_amount != null ? Number(target.open_amount) || 0 : null, // non-null = nominal bebas
+    admin_fee: target.kind === 'layanan' ? Number(target.admin_fee) || 0 : null,
     consignor_id: target.kind === 'titipan' ? (target.consignor_id || null) : null, // FR-TTP-01
     consign_price: target.kind === 'titipan' ? Number(target.consign_price) || 0 : null,
     container_price: target.kind === 'isi_ulang' ? Number(target.container_price) || 0 : null,
@@ -121,7 +124,7 @@ export async function upsertProduct(member, target) {
   const unitId = existing ? (await db.master_product_units.where('product_id').equals(id).first())?.id ?? uuid7() : uuid7();
   const unitRow = {
     id: unitId, product_id: id, nama: row.base_unit, factor: 1,
-    price: target.price ?? 0, cost_price_c100: null, is_default: true, is_purchase_unit: true,
+    price: target.price ?? 0, cost_price_c100: target.kind === 'layanan' && target.open_amount == null && target.cost_rp !== '' && target.cost_rp != null ? Math.round(Number(target.cost_rp) * 100) : null, is_default: true, is_purchase_unit: true,
   };
   await db.master_product_units.put(unitRow);
   await queueMaster('product_units', unitRow, member?.id);
