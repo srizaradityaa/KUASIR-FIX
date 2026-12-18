@@ -211,3 +211,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Uji live (rollback, TS-PMK-01 serupa AC1): laba 3.000.000, utang 800.000, kulakan 70.000, diambil 500.000 → aman 1.630.000 (rumus cocok), konsumsi 99.999 tidak mengurangi, modal bulan ini 2.400.001.
 - Klien: kartu "Aman diambil" di Uang pribadi, pembanding kas laci & kasbon, keterangan "Sebagian untung ada di kasbon…", peringatan pengambilan > laba, grafik modal 12 bulan.
 - shortcut: peringatan di layar "Hari ini" menunggu MS-8.1; modal usaha tak memasukkan laba sebelum bulan pertama data (mulai dari 0 12 bulan lalu); 12 panggilan laporan per buka (cukup utk toko kecil, upgrade: agregat bulanan).
+
+## Audit Fase 7 (MS-7.1..7.8)
+- Advisors keamanan: tak ada temuan baru (RPC device-JWT memang `authenticated`; hanya `health_ping`/`verify_member_pin` terbuka ke anon, tidak berubah dari audit lama; `owner_entries` RLS tanpa policy = disengaja).
+- Invarian live: pindah laci tak seimbang 0; stok ≠ Σ mutasi 0; kasbon ≠ Σ ledger 0; operasional tanpa kategori 0.
+- Tak ada perbaikan baru. Bawaan terbuka (lihat shortcut per milestone): peringatan "Hari ini" & rekap pemilik → MS-8.1; retur tak membalik wadah/titipan/PPOB; saldo laci lokal belum memuat jasa tunai.
