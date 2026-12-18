@@ -7,6 +7,7 @@
 import { db, enqueueOutbox, getMeta, setMeta } from './db.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { supabase } from './supabase.js';
+import { newStoreBarcode } from '../../../packages/shared/label.mjs';
 import { resolvePrice, activePromoFor } from '../../../packages/shared/pricing.mjs';
 
 async function getTokoId() {
@@ -27,6 +28,12 @@ function hasPerm(member, key) {
 // sama dan keduanya tetap tersimpan (AC1). Kolom turunan/server-only tak pernah dikirim (AC2,
 // "kolom turunan tak dapat diubah klien").
 const MASTER_SKIP_FIELDS = new Set(['id', 'toko_id', 'change_seq', 'updated_at', 'stock_qty', 'current_cost_c100', 'needs_check']);
+
+/** BR-HRG-08: catat perubahan harga jual (lokal). source: manual|massal|impor. */
+export async function logPrice({ product_id, unit_id, tier_id = null, old, neu, source = 'manual', batch_id = null, member_id = null }) {
+  if (old === neu) return;
+  await db.price_log.put({ id: uuid7(), product_id, unit_id, tier_id, old_price: old, new_price: neu, source, batch_id, member_id, occurred_at: new Date().toISOString() });
+}
 
 export async function queueMaster(entity, row, memberId = null, oldRow = null) {
   const occurred_at = new Date().toISOString();
@@ -126,8 +133,10 @@ export async function upsertProduct(member, target) {
     id: unitId, product_id: id, nama: row.base_unit, factor: 1,
     price: target.price ?? 0, cost_price_c100: target.kind === 'layanan' && target.open_amount == null && target.cost_rp !== '' && target.cost_rp != null ? Math.round(Number(target.cost_rp) * 100) : null, is_default: true, is_purchase_unit: true,
   };
+  const prevUnit = await db.master_product_units.get(unitId);
   await db.master_product_units.put(unitRow);
   await queueMaster('product_units', unitRow, member?.id);
+  if (prevUnit) await logPrice({ product_id: id, unit_id: unitId, old: prevUnit.price, neu: unitRow.price, member_id: member?.id });
 
   // Barcode: ganti seluruh set dgn yg dikirim (sederhana, cukup utk AC1/AC2 MS-2.1).
   await db.master_product_barcodes.where('product_id').equals(id).delete();
@@ -189,6 +198,8 @@ export async function upsertProductUnit(member, productId, target) {
     price: Number(target.price) || 0, cost_price_c100: target.cost_price_c100 ?? null,
     is_default: !!target.is_default, is_purchase_unit: !!target.is_purchase_unit,
   };
+  const prev = await db.master_product_units.get(id);
+  if (prev) await logPrice({ product_id: productId, unit_id: id, old: prev.price, neu: row.price, member_id: member?.id });
   if (row.is_default) {
     // Hanya satu satuan default per produk (satuan dasar, factor 1).
     const others = await listProductUnits(productId);
@@ -331,4 +342,18 @@ export async function recordUnmetRequest(member, { nama, est_price = null }) {
   await db.unmet_request_events.put(ev);
   await enqueueOutbox({ kind: 'event', entity: 'unmet_request_events', data: { ...ev, request: { nama, est_price } } });
   return row;
+}
+
+/** FR-PRD-07 AC1: barcode toko EAN-13 untuk barang tanpa barcode (BR-PRD-02). shortcut: acak (bukan urutan server), bentrok ditolak server unik(toko,barcode) -> Perlu perhatian. */
+export async function addStoreBarcode(member, productId, prefix = '2001') {
+  if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
+  const units = await listProductUnits(productId);
+  const unit = units.find((u) => u.is_default) ?? units[0];
+  if (!unit) throw new Error('VALIDATION_FAILED: produk belum punya satuan');
+  const barcode = newStoreBarcode(prefix, new Set((await db.master_product_barcodes.toArray()).map((b) => b.barcode)));
+  const row = { id: uuid7(), barcode, toko_id: await getTokoId(), unit_id: unit.id, product_id: productId, is_store_generated: true };
+  await db.master_product_barcodes.put(row);
+  const { product_id: _skip, ...synced } = row;
+  await queueMaster('product_barcodes', synced, member?.id);
+  return barcode;
 }

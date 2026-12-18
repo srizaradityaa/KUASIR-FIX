@@ -1,0 +1,2 @@
+-- MS-9.3 (FR-PRD-06 AC1): riwayat harga beli (cost_history) untuk perangkat: RPC cost_history_list(p_member, p_product),
+-- wajib izin see_cost_profit, hanya produk milik toko perangkat. DOKUMENTASI; fungsi live adalah sumber kebenaran.

@@ -53,6 +53,11 @@ db.version(8).stores({
   master_consignors: 'id, toko_id', // MS-7.1: penitip barang titipan
 });
 
+db.version(9).stores({
+  price_log: 'id, product_id, unit_id', // MS-9.2/9.3: riwayat harga jual (lokal per perangkat)
+  price_batches: 'id', // MS-9.2: batch harga massal (batal 24 jam, lokal)
+});
+
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */
 export async function requestPersistentStorage() {
   if (navigator.storage?.persist) {

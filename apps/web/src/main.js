@@ -25,7 +25,7 @@ import { canCashService } from './consign.js';
 import { CashBookScreen, ProfitLossScreen, HistoryScreen, OwnerScreen } from './cash_ui.js';
 import { UnmetForm, UnmetScreen } from './unmet_ui.js';
 import { PriceCheckScreen } from './pricecheck_ui.js';
-import { ImportScreen, exportProducts } from './products_tools_ui.js';
+import { ImportScreen, exportProducts, BulkPriceScreen, LabelScreen, PriceInsight, PriceHistory } from './products_tools_ui.js';
 import { TodayScreen, ReportDetailScreen, TargetsScreen } from './report_ui.js';
 import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
@@ -895,6 +895,8 @@ function emptyProduct() {
 function ProductsScreen({ member, onBack, prefill }) {
   const [products, setProducts] = useState([]);
   const [showImport, setShowImport] = useState(false);
+  const [tool, setTool] = useState(null); // 'harga' | 'label'
+  const [labelIds, setLabelIds] = useState([]);
   useEffect(() => { if (prefill) { setEdit({ ...emptyProduct(), nama: prefill }); setUnits([]); setPricingUnit(null); } }, []);
   const [consignors, setConsignors] = useState([]);
   const [providers, setProviders] = useState([]);
@@ -938,6 +940,8 @@ function ProductsScreen({ member, onBack, prefill }) {
 
   const save = async () => {
     try {
+      const cost = edit.current_cost_c100 ? Math.round(edit.current_cost_c100 / 100) : 0;
+      if (cost && Number(edit.price) < cost && !confirm(`Harga jual di bawah modal (Rp${cost.toLocaleString('id-ID')}). Tetap simpan?`)) return;
       await upsertProduct(member, {
         ...edit,
         barcodes: edit.barcodes.split(',').map((s) => s.trim()).filter(Boolean),
@@ -1004,6 +1008,8 @@ function ProductsScreen({ member, onBack, prefill }) {
     try { await setArchived(member, p.id, !p.archived_at); await refresh(); } catch (e) { setMsg(e.message); }
   };
 
+  if (tool === 'harga') return html`<${BulkPriceScreen} member=${member} onBack=${() => { setTool(null); refresh(); }} onLabels=${(ids) => { setLabelIds(ids); setTool('label'); }} />`;
+  if (tool === 'label') return html`<${LabelScreen} member=${member} preset=${labelIds} onBack=${() => { setTool(null); setLabelIds([]); }} />`;
   if (showImport) return html`<${ImportScreen} member=${member} onBack=${() => { setShowImport(false); refresh?.(); }} />`;
   if (edit) {
     return html`
@@ -1063,6 +1069,8 @@ function ProductsScreen({ member, onBack, prefill }) {
           <input value=${edit.base_unit} onInput=${(e) => setEdit({ ...edit, base_unit: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Harga jual<br/>
           <input type="number" value=${edit.price} onInput=${(e) => setEdit({ ...edit, price: e.target.value })} /></label>
+        <${PriceInsight} product=${edit} price=${edit.price} onUse=${(v) => setEdit({ ...edit, price: v })} />
+        ${edit.id ? html`<${PriceHistory} member=${member} product=${edit} />` : null}
         <label style="display:block;margin-top:8px">
           <input type="checkbox" checked=${!!edit.is_weighed} onChange=${(e) => setEdit({ ...edit, is_weighed: e.target.checked })} /> Produk timbang
         </label>
@@ -1136,7 +1144,7 @@ function ProductsScreen({ member, onBack, prefill }) {
     <div style="padding:16px;max-width:720px;margin:0 auto">
       <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
       <h2>Produk</h2>
-      ${canManage ? html`<button onClick=${() => setShowImport(true)}>Impor</button> <button onClick=${exportProducts}>Ekspor</button>` : null}
+      ${canManage ? html`<button onClick=${() => setShowImport(true)}>Impor</button> <button onClick=${exportProducts}>Ekspor</button> <button onClick=${() => setTool('harga')}>Harga massal</button> <button onClick=${() => setTool('label')}>Label rak</button>` : null}
       ${canManage ? html`<button class="primary" onClick=${() => { setEdit(emptyProduct()); setUnits([]); setPricingUnit(null); }}>Tambah produk</button>` : null}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
         <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => setFilter('all')}>Semua</button>
