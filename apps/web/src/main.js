@@ -35,7 +35,7 @@ import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/sha
 import { waLink } from '../../../packages/shared/phone.mjs';
 import { receiptLines } from '../../../packages/shared/receipt.mjs';
 import { receiptFor, getTpl, saveTpl, printBle, printBrowser, receiptWaLink } from './print.js';
-import { subscribePush, pushSupported, listNotifications } from './push.js';
+import { subscribePush, pushSupported, listNotifications, notifPrefs } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
 import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
 import { isWeakPin } from '../../../packages/shared/pin.mjs';
@@ -626,7 +626,20 @@ function PrinterScreen({ member, onBack }) {
 }
 
 /** MS-4.4 (NFR-SEC-10): detail notifikasi baru terbuka setelah anggota berwenang memasukkan PIN. */
-const NOTIF_LABEL = { selisih_laci: 'Selisih laci', catatan_tertunda: 'Catatan perlu perhatian', rekonsiliasi_qris: 'Selisih rekonsiliasi QRIS' };
+const NOTIF_LABEL = { selisih_laci: 'Selisih laci', catatan_tertunda: 'Catatan perlu perhatian', rekonsiliasi_qris: 'Selisih rekonsiliasi QRIS', transaksi_besar: 'Transaksi besar', kasbon_baru: 'Kasbon baru', batal_retur: 'Pembatalan / retur', stok_menipis: 'Stok menipis', kedaluwarsa: 'Kedaluwarsa dekat', kasbon_jatuh_tempo: 'Kasbon jatuh tempo', utang_supplier: 'Utang supplier jatuh tempo', saldo_ppob: 'Saldo PPOB rendah', ringkasan_harian: 'Ringkasan harian' };
+/** FR-NTF-01 AC2/AC3: nyalakan/matikan tiap jenis (BR-NTF-02), ambang transaksi besar, jam ringkasan harian. */
+function NotifPrefsPanel({ member }) {
+  const [p, setP] = useState(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { notifPrefs(member.id).then(setP).catch((e) => setMsg(e.message)); }, []);
+  const save = async (next) => { setP(next); try { await notifPrefs(member.id, next); setMsg('Tersimpan.'); } catch (e) { setMsg(e.message); } };
+  if (!p) return html`<p>${msg || 'Memuat pengaturan…'}</p>`;
+  return html`<details><summary>Pengaturan jenis notifikasi</summary>
+    ${Object.entries(NOTIF_LABEL).map(([k, l]) => html`<label key=${k} style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked=${p.prefs[k] !== false} onChange=${(e) => save({ ...p, prefs: { ...p.prefs, [k]: e.target.checked } })} /> ${l}</label>`)}
+    <label>Ambang transaksi besar (Rp) <input type="number" min="0" value=${p.threshold} onChange=${(e) => save({ ...p, threshold: Number(e.target.value) })} /></label>
+    <label>Jam ringkasan harian <input type="number" min="0" max="23" value=${p.hour} onChange=${(e) => save({ ...p, hour: Number(e.target.value) })} /></label>
+    ${msg ? html`<p role="status">${msg}</p>` : null}</details>`;
+}
 function NotifScreen({ member, onBack }) {
   const [list, setList] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -636,7 +649,7 @@ function NotifScreen({ member, onBack }) {
     if (n.type === 'selisih_laci') return `${d.drawer ?? 'Laci'}: selisih ${rp(d.selisih ?? 0)}`;
     if (n.type === 'catatan_tertunda') return d.message ?? d.entity ?? '';
     if (n.type === 'rekonsiliasi_qris') return `${d.business_date ?? ''}: selisih ${rp(d.difference ?? 0)}`;
-    return '';
+    return d.info ?? '';
   };
   const open = async () => {
     const pin = prompt(`PIN ${member.nama} untuk membuka notifikasi:`);
@@ -653,6 +666,7 @@ function NotifScreen({ member, onBack }) {
     <h2>Notifikasi</h2>
     ${msg ? html`<p role="status">${msg}</p>` : null}
     ${pushSupported() ? html`<button onClick=${enable}>Aktifkan notifikasi di perangkat ini</button>` : html`<p>Perangkat ini belum mendukung notifikasi.</p>`}
+    <${NotifPrefsPanel} member=${member} />
     <button onClick=${open}>Buka notifikasi (PIN)</button>
     ${list ? (list.length ? list.map((n) => html`<div class="card" key=${n.id}>
       <b>${NOTIF_LABEL[n.type] ?? n.type}</b> <small>${new Date(n.created_at).toLocaleString('id-ID')}</small>

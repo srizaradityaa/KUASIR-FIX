@@ -251,3 +251,11 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - shortcut: kunci hanya lokal; kolom `devices.locked_mode` di server belum dipakai (hapus data lokal = lepas kunci); sinkronkan bila perlu pengerasan Fase 10.
 - shortcut: "layar pelanggan menampilkan keranjang" (demo) belum ada; cek harga tidak memperlihatkan harga khusus per pelanggan (hanya jumlahnya, tipe daftar harga tampil).
 - Belum diuji di browser (hanya build + tes murni).
+
+### MS-8.6 Notifikasi lengkap (FR-NTF-01)
+- Migrasi live `0087_notifications_full`: trigger seketika (transaksi besar >= `big_sale_threshold`, kasbon baru, pembatalan/retur); `notify_scan(toko)` (stok menipis, kedaluwarsa dekat, kasbon & utang supplier jatuh tempo, saldo PPOB rendah, ringkasan harian pada/ setelah `daily_summary_hour` WIB) dengan dedup harian lewat `_notify_once`; `notify_scan_device()` (JWT perangkat); `notif_prefs(member, set)` (pemilik: jenis on/off, ambang, jam). Jenis yang dimatikan tak dibuat (`notify_owners` sudah menghormati prefs).
+- Uji live (rollback): scan 2x -> 1 notifikasi PPOB + 1 ringkasan; prefs saldo_ppob=false -> 0 notifikasi baru; ambang/jam tersimpan.
+- Klien: `kickScan` dalam tiap siklus sinkron (<=15 menit sekali), panel "Pengaturan jenis notifikasi" di layar Notifikasi, label jenis baru.
+- shortcut: tanpa pg_cron -> pemindai & ringkasan harian hanya jalan bila ada perangkat online terbuka; ringkasan harian pada jam ke-N tak tepat waktu (tertunda sampai perangkat aktif); butuh cron eksternal yang memanggil `notify_scan` + `notify-dispatch` untuk jaminan "dalam 5 menit".
+- shortcut: notifikasi hanya ke pemilik (opsi "Kerabat bila diatur" belum); kedaluwarsa memakai tanggal pembelian (bukan sisa batch).
+- Belum diuji live: trigger transaksi besar/kasbon/void/retur (tabel uji kosong), pengiriman push ujung ke ujung.

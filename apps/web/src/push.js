@@ -33,3 +33,17 @@ export async function listNotifications(memberId, pin) {
   if (error) throw new Error(error.message);
   return data;
 }
+
+let lastScan = 0;
+/** MS-8.6: pemindai harian (stok, jatuh tempo, ringkasan) di server; tanpa pg_cron dipicu klien <=15 menit sekali. */
+export function kickScan() {
+  if (!navigator.onLine || Date.now() - lastScan < 15 * 60 * 1000) return;
+  lastScan = Date.now();
+  Promise.resolve(supabase.rpc('notify_scan_device')).then(({ error }) => { if (!error) kickDispatch(); });
+}
+
+export async function notifPrefs(memberId, set = null) {
+  const { data, error } = await supabase.rpc('notif_prefs', { p_member: memberId, p_set: set });
+  if (error) throw new Error(error.message);
+  return data;
+}

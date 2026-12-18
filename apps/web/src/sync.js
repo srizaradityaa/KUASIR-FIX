@@ -4,7 +4,7 @@
 // enqueueOutbox -- tak ada state tambahan yg perlu disimpan di sini).
 import { db, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
 import { supabase } from './supabase.js';
-import { kickDispatch } from './push.js';
+import { kickDispatch, kickScan } from './push.js';
 import { drainMedia } from './media.js';
 
 const BATCH_SIZE = 50;
@@ -125,7 +125,7 @@ async function drainWithLock() {
 /** Panggil sekali saat app siap: jalan langsung, lalu ulang saat 'online' dan berkala (mundur
  * bertahap sampai 60dtk bila gagal berturut-turut). Kembalikan fungsi utk berhenti (cleanup). */
 export function startSyncLoop() {
-  const tick = async () => { await drainWithLock(); await pullWithLock(); };
+  const tick = async () => { await drainWithLock(); await pullWithLock(); kickScan(); };
   tick();
   window.addEventListener('online', tick);
   const schedule = () => { loopTimer = setTimeout(async () => { await tick(); schedule(); }, backoffMs); };
