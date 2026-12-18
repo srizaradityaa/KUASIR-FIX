@@ -243,3 +243,11 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - shortcut: foto dilewati bila offline (upload butuh internet); ke depan antrikan upload media.
 - shortcut: tidak ada tes unit JS baru (logika di RPC, diuji live); tambah e2e saat harness ada.
 - Catatan: "Masukkan kulakan" hanya untuk produk katalog; barang baru wajib "Jadikan produk" dulu (BR-DCR-05).
+
+### MS-8.5 Cek harga dan layar pelanggan (FR-CEK-01/02)
+- `packages/shared/pricecheck.mjs` (+tes: harga semua satuan/grosir/tipe pelanggan/stok/rak; beli & margin hanya bila berizin); `pricecheck_ui.js`; path `/cek-harga`, tombol "Cek harga" di beranda. Baca-saja, offline (data lokal).
+- "Tambah ke keranjang": meta `pending_add` dibaca CashierScreen setelah keranjang dipulihkan. Tidak ketemu -> `recordUnmetRequest`.
+- Kunci: meta lokal `locked_mode='cek_harga'` (per perangkat, tampilan besar, tanpa menu); keluar dengan PIN pemilik/`manage_products` (dicocokkan ke semua anggota berizin, tanpa pilih nama).
+- shortcut: kunci hanya lokal; kolom `devices.locked_mode` di server belum dipakai (hapus data lokal = lepas kunci); sinkronkan bila perlu pengerasan Fase 10.
+- shortcut: "layar pelanggan menampilkan keranjang" (demo) belum ada; cek harga tidak memperlihatkan harga khusus per pelanggan (hanya jumlahnya, tipe daftar harga tampil).
+- Belum diuji di browser (hanya build + tes murni).
