@@ -42,7 +42,7 @@ Roadmap membagi pekerjaan menjadi 11 fase (0–10). Dokumen ini memecah tiap fas
 | MS-2.2 | Satuan, konversi, dan timbang | Kecil | 5 | 3 | MS-2.1, MS-0.2 |
 | MS-2.3 | Harga bertingkat dan promo | Sedang | 5 | 4 | MS-2.1 |
 | MS-2.4 | Kasir: menambah barang dan keranjang | Sedang | 10 | 2 | MS-2.2, MS-2.3 |
-| MS-2.5 | Kasir: pintasan, satu tangan, suara | Kecil | 4 | 3 | MS-2.4 |
+| MS-2.5 | Kasir: pintasan, satu tangan, suara, path | Sedang | 9 | 7 | MS-2.4 |
 | MS-2.6 | Simpan transaksi | Kecil | 4 | 1 | MS-2.4, MS-0.4 |
 | MS-3.1 | Kirim idempoten | Sedang | 6 | 5 | MS-2.6, MS-1.6 |
 | MS-3.2 | Tarik dan penyaringan izin | Kecil | 1 | 4 | MS-3.1 |
@@ -121,6 +121,7 @@ Roadmap membagi pekerjaan menjadi 11 fase (0–10). Dokumen ini memecah tiap fas
 - [ ] Cloudflare Pages membuat pratinjau per branch
 - [ ] Supabase staging dan produksi terpisah; tidak ada kunci rahasia di kode klien
 - [ ] Worker cron ping 2 hari aktif
+- [ ] React Router terpasang; fallback SPA Cloudflare Pages dan navigation fallback service worker aktif (path apa pun terbuka offline)
 
 #### MS-0.2 Modul uang dan kuantitas
 **Tujuan:** Satu modul hitung bersama untuk klien dan server.  
@@ -320,18 +321,20 @@ Roadmap membagi pekerjaan menjadi 11 fase (0–10). Dokumen ini memecah tiap fas
 - [ ] Grid favorit 6 kotak di HP (2×3), 6 atau 8 di tablet
 - [ ] Item bebas dan catatan pembeli berfungsi
 
-#### MS-2.5 Kasir: pintasan, satu tangan, suara
-**Tujuan:** Kasir nyaman dipakai cepat.  
-**Ukuran:** Kecil (4 AC · 3 TS) · **Bergantung pada:** MS-2.4  
+#### MS-2.5 Kasir: pintasan, satu tangan, suara, path
+**Tujuan:** Kasir nyaman dipakai cepat dan tombol Kembali wajar.  
+**Ukuran:** Sedang (9 AC · 7 TS) · **Bergantung pada:** MS-2.4  
 **Cakupan:**
 - FR-KSR-06 Pintasan, layar penuh, satu tangan (2 AC)
 - FR-KSR-07 Suara kasir (2 AC)
-**Uji wajib:** TS-FTR-09..11 dan seluruh uji otomatis AC di atas  
+- FR-KSR-09 Path layar dan tombol Kembali (5 AC)
+**Uji wajib:** TS-FTR-09..11, TS-KSR-12..14, TS-OFF-02 dan seluruh uji otomatis AC di atas  
 **Demo:** Pintasan keyboard di desktop; mode satu tangan di HP; suara kasir membacakan total.  
 **Syarat lulus:**
 - [ ] Semua AC dan TS dalam cakupan lulus
 - [ ] Pintasan, layar penuh, dan mode satu tangan berfungsi
 - [ ] Suara kasir dapat dimatikan
+- [ ] Tombol Kembali HP, muat ulang, dan penjaga rute (masuk, izin, laci) sesuai UI-UX §3a
 
 #### MS-2.6 Simpan transaksi
 **Tujuan:** Transaksi tersimpan aman di perangkat.  

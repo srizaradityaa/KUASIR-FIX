@@ -209,6 +209,14 @@ Format: setiap kebutuhan (FR-xxx) merujuk aturan bisnis (BR-xxx) dan memiliki ac
 - **AC3** Harga di transaksi lama tidak berubah saat harga produk diubah.
 - **AC4** Bila pajak dinyalakan (BR-TOK-08), harga dianggap sudah termasuk pajak: total Rp11.100 dengan tarif 11% → pajak Rp1.100 tampil di struk, total yang dibayar tetap Rp11.100.
 
+### FR-KSR-09 Path layar dan tombol Kembali
+(UI-UX §3a)
+- **AC1** Tombol Kembali HP dari `/kasir/bayar` kembali ke `/kasir` dengan keranjang utuh; dari `/kasir` menuju `/`, tidak menutup aplikasi.
+- **AC2** Memuat ulang `/kasir`, `/kasir/keranjang`, atau `/kasir/bayar` mempertahankan isi keranjang; `/kasir/bayar` dengan keranjang kosong dialihkan ke `/kasir`.
+- **AC3** Setelah SELESAI, tombol Kembali tidak membuka kembali `/kasir/bayar` untuk transaksi yang sudah tersimpan.
+- **AC4** Membuka path langsung: belum masuk → `/masuk`; tanpa izin → layar "Tidak diizinkan"; sesi laci belum dibuka → `/buka-laci`.
+- **AC5** Semua path terbuka saat offline; `/pos-pemilik` dan `/perlu-perhatian` saat offline menampilkan "Perlu internet".
+
 ## M06 — Pembayaran dan Kembalian
 
 ### FR-BYR-01 Tunai

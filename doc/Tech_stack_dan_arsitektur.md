@@ -7,6 +7,7 @@
 | Lapisan | Pilihan | Alasan |
 |---|---|---|
 | Frontend | React 18 + TypeScript + Vite | Ekosistem besar, cocok untuk PWA, tipe data ketat untuk logika uang |
+| Rute & navigasi | React Router 6 (riwayat browser, `createBrowserRouter`), path per layar sesuai UI-UX §3a | Tombol Kembali HP wajar, muat ulang aman, layar bisa dibuka langsung |
 | Gaya & komponen | Tailwind CSS + komponen sendiri berbasis Radix UI | Token desain "Kontras tegas" mudah dikunci; aksesibilitas bawaan Radix |
 | PWA & offline | vite-plugin-pwa (Workbox) | Service worker, cache aset, aplikasi dapat dipasang |
 | Database lokal | IndexedDB melalui Dexie.js | Kueri cepat, transaksi atomik, cocok untuk ribuan barang dan transaksi |
@@ -221,6 +222,10 @@ Variabel lingkungan frontend hanya berisi URL Supabase dan anon key. Kunci servi
 - Waktu disimpan UTC (`timestamptz`); tampilan mengikuti zona waktu toko.
 - Semua perhitungan uang di klien dan server memakai fungsi yang sama dan diuji dengan kasus yang sama.
 - Pustaka berat (SheetJS, pdfmake, @zxing/browser) dimuat malas (*lazy*) dan di-precache oleh service worker setelah pemasangan pertama sehingga tetap berjalan offline; ukurannya tidak dihitung pada batas unduhan awal NFR-PRF-07.
+- **Rute (SPA).** Semua path di UI-UX §3a dilayani satu `index.html`. Cloudflare Pages memakai fallback SPA (`/* /index.html 200`), dan service worker menjawab navigasi path apa pun dari cache (*navigation fallback*) sehingga path terbuka saat offline.
+- **Penjaga rute** (`beforeLoad`): cek sudah masuk, izin anggota, dan sesi laci terbuka; urutan alihan: `/masuk` → `/buka-laci` → layar tujuan. Layar hanya-online memeriksa koneksi dan langkah PIN server (BR-ROL-08).
+- **Keranjang disimpan** di IndexedDB (bukan hanya memori Zustand) agar tahan Kembali dan muat ulang. Pindah ke `/kasir/bayar` memakai *push*; setelah SELESAI memakai *replace*.
+- Parameter path hanya ID (`:pelangganId`, `:transaksiId`); tidak ada data uang, nama, PIN, atau token di URL.
 - Font Archivo (berat 600–900) dihosting sendiri (woff2 subset Latin) dan masuk precache; tidak dimuat dari Google Fonts agar berjalan offline dan masuk anggaran NFR-PRF-07.
 
 ## 11. Batasan yang Diketahui

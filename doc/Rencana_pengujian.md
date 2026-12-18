@@ -42,6 +42,9 @@ Tabel berikut adalah skenario utama dan regresi prioritas. Kolom Rujukan menunju
 | TS-KSR-09 | QRIS statis offline | QR tampil; uang seharusnya tidak berubah | FR-BYR-04 |
 | TS-KSR-10 | Cetak struk, printer mati | Transaksi tersimpan, tombol cetak ulang | FR-STR-02 |
 | TS-KSR-11 | Matikan browser tepat setelah "Tersimpan" | Transaksi ada setelah dibuka lagi | FR-KSR-08 |
+| TS-KSR-12 | Di HP: tambah barang, ketuk BAYAR, tekan tombol Kembali HP | Kembali ke `/kasir`, keranjang utuh; Kembali lagi menuju `/`, aplikasi tidak tertutup | FR-KSR-09 AC1 |
+| TS-KSR-13 | Muat ulang di `/kasir/bayar` (keranjang berisi), lalu dengan keranjang kosong | Isi keranjang tetap; keranjang kosong dialihkan ke `/kasir` | FR-KSR-09 AC2 |
+| TS-KSR-14 | SELESAI, lalu tekan Kembali | `/kasir/bayar` tidak terbuka lagi untuk transaksi tersimpan | FR-KSR-09 AC3 |
 
 ### TS-TRX — Transaksi: tahan, pesanan DP, item bebas
 | ID | Skenario | Hasil diharapkan | Rujukan |
@@ -247,6 +250,7 @@ Tabel berikut adalah skenario utama dan regresi prioritas. Kolom Rujukan menunju
 | ID | Skenario | Hasil diharapkan | Rujukan |
 |---|---|---|---|
 | TS-OFF-01 | Daftar kulakan, opname bergilir, dan pratinjau setoran titipan dibuka saat offline | Semuanya berfungsi dari data lokal | BR-OFF-01, NFR-OFF-01 |
+| TS-OFF-02 | Offline: buka langsung `/riwayat` dan `/kasir`; buka `/pos-pemilik`; buka `/kasir` tanpa masuk | Path terbuka dari cache; `/pos-pemilik` menampilkan "Perlu internet"; tanpa masuk → `/masuk` | FR-KSR-09 AC4, AC5 |
 
 ### TS-SEC — Keamanan
 | ID | Skenario | Hasil diharapkan | Rujukan |

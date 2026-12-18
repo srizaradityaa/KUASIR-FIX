@@ -7,6 +7,8 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 
 > **Revisi 3 (acuan tangkapan layar pengguna, MENGIKAT):** seluruh tampilan harus berwarna **biru pastel terang + abu-abu muda + putih**. **Dilarang** panel/tombol/bilah berisi biru navy atau biru tua; biru tua hanya boleh untuk teks angka uang. Rincian di §2.1d.
 
+> **Revisi 4:** ditambah §3a *Path (Rute) Layar*. Tidak ada perubahan warna, tata letak, atau wireframe.
+
 **Perangkat utama: HP Android portrait (393 × 764).** Tablet dan desktop memakai tata letak yang sama dengan ruang lebih luas. Wireframe tablet di bawah tetap berlaku untuk tablet.
 
 ---
@@ -137,6 +139,50 @@ flowchart TD
 ```
 
 Menu hanya menampilkan item sesuai izin anggota (Aturan bisnis BR-ROL).
+
+## 3a. Path (Rute) Layar
+Setiap layar di peta §3 punya alamat sendiri (*path*) supaya tombol Kembali HP, muat ulang, dan pintasan layar utama bekerja wajar. Semua path berada di bawah satu domain toko; hanya layar Kasir dan Bayar yang wajib dihafal pengguna, sisanya dibuka lewat menu.
+
+| Path | Layar | Menu samping | Syarat |
+|---|---|---|---|
+| `/masuk` | Pilih foto anggota | – | Perangkat terdaftar |
+| `/masuk/pin` | PIN | – | Foto sudah dipilih |
+| `/` | Beranda (Sederhana / Lengkap) | – | Sudah masuk |
+| `/buka-laci` | Buka laci / gabung laci bersama | – | Sesi laci belum ada |
+| `/kasir` | Kasir (grid + keranjang) | **Kasir** | Sesi laci terbuka, izin `sell` |
+| `/kasir/keranjang` | Keranjang layar penuh (HP saja; di tablet kembali ke `/kasir`) | **Kasir** | Keranjang tidak kosong |
+| `/kasir/bayar` | Bayar & kembalian | **Kasir** | Keranjang tidak kosong |
+| `/kasir/bayar/receh` | Kembalian receh | **Kasir** | Kembalian punya receh < Rp1.000 |
+| `/kasir/tahan` | Transaksi ditahan, pesanan DP | **Kasir** | Izin `sell` |
+| `/produk` | Daftar produk, ubah harga massal, label | **Produk** | Izin `manage_products` |
+| `/kasbon` | Buku pelanggan | **Kasbon** | Izin `sell` |
+| `/kasbon/:pelangganId` | Detail pelanggan: kasbon, saldo, deposit | **Kasbon** | Izin `sell` |
+| `/riwayat` | Riwayat transaksi | **Riwayat** | Izin `see_own_recap` atau lebih |
+| `/riwayat/:transaksiId/retur` | Retur penjualan | **Riwayat** | Izin `void_return` atau persetujuan PIN |
+| `/laporan` | Hari ini, laporan, target | **Laporan** | Izin `see_reports_export` atau `see_own_recap` |
+| `/cek-harga` | Cek harga (layar pelanggan) | – | Dapat dikunci (§4.19) |
+| `/barang-masuk` | Barang masuk, pesanan & retur supplier | – | Izin `purchase` |
+| `/kulakan` | Daftar kulakan | – | Izin `purchase` |
+| `/stok` | Stok, opname, kedaluwarsa | – | Izin `stock_count` |
+| `/kas` | Buku kas & uang laci | – | Izin `cash_out_daily` atau lebih |
+| `/titipan`, `/ppob`, `/jasa` | Titipan, PPOB, jasa tunai | – | Izin terkait |
+| `/barang-dicari` | Barang dicari | – | Izin `sell` |
+| `/serah-terima` | Serah terima laci | – | Sesi laci terbuka |
+| `/tutup-laci` | Tutup laci (tutup buta) | – | Sesi laci terbuka |
+| `/pos-pemilik` | Pos pemilik & uang aman diambil | – | Pemilik, **online**, PIN server |
+| `/perlu-perhatian` | Catatan tertunda | – | Pemilik, **online**, PIN server |
+| `/pengaturan` | Pengaturan, anggota, perangkat, cadangan | – | Izin `manage_members_settings` |
+| `/latihan` | Tutorial & data latihan | – | Sudah masuk |
+
+**Aturan path (mengikat):**
+1. **Tombol Kembali HP** selalu mundur satu layar di tabel ini, tidak pernah keluar aplikasi saat transaksi berjalan. Dari `/kasir` Kembali menuju `/` (bukan menutup aplikasi).
+2. **Keranjang tidak hilang** saat Kembali atau muat ulang: isinya disimpan di perangkat. `/kasir/bayar` dengan keranjang kosong langsung dialihkan ke `/kasir`.
+3. **Belum masuk** → semua path dialihkan ke `/masuk`. **Tanpa izin** → layar "Tidak diizinkan" besar dengan tombol ke `/`. **Sesi laci belum dibuka** → `/kasir` dialihkan ke `/buka-laci`.
+4. **Layar hanya-online** (`/pos-pemilik`, `/perlu-perhatian`) saat offline menampilkan pesan "Perlu internet", bukan halaman rusak.
+5. **Layar Bayar tidak boleh dibuka dua kali** untuk keranjang yang sama: setelah SELESAI, Kembali tidak membuka `/kasir/bayar` lagi (riwayat navigasi diganti, bukan ditumpuk).
+6. Path tidak memuat data uang atau nama pelanggan selain ID; tidak ada PIN atau token di path.
+7. Semua path tetap terbuka saat offline (aplikasi dimuat dari cache); tampilan **menu samping** mengikuti kolom di atas dan, di HP, jadi tombol Menu.
+8. Path memakai huruf kecil, kata dipisah tanda hubung, bahasa warung (sama dengan §1.7).
 
 ## 4. Wireframe Layar Utama
 
