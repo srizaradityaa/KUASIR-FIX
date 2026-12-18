@@ -5,6 +5,8 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 
 > **Perubahan 2026-12-08 (permintaan pengguna):** palet warna di §2.1 diganti **MENYELURUH** ke **"Biru pastel + abu-abu, minimalis-modern"** -- menggantikan hex "Kontras tegas" lama di SELURUH layar, lama maupun baru. Tata letak, ukuran target sentuh, skala huruf, dan 10 prinsip di §1 TETAP berlaku tanpa perubahan (itu syarat aksesibilitas lansia, bukan soal warna). Ditambahkan syarat **active/pressed state**: setiap tombol wajib terlihat "masuk ke dalam" (translasi 1px + skala 0,98) dan warnanya menggelap (brightness 0,90) saat ditekan/diklik. Revisi kedua (hari sama, acuan tangkapan layar pengguna) menambah **§2.1b Pola komponen kartu** mengikat utk layar kasir/produk Fase 2: kartu putih bertepi biru 2px, foto produk asli (bukan lagi inisial huruf -- inisial hanya placeholder sementara belum ada foto), chip kategori berwarna pastel, lencana jumlah bulat, dan bar total bayar berisi biru pastel.
 
+> **Revisi 3 (acuan tangkapan layar pengguna, MENGIKAT):** seluruh tampilan harus berwarna **biru pastel terang + abu-abu muda + putih**. **Dilarang** panel/tombol/bilah berisi biru navy atau biru tua; biru tua hanya boleh untuk teks angka uang. Rincian di §2.1d.
+
 **Perangkat utama: HP Android portrait (393 × 764).** Tablet dan desktop memakai tata letak yang sama dengan ruang lebih luas. Wireframe tablet di bawah tetap berlaku untuk tablet.
 
 ---
@@ -30,9 +32,9 @@ Arah visual terpilih: **Kontras tegas**. Berkas mockup visual awal ("Kasir Warun
 | `surface-tint` | #BBD9F3 | Panel terisi biru pastel: nav samping, bar total bayar, pil kategori terpilih |
 | `surface-alt` | #E7ECF4 | Panel sekunder (layar lama sblm revisi kartu) |
 | `line` | #D6DEEA | Tepi netral: input, pemisah baris |
-| `accent` (alias lama: `navy`) | #2F6FBE | Tepi kartu 2px, ikon, teks nav aktif, tombol bertepi biru |
+| `accent` (alias lama: `navy`; BUKAN dipakai sbg warna isian panel) | #2F6FBE | Tepi kartu 2px, ikon, teks nav aktif, tombol bertepi biru |
 | `ink` | #1A2230 | Teks umum |
-| `money` | #15294D | Angka uang (harga, total) -- selalu navy tegas + tebal, paling menonjol (prinsip §1.4) |
+| `money` | #15294D | Angka uang (harga, total) -- teks biru tua tegas + tebal (hanya untuk TEKS angka, tidak pernah untuk isian panel/tombol), paling menonjol (prinsip §1.4) |
 | `go` | #4FCB89 | Tombol BAYAR, SELESAI (hijau pastel, teks `ink`) |
 | `warn` | #FFC94D | Status OFFLINE, angka kembalian (kuning pastel, teks `ink`) |
 | `danger` | #E2574C | Isian tombol hapus/batalkan (merah pastel, teks putih) |
@@ -69,6 +71,14 @@ Chip kategori -- satu warna tetap per kategori, dipilih pemilik dari palet paste
 ### 2.1c Keranjang & bar total bayar
 Baris keranjang: nama + harga di kanan, penghitung **-/+** (tombol persegi membulat 40px; `-` bertepi `accent` isi `surface`, `+` bertepi `accent` isi `surface-tint`), tautan **"Hapus"** warna `danger-text` bergaris bawah di ujung kanan.
 Bar total bayar: panel isi `surface-tint`, judul "TOTAL BAYAR" + pil putih jumlah barang di kanan atas, angka total `money` paling besar di layar itu, tombol aksi di bawahnya bertepi `accent` isi `surface` (mis. "Simpan ke Kasbon") atau isi `go` utk "BAYAR".
+
+### 2.1d Acuan tampilan kasir (tablet/desktop) -- mengikat
+1. **Menu samping kiri** lebar ±90px, isi `surface-tint` (biru pastel). Item: Kasir, Produk, Kasbon, Riwayat, Laporan (ikon garis + label 16px). Item aktif = kotak putih membulat, teks `ink` tebal. Di HP menu ini menjadi bilah bawah/ tombol Menu.
+2. **Kanvas tengah** `bg` abu muda. Baris atas: pil kategori ("Semua" terpilih = isi `surface-tint`, tepi `accent`). Di bawahnya teks bantu `muted`: "Ketuk kartu barang untuk menambahkannya ke pesanan".
+3. **Kartu barang**: putih, tepi 2px `line` (abu) bila belum dipilih. **Bila sudah di keranjang**: isi biru sangat muda (#E6F0FA / gelap #2A3550), tepi 2px `accent`, lencana jumlah bulat `surface-tint`. Foto/inisial di kotak abu `surface-alt`, huruf inisial abu `#A8B0BC`.
+4. **Keranjang (kanan)**: kolom abu `bg`-gelap sedikit (#E9ECF0); tiap baris kartu abu lembut (bukan putih tebal), nama + harga tebal, `-` (putih tepi biru), `+` (`surface-tint` tepi biru), "Hapus" `danger-text` bergaris bawah.
+5. **Bar total bayar**: isi `surface-tint`, judul "TOTAL BAYAR" + pil putih "N barang". Awalan **"Rp"** berwarna amber tua `#7A4B00` ukuran sedang; angka total `money` sangat besar. Tombol di bawahnya putih bertepi biru tua tipis ("Simpan ke Kasbon"), tombol BAYAR hijau pastel `go`.
+6. Tidak ada elemen berisi navy/hitam di layar manapun.
 
 ### 2.2 Tipografi
 - Huruf: **Archivo** (dihosting sendiri, woff2 subset Latin, masuk precache), berat 600–900.
@@ -144,7 +154,7 @@ Menu hanya menampilkan item sesuai izin anggota (Aturan bisnis BR-ROL).
 ```
 Lalu layar PIN: foto besar, 4 titik PIN, papan angka 3×4 tombol 88 px, tombol "Bukan saya".
 
-### 4.2 Kasir (tablet, landscape) — wireframe acuan gaya "Kontras tegas"
+### 4.2 Kasir (tablet, landscape) — wireframe acuan (gaya biru pastel, BUKAN navy)
 ```
 ┌───────────────────────────────────────────┬──────────────────────┐
 │ Warung Bu Sri   [foto] Darto · Laci Darto │ OFFLINE · 3 menunggu │
@@ -161,7 +171,7 @@ Lalu layar PIN: foto besar, 4 titik PIN, papan angka 3×4 tombol 88 px, tombol "
 │ └─────────┘└─────────┘└─────────┘         │ Rp53.000             │
 │            [ ◀ ]   1 / 4   [ ▶ ]          │ [      BAYAR       ] │
 └───────────────────────────────────────────┴──────────────────────┘
-  kiri 60% putih                               kanan 40% panel navy
+  kiri 60% putih                               kanan 40% keranjang abu lembut + bar total biru pastel
 ```
 Tombol MENU (ikon + tulisan "Menu") di bilah atas kiri.
 
@@ -216,7 +226,7 @@ Sketsa di atas hanya menampilkan sebagian tombol uang cepat; semua pecahan BR-TR
 │ └──────────┘└──────────┘ │
 │   [◀]   1 / 4   [▶]      │
 ├──────────────────────────┤
-│ 7 barang · Rp53.000 [BAYAR]│  ← bar navy menempel
+│ 7 barang · Rp53.000 [BAYAR]│  ← bar biru pastel menempel
 └──────────────────────────┘
 ```
 Mengetuk ringkasan membuka keranjang layar penuh. Grid HP selalu 2 kolom × 3 baris (6 kotak); pengaturan 8 kotak berlaku di tablet.
@@ -357,7 +367,7 @@ Dua baris di bawah nama adalah kartu ringkasan, bukan tombol. Anggota tanpa izin
 │ [100rb][Ketik] Saran:25rb│
 │ Tunai Rp30.000           │
 │ ┌──────────────────────┐ │
-│ │ KEMBALIAN Rp5.500    │ │  panel navy, angka kuning
+│ │ KEMBALIAN Rp5.500    │ │  panel biru pastel, angka kuning
 │ └──────────────────────┘ │
 │ [QRIS][Transfer][Kasbon] │
 │ [Saldo Rp12.000]         │
@@ -464,8 +474,8 @@ Daftar catatan tertunda dan catatan "Perlu ditinjau". Tiap baris memuat jenis, n
 ## 5. Status dan Pesan
 | Situasi | Tampilan |
 |---|---|
-| Online, semua terkirim | Pill putih tepi hitam "ONLINE · Semua data terkirim" |
-| Mengirim | Pill navy "ONLINE · Mengirim 5 data…" |
+| Online, semua terkirim | Pill putih tepi abu "ONLINE · Semua data terkirim" |
+| Mengirim | Pill biru pastel "ONLINE · Mengirim 5 data…" |
 | Offline | Pill kuning "OFFLINE · 3 transaksi menunggu kirim" |
 | Offline ≥ 5 hari | Pita kuning penuh lebar "Sambungkan internet dalam 2 hari" |
 | Masa tenggang | Pita kuning "Masa aktif habis. Toko terkunci dalam 4 hari." |
