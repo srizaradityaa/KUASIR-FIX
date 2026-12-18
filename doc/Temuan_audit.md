@@ -187,3 +187,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - `report_profit_loss(from,to)` (FR-KSK-02): omzet (tanpa deposit, − retur), HPP, operasional per kategori, kerugian (buang/rusak/hilang/kedaluwarsa + pemutihan), pendapatan lain (pembulatan + admin jasa tunai), biaya promosi, potongan kecil, laba bersih.
 - Klien: `shared/cashbook.mjs` (+3 tes TS-UANG-03..05), `cashbook.js`, `cash_ui.js` (layar Uang laci, Laba rugi), menu sesuai izin.
 - shortcut: pindah laci hanya ke laci yang sesinya terbuka & dikenal lokal; invarian Σ pindah_keluar = Σ pindah_masuk tak dicek server per transfer_id (dikirim sepasang dari klien); laba rugi butuh online & periode memakai zona Asia/Jakarta; omzet pesanan (kind pesanan) belum dihitung; HPP retur belum dikurangkan (MS-7.6); RPC laba rugi belum cek izin `see_reports_export` di server (klien saja).
+
+## MS-7.5 Pembatalan
+- Server `0079_void` live: `apply_void_event` (izin/PIN `void_return`, alasan wajib, sesi, tolak pesanan/sudah batal/sudah retur), stok dibalik per mutasi (`void`, termasuk wadah/titipan) + `stock_batches_restore`, kasbon/saldo/deposit dibalik dgn catatan `pembalik`, `voids.refund_cash` = tunai bersih; `session_cash_flow` kini menghitung penjualan `voided` di sesi asal dan mengurangi `refund_cash` di sesi pembatalan.
+- Uji live (rollback): tanpa PIN → PERMISSION_REQUIRED (TS-VOD-01); dgn approver pemilik → stok 10 kembali, kasbon 4.000 → 0, kas sesi 0, status voided (TS-VOD-02).
+- Klien: `voidSale` (sales.js), layar Riwayat transaksi (label "Dibatalkan oleh X, disetujui Y").
+- shortcut: riwayat hanya transaksi di HP ini (belum ada pull fakta lintas perangkat); PPOB saldo penyedia & setoran titipan tidak dibalik otomatis (pakai koreksi manual); saldo pelanggan lokal diperbarui optimistis, server yang menghitung.

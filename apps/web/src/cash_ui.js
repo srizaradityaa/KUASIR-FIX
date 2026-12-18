@@ -1,6 +1,9 @@
 import { html } from 'htm/preact';
 import { useState, useEffect } from 'preact/hooks';
-import { CASH_KINDS, visibleKinds, needsApproval } from '../../../packages/shared/cashbook.mjs';
+import { db } from './db.js';
+import { myDrawer, openSessionOf } from './drawer.js';
+import { voidSale } from './sales.js';
+import { CASH_KINDS, visibleKinds, needsApproval, hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listExpenseCategories, addExpenseCategory, transferTargets, recordCash, profitLoss } from './cashbook.js';
 
 const rp = (n) => `Rp${Number(n ?? 0).toLocaleString('id-ID')}`;
@@ -59,4 +62,28 @@ export function ProfitLossScreen({ onBack }) {
       ${row('Kerugian (buang, pemutihan)', r.kerugian)}${row('+ Pendapatan lain', r.pendapatan_lain)}
       ${r.biaya_promosi ? row('− Biaya promosi', r.biaya_promosi) : null}${r.potongan_kecil ? row('− Potongan kecil', r.potongan_kecil) : null}
       ${row('Laba bersih', r.laba_bersih, true)}` : null}</main>`;
+}
+
+/** Riwayat transaksi perangkat ini (60 hari) + Batalkan (FR-VOD-01). shortcut: hanya transaksi yang tersimpan di HP ini; riwayat lintas perangkat menunggu pull fakta. */
+export function HistoryScreen({ member, onBack, onApprove, names }) {
+  const [rows, setRows] = useState([]); const [msg, setMsg] = useState('');
+  const load = async () => setRows((await db.sales.toArray()).filter((s) => s.kind === 'jual').sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)).slice(0, 100));
+  useEffect(() => { load(); }, []);
+  const batal = async (s) => {
+    try {
+      const reason = prompt(`Alasan membatalkan ${s.receipt_no}:`); if (!reason?.trim()) return;
+      const approverId = await onApprove('void_return', 'Batalkan transaksi'); if (!approverId) return;
+      const drawer = await myDrawer(member); const sess = drawer ? await openSessionOf(drawer.id) : null;
+      await voidSale(member, s, { reason, approverId: approverId === member.id ? null : approverId, sessionId: sess?.id });
+      setMsg('Dibatalkan.'); await load();
+    } catch (e) { setMsg(e.message); }
+  };
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+    <h2>Riwayat transaksi</h2>${msg ? html`<p>${msg}</p>` : null}
+    ${rows.length === 0 ? html`<p style="color:var(--muted)">Belum ada transaksi di HP ini.</p>` : null}
+    ${rows.map((s) => html`<div key=${s.id} style="border-top:1px solid var(--line);padding:8px 0">
+      <div style="display:flex;justify-content:space-between"><b>${s.receipt_no}</b><span>${rp(s.total)}</span></div>
+      <small>${new Date(s.occurred_at).toLocaleString('id-ID')}</small>
+      ${s.status === 'voided' ? html`<div style="color:var(--danger-text);font-weight:700">Dibatalkan oleh ${names?.[s.voided_by] ?? '—'}${s.void_approver ? `, disetujui ${names?.[s.void_approver] ?? '—'}` : ''}${s.void_reason ? ` (${s.void_reason})` : ''}</div>`
+        : (hasPerm(member, 'void_return') || member.role === 'pegawai') ? html`<button onClick=${() => batal(s)} style="min-height:auto">Batalkan</button>` : null}</div>`)}</main>`;
 }

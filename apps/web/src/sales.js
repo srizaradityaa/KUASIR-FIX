@@ -176,3 +176,21 @@ export async function lastBasket(customerId) {
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))[0];
   return last ? db.sale_items.where('sale_id').equals(last.id).toArray() : [];
 }
+
+/** MS-7.5 (FR-VOD-01, BR-VOD-01): batalkan seluruh transaksi; server membuat catatan pembalik. Tampilan lokal optimistis. */
+export async function voidSale(member, sale, { reason, approverId = null, sessionId }) {
+  if (sale.kind !== 'jual' || sale.status === 'voided') throw new Error('VALIDATION_FAILED: transaksi tidak bisa dibatalkan');
+  if (!reason?.trim()) throw new Error('VALIDATION_FAILED: alasan wajib');
+  if (!sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
+  const [items, pays] = await Promise.all([db.sale_items.where('sale_id').equals(sale.id).toArray(), db.sale_payments.where('sale_id').equals(sale.id).toArray()]);
+  const sum = (m) => pays.filter((p) => p.method === m).reduce((a, p) => a + p.amount, 0);
+  await db.transaction('rw', db.sales, db.master_products, db.master_customers, db.outbox, async () => {
+    for (const it of items) {
+      const p = it.product_id ? await db.master_products.get(it.product_id) : null;
+      if (p && !['jasa', 'layanan'].includes(p.kind)) await db.master_products.update(p.id, { stock_qty: (p.stock_qty ?? 0) + it.qty_base });
+    }
+    if (sale.customer_id) await db.master_customers.where('id').equals(sale.customer_id).modify((c) => { c.kasbon_balance = (c.kasbon_balance ?? 0) - sum('kasbon'); c.saldo_balance = (c.saldo_balance ?? 0) + sum('saldo'); });
+    await db.sales.update(sale.id, { status: 'voided', voided_by: member.id, void_approver: approverId, void_reason: reason.trim() });
+    await enqueueOutbox({ kind: 'event', entity: 'void', data: { id: uuid7(), sale_id: sale.id, session_id: sessionId, member_id: member.id, approver_id: approverId, reason: reason.trim(), occurred_at: new Date().toISOString() } });
+  });
+}
