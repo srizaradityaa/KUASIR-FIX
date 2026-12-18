@@ -23,7 +23,7 @@ import { listProviders, ppobOverview } from './ppob.js';
 import { PpobScreen, CashServiceScreen } from './consign_ui.js';
 import { canCashService } from './consign.js';
 import { CashBookScreen, ProfitLossScreen, HistoryScreen, OwnerScreen } from './cash_ui.js';
-import { TodayScreen } from './report_ui.js';
+import { TodayScreen, ReportDetailScreen } from './report_ui.js';
 import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
@@ -1183,7 +1183,7 @@ async function requestApproval(member, permKey, label) {
   return approver.id;
 }
 
-const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
+const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
 const PATH_STOK = Object.fromEntries(Object.entries(STOK_PATH).map(([k, v]) => [v, k]));
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
@@ -1838,6 +1838,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             ${member.permissions?.sell || member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('riwayat')} style="min-height:auto">Riwayat</button>` : null}
             ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('pribadi')} style="min-height:auto">Uang pribadi</button>` : null}
             ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')} style="min-height:auto">Hari ini</button>` : null}
+            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')} style="min-height:auto">Laporan</button>` : null}
             ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')} style="min-height:auto">Laba rugi</button>` : null}
             ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')} style="min-height:auto">Jasa tunai</button>` : null}
             <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
@@ -2123,6 +2124,7 @@ function App() {
   if (showStok === 'kas') return html`<${CashBookScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} />`;
   if (showStok === 'riwayat') return html`<${HistoryScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} names=${Object.fromEntries(members.map((m) => [m.id, m.nama]))} />`;
   if (showStok === 'pribadi') return html`<${OwnerScreen} member=${active} onBack=${() => setShowStok(null)} />`;
+  if (showStok === 'laporan') return html`<${ReportDetailScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'hariini') return html`<${TodayScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'labarugi') return html`<${ProfitLossScreen} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'jasatunai') return html`<${CashServiceScreen} member=${active} onBack=${() => setShowStok(null)} />`;

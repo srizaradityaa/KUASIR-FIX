@@ -14,6 +14,7 @@ export const ROUTES = {
   '/pelanggan': { key: 'pelanggan', perm: 'sell' },
   '/riwayat': { key: 'riwayat', ...any('see_own_recap', 'see_reports_export', 'void_return', 'sell') },
   '/laporan': { key: 'hariini', ...any('see_reports_export', 'see_own_recap') },
+  '/laporan/rinci': { key: 'laporan', perm: 'see_reports_export', online: true },
   '/laporan/laba-rugi': { key: 'labarugi', perm: 'see_reports_export' },
   '/barang-masuk': { key: 'masuk', perm: 'purchase' },
   '/barang-masuk/supplier': { key: 'supplier', perm: 'purchase' },
