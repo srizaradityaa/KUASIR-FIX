@@ -21,6 +21,8 @@ import { listConsignors } from './consign.js';
 import { listProviders, ppobOverview } from './ppob.js';
 import { PpobScreen, CashServiceScreen } from './consign_ui.js';
 import { canCashService } from './consign.js';
+import { CashBookScreen, ProfitLossScreen } from './cash_ui.js';
+import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
 import { suppliersVisitingToday } from './purchases.js';
@@ -1817,6 +1819,8 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('titipan')} style="min-height:auto">Titipan</button>
             <button class="outline-accent" onClick=${() => onOpenStok('ppob')} style="min-height:auto">PPOB</button>
+            ${['cash_out_daily', 'cash_out_operational', 'cash_in_transfer', 'owner_entries'].some((k) => hasPerm(member, k)) ? html`<button class="outline-accent" onClick=${() => onOpenStok('kas')} style="min-height:auto">Uang laci</button>` : null}
+            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')} style="min-height:auto">Laba rugi</button>` : null}
             ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')} style="min-height:auto">Jasa tunai</button>` : null}
             <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
             <button class="outline-accent" onClick=${() => onOpenStok('utang')} style="min-height:auto">Utang supplier</button>
@@ -2054,6 +2058,8 @@ function App() {
     return html`<${QrisScreen} member=${active} onBack=${() => setShowQris(false)} />`;
   }
 
+  if (showStok === 'kas') return html`<${CashBookScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} />`;
+  if (showStok === 'labarugi') return html`<${ProfitLossScreen} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'jasatunai') return html`<${CashServiceScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'ppob') return html`<${PpobScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'titipan') return html`<${ConsignScreen} member=${active} onBack=${() => setShowStok(null)} />`;

@@ -180,3 +180,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Server `0077_cash_services` live; uji: tarik 100.000 admin 5.000 + transfer 200.000 admin 5.000 → arus laci +110.000 (−95.000 + 205.000); pegawai tanpa izin dan anak (is_minor) ditolak.
 - Klien: layar "Jasa tunai" (hanya pemilik/izin `cash_service`), `cashServiceEffect` + tes TS-PPB-02.
 - shortcut: saldo laci lokal (`drawer.js sessionCash`) belum memuat jasa tunai; server yang berwenang, upgrade saat MS-7.4 buku kas.
+
+## MS-7.4 Buku kas
+- Temuan: `sync_push` entity `cash_entry` dulu TANPA cek izin/arah/kategori (siapa pun bisa menulis kas keluar operasional, `ambil_pemilik`, atau kategori sistem seperti `cair_saldo`). Perbaikan `0078_cash_book`: `cash_entry_check` (izin per kategori BR-ROL, persetujuan PIN utk tambah uang Pegawai & ambil pemilik, arah, nominal, sesi, kategori operasional, transfer_id), kategori sistem ditolak dari klien; `setoran_modal` juga masuk `owner_entries`.
+- Uji live (rollback): pegawai kas keluar harian diterima; operasional & tambah uang tanpa PIN ditolak PERMISSION_REQUIRED; ambil pemilik dgn approver pemilik diterima (+owner_entries); `cair_saldo` dari klien ditolak.
+- `report_profit_loss(from,to)` (FR-KSK-02): omzet (tanpa deposit, − retur), HPP, operasional per kategori, kerugian (buang/rusak/hilang/kedaluwarsa + pemutihan), pendapatan lain (pembulatan + admin jasa tunai), biaya promosi, potongan kecil, laba bersih.
+- Klien: `shared/cashbook.mjs` (+3 tes TS-UANG-03..05), `cashbook.js`, `cash_ui.js` (layar Uang laci, Laba rugi), menu sesuai izin.
+- shortcut: pindah laci hanya ke laci yang sesinya terbuka & dikenal lokal; invarian Σ pindah_keluar = Σ pindah_masuk tak dicek server per transfer_id (dikirim sepasang dari klien); laba rugi butuh online & periode memakai zona Asia/Jakarta; omzet pesanan (kind pesanan) belum dihitung; HPP retur belum dikurangkan (MS-7.6); RPC laba rugi belum cek izin `see_reports_export` di server (klien saja).
