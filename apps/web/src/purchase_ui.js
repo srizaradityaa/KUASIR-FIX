@@ -255,6 +255,11 @@ export function RestockScreen({ member, onBack }) {
     const unitOf = (p) => units.find((u) => u.id === p.last_purchase_unit_id) ?? units.find((u) => u.product_id === p.id && u.is_purchase_unit) ?? units.find((u) => u.product_id === p.id && u.is_default);
     const auto = buildRestock(ps, unitOf).map((r) => ({ key: r.product.id, product_id: r.product.id, nama: r.product.nama, unit_id: r.unit.id, unit: r.unit.nama, factor: r.unit.factor,
       qty: r.qty, on: true, supplier_id: r.product.last_supplier_id ?? '', cost: Math.round(((r.product.current_cost_c100 ?? 0) * r.unit.factor) / 100) }));
+    // MS-8.4 (BR-DCR-05): barang dicari yang dimasukkan ke kulakan.
+    for (const pid of (await getMeta('kulakan_manual')) ?? []) {
+      const p = ps.find((x) => x.id === pid); const us = units.filter((x) => x.product_id === pid); const u = us.find((x) => x.is_purchase_unit) ?? us.find((x) => x.is_default) ?? us[0];
+      if (p && u && !auto.some((r) => r.key === pid)) auto.push({ key: pid, product_id: pid, nama: p.nama, unit_id: u.id, unit: u.nama, factor: u.factor, qty: 1, on: true, supplier_id: p.last_supplier_id ?? '', cost: Math.round(((p.current_cost_c100 ?? 0) * u.factor) / 100) });
+    }
     setRows(auto.map((r) => ({ ...r, supplier: sups.find((s) => s.id === r.supplier_id)?.nama ?? 'Tanpa supplier', phone: sups.find((s) => s.id === r.supplier_id)?.phone_e164 ?? null, sales: sups.find((s) => s.id === r.supplier_id)?.sales_name ?? '' })));
   };
   useEffect(() => { load(); }, []);

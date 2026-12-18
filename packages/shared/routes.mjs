@@ -16,6 +16,7 @@ export const ROUTES = {
   '/laporan': { key: 'hariini', ...any('see_reports_export', 'see_own_recap') },
   '/laporan/rinci': { key: 'laporan', perm: 'see_reports_export', online: true },
   '/laporan/target': { key: 'target', owner: true, online: true },
+  '/barang-dicari': { key: 'dicari', perm: 'manage_products', online: true },
   '/laporan/laba-rugi': { key: 'labarugi', perm: 'see_reports_export' },
   '/barang-masuk': { key: 'masuk', perm: 'purchase' },
   '/barang-masuk/supplier': { key: 'supplier', perm: 'purchase' },

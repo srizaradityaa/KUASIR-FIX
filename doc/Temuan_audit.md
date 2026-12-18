@@ -236,3 +236,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Server `0085_targets` live: `targets_list`, `target_upsert`/`target_delete` (hanya pemilik), `target_suggest` (rata-rata hari sama 4 minggu), `target_progress` (realisasi hari & bulan; laba hanya `see_cost_profit` — BR-TGT-06). Uji: pemilik 2 target, kerabat hanya 1 (target laba tersembunyi), kerabat upsert ditolak, saran omzet 7.500 & laba 3.500 dari satu hari 30.000/14.000 ÷ 4, laba_kotor tak muncul di progres kerabat.
 - Klien: `shared/target.mjs` (+4 tes TS-TGT-01: 122% hijau; 85% kuning; 60% merah; floor; musim > akhir pekan > biasa; nonaktif dilewati; ringkasan penyemangat), indikator + ringkasan akhir hari di "Hari ini", `TargetsScreen` pemilik (`/laporan/target`).
 - shortcut: target dikelola via RPC (bukan master sync) → ubah target perlu online; indikator offline memakai cache terakhir berlabel; ringkasan akhir hari tampil sebagai kalimat di bawah bar (belum notifikasi sore).
+
+### MS-8.4 Barang dicari (FR-DCR-01/02)
+- Server: migrasi live `0086_unmet_requests` (product_id di sync_push, `unmet_ranking/_set_status/_merge/_weekly`, izin manage_products). Uji live lolos (lihat file migrasi).
+- Client: `unmet.js` + `unmet_ui.js` (form kasir offline: saran catatan lama, pilih produk habis, jumlah, pelanggan, perkiraan harga, foto opsional); `UnmetScreen` `/barang-dicari` (online): peringkat 7/30/90, status, gabung manual, "Jadikan produk" (prefill nama di ProductsScreen), "Masukkan kulakan" (meta `kulakan_manual` digabung di RestockScreen), WhatsApp bila status tersedia, ringkasan mingguan.
+- shortcut: foto dilewati bila offline (upload butuh internet); ke depan antrikan upload media.
+- shortcut: tidak ada tes unit JS baru (logika di RPC, diuji live); tambah e2e saat harness ada.
+- Catatan: "Masukkan kulakan" hanya untuk produk katalog; barang baru wajib "Jadikan produk" dulu (BR-DCR-05).

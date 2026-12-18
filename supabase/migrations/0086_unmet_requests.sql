@@ -1,0 +1,11 @@
+-- MS-8.4 (FR-DCR-01/02) -- DOKUMENTASI; fungsi live adalah sumber kebenaran.
+-- 1) sync_push cabang `unmet_request_events`: baris unmet_requests baru kini menyimpan product_id
+--    (dari request.product_id, divalidasi milik toko) agar penjualan hilang bisa dihitung (BR-DCR-03).
+-- 2) RPC (semua SECURITY DEFINER, wajib izin manage_products, device JWT):
+--    unmet_ranking(p_member, p_days)   -> jsonb[] id,nama,status,product_id,est_price,freq,qty,last_at,lost,pelanggan[]
+--                                         lost = qty x harga default produk, atau est_price; yg digabung tak ikut
+--    unmet_set_status(p_member, p_id, p_status)  baru|dipertimbangkan|tersedia|ditolak
+--    unmet_merge(p_member, p_from, p_into)       pindahkan event, set merged_into (gabung manual, BR-DCR-02)
+--    unmet_weekly(p_member)                      omzet_hilang 7 hari + 5 teratas layak_kulak
+-- Uji live (rollback): push x4 accepted; Kopi X lost 3x2000=6000; susu kental 2x12000=24000;
+-- setelah merge freq 3 / lost 36000 / status tersedia; weekly 42000.

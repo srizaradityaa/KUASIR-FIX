@@ -23,6 +23,7 @@ import { listProviders, ppobOverview } from './ppob.js';
 import { PpobScreen, CashServiceScreen } from './consign_ui.js';
 import { canCashService } from './consign.js';
 import { CashBookScreen, ProfitLossScreen, HistoryScreen, OwnerScreen } from './cash_ui.js';
+import { UnmetForm, UnmetScreen } from './unmet_ui.js';
 import { TodayScreen, ReportDetailScreen, TargetsScreen } from './report_ui.js';
 import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
@@ -875,8 +876,9 @@ function emptyProduct() {
 }
 
 /** MS-2.1 / FR-PRD-01 + FR-PRD-08: daftar produk (pola kartu UI-UX §2.1b), tambah/ubah, arsip, barcode tak dikenal. */
-function ProductsScreen({ member, onBack }) {
+function ProductsScreen({ member, onBack, prefill }) {
   const [products, setProducts] = useState([]);
+  useEffect(() => { if (prefill) { setEdit({ ...emptyProduct(), nama: prefill }); setUnits([]); setPricingUnit(null); } }, []);
   const [consignors, setConsignors] = useState([]);
   const [providers, setProviders] = useState([]);
   useEffect(() => { listConsignors().then(setConsignors); listProviders().then(setProviders); }, []);
@@ -1183,7 +1185,7 @@ async function requestApproval(member, permKey, label) {
   return approver.id;
 }
 
-const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
+const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
 const PATH_STOK = Object.fromEntries(Object.entries(STOK_PATH).map(([k, v]) => [v, k]));
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
@@ -1546,6 +1548,8 @@ function CashierScreen({ member, onBack, initialPay = false }) {
   const [savedMsg, setSavedMsg] = useState(null);
   /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
   const [showPay, setShowPay] = useState(false);
+  const [showUnmet, setShowUnmet] = useState(false);
+  useBackLayer(showUnmet, () => setShowUnmet(false), '/barang-dicari/catat');
   useBackLayer(showPay, () => setShowPay(false), '/kasir/bayar'); // aturan path 5: SELESAI menutup lapisan -> Kembali tak membuka Bayar lagi
   const [payCfg, setPayCfg] = useState({});
   const [lastSale, setLastSale] = useState(null); // {id, receipt_no} utk cetak/cetak ulang
@@ -1723,6 +1727,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
             </div>` : null}
           <div style="margin-top:12px">
             <button onClick=${addFreeItem}>+ Barang lain</button>
+            <button onClick=${() => setShowUnmet(true)}>Barang dicari tidak ada</button>
           </div>
           ${heldCarts.length > 0 ? html`
             <div style="margin-top:12px">
@@ -1799,6 +1804,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
         ${orders.map((o) => html`<div class="card" key=${o.id}><b>${o.receipt_no}</b> ${o.buyer_name ?? ''} · Rp${o.total.toLocaleString('id-ID')}
           <div style="display:flex;gap:8px"><button class="primary" onClick=${() => selesaikanPesanan(o)}>Selesaikan</button><button class="link-danger" onClick=${() => batalkanPesanan(o)}>Batalkan</button></div></div>`)}
       </div>` : null}
+      ${showUnmet ? html`<${UnmetForm} member=${member} products=${products} onDone=${() => setShowUnmet(false)} />` : null}
       ${showPay ? html`<${PayPanel} member=${member} initialCustId=${custId} total=${grandTotal - (activeOrder?.dp ?? 0)} cfg=${payCfg} products=${products} unitsByProduct=${unitsByProduct} saving=${saving} onCancel=${() => setShowPay(false)} onDone=${selesai} />` : null}
       ${oneHand ? html`<div style="height:140px"></div>` : null}
     </div>
@@ -1839,6 +1845,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('pribadi')} style="min-height:auto">Uang pribadi</button>` : null}
             ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')} style="min-height:auto">Hari ini</button>` : null}
             ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')} style="min-height:auto">Laporan</button>` : null}
+            ${hasPerm(member, 'manage_products') ? html`<button class="outline-accent" onClick=${() => onOpenStok('dicari')} style="min-height:auto">Barang dicari</button>` : null}
             ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('target')} style="min-height:auto">Target</button>` : null}
             ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')} style="min-height:auto">Laba rugi</button>` : null}
             ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')} style="min-height:auto">Jasa tunai</button>` : null}
@@ -1907,6 +1914,7 @@ function App() {
   const [showDevices, setShowDevices] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
+  const [prefillNama, setPrefillNama] = useState(null);
   const [showCashier, setShowCashier] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
@@ -2102,7 +2110,7 @@ function App() {
   }
 
   if (showProducts) {
-    return html`<${ProductsScreen} member=${active} onBack=${() => setShowProducts(false)} />`;
+    return html`<${ProductsScreen} member=${active} prefill=${prefillNama} onBack=${() => { setShowProducts(false); setPrefillNama(null); }} />`;
   }
 
   if (showLaci) {
@@ -2125,6 +2133,7 @@ function App() {
   if (showStok === 'kas') return html`<${CashBookScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} />`;
   if (showStok === 'riwayat') return html`<${HistoryScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} names=${Object.fromEntries(members.map((m) => [m.id, m.nama]))} />`;
   if (showStok === 'pribadi') return html`<${OwnerScreen} member=${active} onBack=${() => setShowStok(null)} />`;
+  if (showStok === 'dicari') return html`<${UnmetScreen} member=${active} onBack=${() => setShowStok(null)} onMakeProduct=${(n) => { setPrefillNama(n); setShowStok(null); setShowProducts(true); }} />`;
   if (showStok === 'target') return html`<${TargetsScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'laporan') return html`<${ReportDetailScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'hariini') return html`<${TodayScreen} member=${active} onBack=${() => setShowStok(null)} />`;
