@@ -7,6 +7,7 @@ import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { saleLineTotal, saleTotals } from '../../../packages/shared/money.mjs';
 import { composePay, composeNonCash, taxIncluded } from '../../../packages/shared/kembalian.mjs';
 import { supabase } from './supabase.js';
+import { returnTotal } from '../../../packages/shared/retur.mjs';
 
 export async function getTokoId() {
   let id = await getMeta('toko_id');
@@ -192,5 +193,26 @@ export async function voidSale(member, sale, { reason, approverId = null, sessio
     if (sale.customer_id) await db.master_customers.where('id').equals(sale.customer_id).modify((c) => { c.kasbon_balance = (c.kasbon_balance ?? 0) - sum('kasbon'); c.saldo_balance = (c.saldo_balance ?? 0) + sum('saldo'); });
     await db.sales.update(sale.id, { status: 'voided', voided_by: member.id, void_approver: approverId, void_reason: reason.trim() });
     await enqueueOutbox({ kind: 'event', entity: 'void', data: { id: uuid7(), sale_id: sale.id, session_id: sessionId, member_id: member.id, approver_id: approverId, reason: reason.trim(), occurred_at: new Date().toISOString() } });
+  });
+}
+
+/** MS-7.6 (FR-RTR-01): retur sebagian. sel = {sale_item_id: {qty, condition}}. Server menghitung nilai & pembagian refund; lokal optimistis. */
+export async function returnSale(member, sale, items, sel, { reason, approverId = null, refundTo = 'tunai', sessionId }) {
+  if (sale.kind !== 'jual' || sale.status === 'voided') throw new Error('VALIDATION_FAILED: transaksi tidak bisa diretur');
+  if (!reason?.trim()) throw new Error('VALIDATION_FAILED: alasan wajib');
+  if (!sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
+  if (refundTo === 'saldo' && !sale.customer_id) throw new Error('VALIDATION_FAILED: retur ke saldo butuh pelanggan');
+  const picked = items.filter((it) => sel[it.id]?.qty > 0);
+  returnTotal(picked.map((it) => ({ ...it })), sale, Object.fromEntries(picked.map((it) => [it.id, sel[it.id].qty]))); // lempar bila > sisa
+  if (!picked.length) throw new Error('VALIDATION_FAILED: pilih barang');
+  await db.transaction('rw', db.sales, db.sale_items, db.master_products, db.outbox, async () => {
+    for (const it of picked) {
+      const { qty, condition = 'rak' } = sel[it.id];
+      await db.sale_items.update(it.id, { returned_qty: (it.returned_qty ?? 0) + qty });
+      const p = it.product_id ? await db.master_products.get(it.product_id) : null;
+      if (p && condition === 'rak' && !['jasa', 'layanan'].includes(p.kind)) await db.master_products.update(p.id, { stock_qty: (p.stock_qty ?? 0) + Math.round(it.qty_base * qty / it.qty) });
+    }
+    await db.sales.update(sale.id, { has_return: true });
+    await enqueueOutbox({ kind: 'event', entity: 'sale_return', data: { id: uuid7(), sale_id: sale.id, session_id: sessionId, member_id: member.id, approver_id: approverId, reason: reason.trim(), refund_to: refundTo, items: picked.map((it) => ({ sale_item_id: it.id, qty: sel[it.id].qty, condition: sel[it.id].condition ?? 'rak' })), occurred_at: new Date().toISOString() } });
   });
 }

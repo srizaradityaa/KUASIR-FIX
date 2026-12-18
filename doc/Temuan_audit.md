@@ -193,3 +193,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Uji live (rollback): tanpa PIN → PERMISSION_REQUIRED (TS-VOD-01); dgn approver pemilik → stok 10 kembali, kasbon 4.000 → 0, kas sesi 0, status voided (TS-VOD-02).
 - Klien: `voidSale` (sales.js), layar Riwayat transaksi (label "Dibatalkan oleh X, disetujui Y").
 - shortcut: riwayat hanya transaksi di HP ini (belum ada pull fakta lintas perangkat); PPOB saldo penyedia & setoran titipan tidak dibalik otomatis (pakai koreksi manual); saldo pelanggan lokal diperbarui optimistis, server yang menghitung.
+
+## MS-7.6 Retur penjualan
+- Server `0080_sale_return` live: `apply_sale_return_event` (izin/PIN `void_return`, alasan, sisa per baris dicek server, tolak receh/deposit, nilai = line_total − bagian diskon transaksi sebanding qty, kasbon dulu (alokasi ke utang transaksi itu) → non-tunai di luar laci → tunai laci / saldo pelanggan, stok +/kondisi rusak = +lalu −`adjust_rusak` pada modal, batch dipulihkan, `has_return`, flag `over_time_limit`); `session_cash_flow` mengurangi `refund_cash` retur; laba rugi mengurangi HPP barang diretur.
+- Uji live (rollback): tanpa PIN ditolak; 1 dari 5 → laci −3.500, stok +1 (TS-RTR-01); kelebihan sisa ditolak (TS-RTR-05); transaksi tunai 4.000 + kasbon 10.000 diretur penuh → kasbon 10.000→0 dan tunai 4.000 (TS-RTR-03); rusak → stok bersih tetap, kerugian = modal (TS-RTR-04); laba rugi konsisten.
+- Klien: `shared/retur.mjs` (+4 tes TS-RTR-02/05/06), `returnSale`, panel "Retur barang" di Riwayat (− / +, kondisi, tujuan, alasan, peringatan lewat 7 hari).
+- shortcut: kerugian rusak memakai modal baris saat jual; retur wadah/isi ulang tidak membalik wadah; retur tidak membalik PPOB/titipan; tidak ada pembatasan batas waktu hanya untuk anggota berizin selain syarat izin yang sama (keduanya butuh `void_return`); pembatalan setelah ada retur ditolak.
