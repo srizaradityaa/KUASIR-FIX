@@ -1,6 +1,7 @@
 import { html } from 'htm/preact';
 import { useState, useEffect } from 'preact/hooks';
 import { db } from './db.js';
+import { ownerBook, ownerAdd, OWNER_TYPES } from './owner.js';
 import { myDrawer, openSessionOf } from './drawer.js';
 import { voidSale, returnSale } from './sales.js';
 import { getSettings } from './drawer.js';
@@ -23,7 +24,7 @@ export function CashBookScreen({ member, onBack, onApprove }) {
     try {
       let approverId = null;
       if (needsApproval(member, kind)) { approverId = await onApprove(CASH_KINDS[kind].perm === 'cash_in_transfer' ? 'cash_in_transfer' : 'owner_entries', CASH_KINDS[kind].label); if (!approverId) return; }
-      await recordCash(member, { kind, amount: Number(f.amount), description: f.note, expenseCategoryId: f.cat || null, approverId, targetSessionId: f.target || null });
+      await recordCash(member, { kind, amount: Number(f.amount), description: f.note, expenseCategoryId: f.cat || null, approverId, targetSessionId: f.target || null, fromSessionId: kind === 'ambil_pemilik' ? (f.target || null) : null, ownerType: kind === 'ambil_pemilik' ? (f.otype || 'ambil_pribadi') : null });
       setMsg('Tercatat.'); setKind(null);
     } catch (e) { setMsg(e.message); }
   };
@@ -37,6 +38,8 @@ export function CashBookScreen({ member, onBack, onApprove }) {
       <label>Nominal (Rp) <input type="number" min="1" inputmode="numeric" value=${f.amount} onInput=${(e) => setF({ ...f, amount: e.target.value })} /></label>
       ${kind === 'operasional' ? html`<label>Kategori <select value=${f.cat} onChange=${(e) => setF({ ...f, cat: e.target.value })}><option value="">Pilih…</option>${cats.map((c) => html`<option key=${c.id} value=${c.id}>${c.nama}</option>`)}</select></label>
         <button onClick=${tambahKategori} style="min-height:auto">+ Kategori baru</button>` : null}
+      ${kind === 'ambil_pemilik' ? html`<label>Dari laci <select value=${f.target} onChange=${(e) => setF({ ...f, target: e.target.value })}><option value="">Laci saya</option>${targets.map((t) => html`<option key=${t.session.id} value=${t.session.id}>${t.drawer.nama}</option>`)}</select></label>
+        <label>Jenis <select value=${f.otype ?? 'ambil_pribadi'} onChange=${(e) => setF({ ...f, otype: e.target.value })}><option value="ambil_pribadi">Pengambilan pribadi</option><option value="gaji">Gaji pemilik</option></select></label>` : null}
       ${kind === 'pindah' ? html`<label>Ke laci <select value=${f.target} onChange=${(e) => setF({ ...f, target: e.target.value })}><option value="">Pilih…</option>${targets.map((t) => html`<option key=${t.session.id} value=${t.session.id}>${t.drawer.nama}</option>`)}</select></label>
         ${targets.length === 0 ? html`<small>Belum ada laci lain yang terbuka.</small>` : null}` : null}
       <label>Keterangan <input value=${f.note} onInput=${(e) => setF({ ...f, note: e.target.value })} /></label>
@@ -121,4 +124,35 @@ export function HistoryScreen({ member, onBack, onApprove, names }) {
       ${retur === s.id ? html`<${ReturPanel} member=${member} sale=${s} onApprove=${onApprove} onDone=${() => { setRetur(null); load(); }} />` : null}
       ${s.status === 'voided' ? html`<div style="color:var(--danger-text);font-weight:700">Dibatalkan oleh ${names?.[s.voided_by] ?? '—'}${s.void_approver ? `, disetujui ${names?.[s.void_approver] ?? '—'}` : ''}${s.void_reason ? ` (${s.void_reason})` : ''}</div>`
         : (hasPerm(member, 'void_return') || member.role === 'pegawai') ? html`<div style="display:flex;gap:8px"><button onClick=${() => setRetur(s.id)} style="min-height:auto">Retur barang</button>${s.has_return ? null : html`<button onClick=${() => batal(s)} style="min-height:auto">Batalkan</button>`}</div>` : null}</div>`)}</main>`;
+}
+
+/** FR-PMK-01: hanya pemilik; PIN diminta tiap dibuka dan diperiksa server (BR-ROL-08). Tak ada data pos pemilik di perangkat. */
+export function OwnerScreen({ member, onBack }) {
+  const now = new Date(); const [ym, setYm] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+  const [pin, setPin] = useState(''); const [open, setOpen] = useState(false); const [book, setBook] = useState(null); const [msg, setMsg] = useState('');
+  const [f, setF] = useState({ type: 'ambil_pribadi', amount: '', note: '', laci: false });
+  if (member.role !== 'pemilik') return html`<main><button onClick=${onBack}>← Kembali</button><p>Menu ini khusus pemilik.</p></main>`;
+  const muat = async (p = pin, m = ym) => { try { setBook(await ownerBook(member, p, m)); setOpen(true); setMsg(''); } catch (e) { setMsg(e.message); } };
+  const catat = async () => {
+    try {
+      const drawer = f.laci ? await myDrawer(member) : null; const sess = drawer ? await openSessionOf(drawer.id) : null;
+      if (f.laci && !sess) { setMsg('Laci belum dibuka.'); return; }
+      await ownerAdd(member, pin, { type: f.type, amount: Number(f.amount), note: f.note, sessionId: sess?.id ?? null });
+      setF({ ...f, amount: '', note: '' }); await muat();
+    } catch (e) { setMsg(e.message); }
+  };
+  if (!open) return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+    <h2>Uang pribadi</h2><p>Masukkan PIN pemilik. Perlu koneksi internet.</p>
+    <input type="password" inputmode="numeric" value=${pin} onInput=${(e) => setPin(e.target.value)} style="font-size:1.4em" />
+    ${msg ? html`<p>${msg}</p>` : null}<button class="primary" style="width:100%" disabled=${!pin} onClick=${() => muat()}>Buka</button></main>`;
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+    <h2>Uang pribadi</h2><input type="month" value=${ym} onInput=${(e) => { if (e.target.value) { setYm(e.target.value); muat(pin, e.target.value); } }} />
+    ${Object.entries(OWNER_TYPES).map(([k, l]) => html`<div key=${k} style="display:flex;justify-content:space-between"><span>${l}</span><b>${rp(book?.totals?.[k] ?? 0)}</b></div>`)}
+    <h3>Catat</h3>
+    <select value=${f.type} onChange=${(e) => setF({ ...f, type: e.target.value })}>${Object.entries(OWNER_TYPES).map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</select>
+    <input type="number" min="1" inputmode="numeric" placeholder="Nominal (Rp)" value=${f.amount} onInput=${(e) => setF({ ...f, amount: e.target.value })} />
+    <input placeholder="Catatan" value=${f.note} onInput=${(e) => setF({ ...f, note: e.target.value })} />
+    ${f.type !== 'konsumsi' ? html`<label><input type="checkbox" checked=${f.laci} onChange=${(e) => setF({ ...f, laci: e.target.checked })} /> Lewat laci saya (uang laci ikut berubah)</label>` : html`<small>Dinilai harga modal; mencatat lewat Ubah stok > konsumsi.</small>`}
+    ${msg ? html`<p>${msg}</p>` : null}<button class="primary" style="width:100%" disabled=${!(Number(f.amount) > 0) || f.type === 'konsumsi'} onClick=${catat}>Catat</button>
+    <h3>Riwayat</h3>${(book?.entries ?? []).map((e) => html`<div key=${e.id} style="border-top:1px solid var(--line);padding:4px 0">${new Date(e.occurred_at).toLocaleDateString('id-ID')} · ${OWNER_TYPES[e.type]} · <b>${rp(e.amount)}</b>${e.note ? ` · ${e.note}` : ''}${e.from_laci ? ' · lewat laci' : ''}</div>`)}</main>`;
 }

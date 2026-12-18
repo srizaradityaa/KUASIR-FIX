@@ -199,3 +199,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Uji live (rollback): tanpa PIN ditolak; 1 dari 5 → laci −3.500, stok +1 (TS-RTR-01); kelebihan sisa ditolak (TS-RTR-05); transaksi tunai 4.000 + kasbon 10.000 diretur penuh → kasbon 10.000→0 dan tunai 4.000 (TS-RTR-03); rusak → stok bersih tetap, kerugian = modal (TS-RTR-04); laba rugi konsisten.
 - Klien: `shared/retur.mjs` (+4 tes TS-RTR-02/05/06), `returnSale`, panel "Retur barang" di Riwayat (− / +, kondisi, tujuan, alasan, peringatan lewat 7 hari).
 - shortcut: kerugian rusak memakai modal baris saat jual; retur wadah/isi ulang tidak membalik wadah; retur tidak membalik PPOB/titipan; tidak ada pembatasan batas waktu hanya untuk anggota berizin selain syarat izin yang sama (keduanya butuh `void_return`); pembatalan setelah ada retur ditolak.
+
+## MS-7.7 Pos pemilik
+- Server `0081_owner_book` live: `owner_book` / `owner_entry_add` (langkah PIN server `verify_member_pin_stepup`, khusus pemilik, anggota harus milik toko perangkat, kunci 5x salah 5 menit), opsional lewat laci (cash_entries ambil_pemilik/setoran_modal/masuk_lain terhubung `cash_entry_id`); jalur offline `cash_entry` ambil_pemilik menerima `owner_type` gaji/pinjaman_kembali.
+- Uji live: pegawai ditolak, PIN salah → STEPUP_REQUIRED, ambil 100.000 lewat laci → kas sesi −100.000, laba rugi tak berubah (TS-PMK-02/UANG-01), totals gaji/ambil benar.
+- Klien: layar "Uang pribadi" (hanya pemilik, PIN tiap buka, online; offline → penjelasan, TS-PMK-04), tidak ada tabel owner di Dexie; "Ambil untuk pemilik" bisa dari laci lain (AC4, TS-UANG-02) dgn jenis pengambilan/gaji.
+- shortcut: konsumsi barang sendiri hanya lewat Ubah stok (sudah mencatat owner_entries); "selisih Darto tidak terpengaruh/Diambil pemilik di rekap" bergantung rekap sesi MS-8.1; PIN pemilik disimpan di state layar selama dibuka (tidak persisten).

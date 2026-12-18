@@ -29,12 +29,12 @@ export async function transferTargets(member) {
   return out;
 }
 
-export async function recordCash(member, { kind, amount, description, expenseCategoryId, approverId, targetSessionId }) {
+export async function recordCash(member, { kind, amount, description, expenseCategoryId, approverId, targetSessionId, fromSessionId = null, ownerType = null }) {
   const drawer = await myDrawer(member);
-  const session = drawer ? await openSessionOf(drawer.id) : null;
+  const session = fromSessionId ? { id: fromSessionId } : drawer ? await openSessionOf(drawer.id) : null; // AC4: ambil dari laci orang lain dgn PIN pemilik
   if (!session) throw new Error('VALIDATION_FAILED: laci belum dibuka');
   const rows = cashEntries({ kind, amount, sessionId: session.id, targetSessionId, memberId: member.id, approverId, expenseCategoryId, description, now: new Date().toISOString(), newId: uuid7 });
-  for (const data of rows) await enqueueOutbox({ kind: 'event', entity: 'cash_entry', data });
+  for (const data of rows) await enqueueOutbox({ kind: 'event', entity: 'cash_entry', data: ownerType ? { ...data, owner_type: ownerType } : data });
   kickSync();
 }
 
