@@ -16,6 +16,7 @@ import { offlineStatus } from '../../../packages/shared/offline.mjs';
 import { requestJoin, pollJoin, finishPairing, isPaired, recoverAsOwner } from './pairing.js';
 import { QUICK_CASH, suggestCash, changeReceh, composePay } from '../../../packages/shared/kembalian.mjs';
 import { useBackLayer } from './nav.js';
+import { resolveRoute } from '../../../packages/shared/routes.mjs';
 import { ConsignScreen } from './consign_ui.js';
 import { listConsignors } from './consign.js';
 import { listProviders, ppobOverview } from './ppob.js';
@@ -437,8 +438,8 @@ function CustomersScreen({ member, onBack }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(null); // pelanggan terpilih
   const [form, setForm] = useState(null); // null | objek form
-  useBackLayer(!!sel, () => setSel(null), 'pelanggan/detail'); // Back: detail -> daftar, bukan beranda
-  useBackLayer(!!form, () => setForm(null), 'pelanggan/form');
+  useBackLayer(!!sel, () => setSel(null), '/pelanggan/' + (sel?.id ?? '')); // Back: detail -> daftar, bukan beranda
+  useBackLayer(!!form, () => setForm(null), '/pelanggan/form');
   const [stats, setStats] = useState(null);
   const [today, setToday] = useState([]);
   const [lists, setLists] = useState([]);
@@ -738,6 +739,7 @@ function LaciScreen({ member, onBack, onOpened }) {
   const [receiver, setReceiver] = useState('');
   const [result, setResult] = useState(null);
   const [msg, setMsg] = useState(null);
+  useBackLayer(!!mode, () => { setMode(null); setCount(''); }, mode === 'close' ? '/tutup-laci' : '/serah-terima');
   const canSee = canSeeSelisih(member); // shortcut: "berizin lihat saldo" (FR-LAC-02 AC1) = pemilik atau see_selisih; BR-ROL-06 belum menamai kunci khusus
   const fmt = (n) => (n == null ? '—' : `Rp${n.toLocaleString('id-ID')}`);
 
@@ -1180,6 +1182,9 @@ async function requestApproval(member, permKey, label) {
   return approver.id;
 }
 
+const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', labarugi: '/laporan', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
+const PATH_STOK = Object.fromEntries(Object.entries(STOK_PATH).map(([k, v]) => [v, k]));
+
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
 
 /** Temuan #8 (MS-1.6 syarat lulus): aksi langkah-PIN server (cabut perangkat, undang,
@@ -1315,7 +1320,7 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   </div>`;
 }
 
-function CashierScreen({ member, onBack }) {
+function CashierScreen({ member, onBack, initialPay = false }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [unitsByProduct, setUnitsByProduct] = useState({});
@@ -1333,6 +1338,14 @@ function CashierScreen({ member, onBack }) {
   const [soundOn, setSoundOn] = useState(true); // BR-SRA-01: diatur per perangkat
   const [voiceMsg, setVoiceMsg] = useState(null);
   const searchRef = useRef(null);
+  const draftReady = useRef(false);
+  // FR-KSR-09 AC2: keranjang tahan muat ulang & Kembali -- disimpan di perangkat (meta 'cart_draft'), bukan hanya state.
+  useEffect(() => { (async () => {
+    const d = await getMeta('cart_draft');
+    if (d?.cart?.length) { setCart(d.cart); setCartNote(d.cartNote ?? ''); setBuyerName(d.buyerName ?? ''); setCartDiscount(d.cartDiscount ?? 0); if (initialPay) { setPayCfg((await getMeta('toko_settings')) ?? {}); setShowPay(true); } }
+    draftReady.current = true;
+  })(); }, []);
+  useEffect(() => { if (draftReady.current) setMeta('cart_draft', cart.length ? { cart, cartNote, buyerName, cartDiscount } : null); }, [cart, cartNote, buyerName, cartDiscount]);
   // Temuan #19 (FR-KSR-01 AC3): dulu grid favorit hard-code 2 kolom x 6 -- skr 6 (ponsel)
   // atau 8 (layar lebar/tablet, auto dari lebar layar) kotak/halaman, bisa ditimpa manual.
   const [pageSize, setPageSize] = useState(window.innerWidth >= 768 ? 8 : 6);
@@ -1532,6 +1545,7 @@ function CashierScreen({ member, onBack }) {
   const [savedMsg, setSavedMsg] = useState(null);
   /** FR-KSR-08 AC1: SELESAI -- simpan atomik lalu kosongkan keranjang. Uang pas saja (Fase 5: bayar lengkap). */
   const [showPay, setShowPay] = useState(false);
+  useBackLayer(showPay, () => setShowPay(false), '/kasir/bayar'); // aturan path 5: SELESAI menutup lapisan -> Kembali tak membuka Bayar lagi
   const [payCfg, setPayCfg] = useState({});
   const [lastSale, setLastSale] = useState(null); // {id, receipt_no} utk cetak/cetak ulang
   const [printMsg, setPrintMsg] = useState(null);
@@ -1900,19 +1914,57 @@ function App() {
   const [staleDrawer, setStaleDrawer] = useState(false);
   const [showLaci, setShowLaci] = useState(null); // null | 'menu' | 'untuk-kasir'
   // Back browser/HP menutup layar teratas satu langkah (nav.js), bukan loncat ke beranda.
-  useBackLayer(showDevices, () => setShowDevices(false), 'perangkat');
-  useBackLayer(showMembers, () => setShowMembers(false), 'anggota');
-  useBackLayer(showProducts, () => setShowProducts(false), 'produk');
-  useBackLayer(showCashier, () => setShowCashier(false), 'kasir');
-  useBackLayer(showReview, () => setShowReview(false), 'persetujuan');
-  useBackLayer(showNotif, () => setShowNotif(false), 'notifikasi');
-  useBackLayer(showCustomers, () => setShowCustomers(false), 'pelanggan');
-  useBackLayer(showKasbon, () => setShowKasbon(false), 'kasbon');
-  useBackLayer(!!showStok, () => setShowStok(null), 'stok/' + showStok);
-  useBackLayer(showQris, () => setShowQris(false), 'qris');
-  useBackLayer(showPrinter, () => setShowPrinter(false), 'printer');
-  useBackLayer(!!showLaci, () => setShowLaci(null), 'laci/' + showLaci);
-  useBackLayer(!!picking, () => setPicking(null), 'masuk/pin'); // Back dari layar PIN -> daftar anggota
+  useBackLayer(showDevices, () => setShowDevices(false), '/pengaturan/perangkat');
+  useBackLayer(showMembers, () => setShowMembers(false), '/pengaturan/anggota');
+  useBackLayer(showProducts, () => setShowProducts(false), '/produk');
+  useBackLayer(showCashier, () => setShowCashier(false), '/kasir');
+  useBackLayer(showReview, () => setShowReview(false), '/perlu-perhatian');
+  useBackLayer(showNotif, () => setShowNotif(false), '/notifikasi');
+  useBackLayer(showCustomers, () => setShowCustomers(false), '/pelanggan');
+  useBackLayer(showKasbon, () => setShowKasbon(false), '/kasbon');
+  useBackLayer(!!showStok, () => setShowStok(null), STOK_PATH[showStok] ?? '/stok');
+  useBackLayer(showQris, () => setShowQris(false), '/pengaturan/qris');
+  useBackLayer(showPrinter, () => setShowPrinter(false), '/pengaturan/printer');
+  useBackLayer(!!showLaci, () => setShowLaci(null), '/buka-laci');
+  useBackLayer(!!picking, () => setPicking(null), '/masuk/pin'); // Back dari layar PIN -> daftar anggota
+  // FR-KSR-09 / UI-UX §3a: path layar. Muat ulang / buka langsung path -> penjaga rute -> layar (tumpukan Kembali: '/' lalu layar).
+  const [notice, setNotice] = useState(null); // { type: 'deny' | 'offline', path }
+  useBackLayer(!!notice, () => setNotice(null), notice?.path ?? '/');
+  const payDeep = useRef(false);
+  const deepDone = useRef(false);
+  useEffect(() => {
+    if (!ready || !paired || deepDone.current) return;
+    deepDone.current = true;
+    const path = window.location.pathname;
+    if (path === '/' || path.startsWith('/masuk')) return;
+    window.history.replaceState(null, '', '/');
+    if (!active) return;
+    (async () => {
+      const d = await drawerState(active).catch(() => null);
+      const draft = await getMeta('cart_draft');
+      const ctx = { member: active, hasSession: !!d?.session, online: navigator.onLine, cartCount: draft?.cart?.length ?? 0 };
+      let r = resolveRoute(path, ctx);
+      for (let i = 0; i < 3 && r.action === 'redirect'; i++) r = resolveRoute(r.to, ctx);
+      if (r.action === 'deny' || r.action === 'offline') return setNotice({ type: r.action, path: r.path });
+      if (r.action !== 'show') return;
+      const p = r.path;
+      if (PATH_STOK[p]) return setShowStok(PATH_STOK[p]);
+      const open = { '/kasir': () => setShowCashier(true), '/kasir/bayar': () => { payDeep.current = true; setShowCashier(true); },
+        '/buka-laci': () => setShowLaci('menu'), '/serah-terima': () => setShowLaci('menu'), '/tutup-laci': () => setShowLaci('menu'),
+        '/produk': () => setShowProducts(true), '/kasbon': () => setShowKasbon(true), '/pelanggan': () => setShowCustomers(true),
+        '/perlu-perhatian': () => setShowReview(true), '/pengaturan/anggota': () => setShowMembers(true), '/pengaturan/perangkat': () => setShowDevices(true) };
+      open[p]?.();
+    })();
+  }, [ready, paired, active?.id]);
+  useEffect(() => { // alamat mengikuti status masuk: belum masuk -> /masuk, sudah masuk -> /
+    if (!ready || !paired) return;
+    const t = setTimeout(() => {
+      const on = window.location.pathname.startsWith('/masuk');
+      if (!active && !on) window.history.replaceState(null, '', '/masuk');
+      else if (active && on) window.history.replaceState(null, '', '/');
+    }, 60);
+    return () => clearTimeout(t);
+  }, [ready, paired, active?.id]);
   useEffect(() => { // FR-LAC-04 AC5: pengingat laci bersama belum ditutup (cek saat masuk)
     if (!active) { setStaleDrawer(false); return; }
     drawerState(active).then((d) => setStaleDrawer(d.drawer?.type === 'bersama' && drawerStale(d.session))).catch(() => {});
@@ -2031,6 +2083,12 @@ function App() {
     return html`<${PhotoPicker} members=${members} onPick=${setPicking} />`;
   }
 
+  if (notice) {
+    return html`<main style="padding:24px;text-align:center"><h2>${notice.type === 'offline' ? 'Perlu internet' : 'Tidak diizinkan'}</h2>
+      <p>${notice.type === 'offline' ? 'Layar ini hanya bisa dibuka saat ada koneksi internet.' : 'Anda belum punya izin untuk layar ini.'}</p>
+      <button class="primary" style="font-size:1.3em" onClick=${() => setNotice(null)}>Ke Beranda</button></main>`;
+  }
+
   if (showDevices) {
     return html`<${DevicesScreen} member=${active} onBack=${() => setShowDevices(false)} />`;
   }
@@ -2049,7 +2107,7 @@ function App() {
   }
 
   if (showCashier) {
-    return html`<${CashierScreen} member=${active} onBack=${() => setShowCashier(false)} />`;
+    return html`<${CashierScreen} member=${active} initialPay=${payDeep.current} onBack=${() => { payDeep.current = false; setShowCashier(false); }} />`;
   }
 
   if (showPrinter) {

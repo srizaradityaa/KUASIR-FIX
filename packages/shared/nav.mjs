@@ -12,7 +12,7 @@ export function createNav(hist, listen, defer = queueMicrotask) {
     open(close, name = '') {
       const layer = { close, popped: false };
       layers.push(layer);
-      hist.pushState({ layer: layers.length }, '', name ? `#/${name}` : undefined); // alamat menunjukkan posisi; muat ulang tetap mulai dari awal (shortcut: URL belum dibuka-ulang jadi layar)
+      hist.pushState({ layer: layers.length }, '', name || undefined); // name = path layar (UI-UX §3a), mis. '/kasir/bayar'
       return () => { // dipanggil saat layar ditutup lewat state (bukan popstate)
         const i = layers.indexOf(layer);
         if (i < 0) return; // sudah ditutup oleh popstate

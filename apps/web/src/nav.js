@@ -14,5 +14,5 @@ export function useBackLayer(open, close, name) {
   useEffect(() => (open ? get().open(() => ref.current(), name) : undefined), [open]);
 }
 
-// URL basi (#/pelanggan) setelah muat ulang dibersihkan: app selalu mulai dari awal.
+// Sisa URL hash lama (#/pelanggan) dibuang; path sungguhan ditangani layar masing-masing (routes.mjs).
 if (typeof window !== 'undefined' && window.location.hash.startsWith('#/')) window.history.replaceState(null, '', window.location.pathname);

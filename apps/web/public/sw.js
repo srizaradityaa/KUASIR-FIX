@@ -1,11 +1,11 @@
 // Service worker PWA minimal: precache shell app, offline-first untuk file sendiri (MS-0.1/0.3).
-const CACHE = 'kuasir-shell-v4';
+const CACHE = 'kuasir-shell-v5';
 // Temuan #1: dulu precache './src/*.js' langsung -- sejak build lewat Vite (commit 8b1f6f1)
 // nama bundel dpt hash (assets/index-XXXX.js), jadi addAll() itu akan 404 dan install GAGAL
 // total. Precache cuma file bernama tetap; bundel JS/CSS ter-cache otomatis saat fetch
 // pertama lwt handler di bawah (cache-first-with-network-fallback) -- offline butuh 1x buka
 // online dulu, standar utk app yg di-build (bukan lagi "kosong" literal sblm load pertama).
-const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // FR-SYN-05 AC1: JANGAN auto-skipWaiting -- versi baru menunggu di state 'waiting' sampai
@@ -30,8 +30,9 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return; // jangan cache CDN/Supabase di sini
   // Halaman (index.html) network-first: bila cache-first, app lama tak pernah berganti walau sudah deploy ulang.
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request).then((c) => c || caches.match('./index.html'))));
+    // Path apa pun (/kasir/bayar, /riwayat ...) = shell yang sama (SPA). Offline -> index.html dari cache (navigation fallback, UI-UX §3a aturan 7).
+    e.respondWith(fetch(e.request).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)); } return res; })
+      .catch(() => caches.match('/index.html')));
     return;
   }
   e.respondWith(
@@ -47,9 +48,9 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { /* abaikan payload rusak */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'Kuasir', { body: d.body || 'Ada pemberitahuan baru.', tag: d.tag, icon: './icon-192.png' }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Kuasir', { body: d.body || 'Ada pemberitahuan baru.', tag: d.tag, icon: '/icon-192.png' }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow('./'))));
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow('/'))));
 });
