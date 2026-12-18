@@ -259,3 +259,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - shortcut: tanpa pg_cron -> pemindai & ringkasan harian hanya jalan bila ada perangkat online terbuka; ringkasan harian pada jam ke-N tak tepat waktu (tertunda sampai perangkat aktif); butuh cron eksternal yang memanggil `notify_scan` + `notify-dispatch` untuk jaminan "dalam 5 menit".
 - shortcut: notifikasi hanya ke pemilik (opsi "Kerabat bila diatur" belum); kedaluwarsa memakai tanggal pembelian (bukan sisa batch).
 - Belum diuji live: trigger transaksi besar/kasbon/void/retur (tabel uji kosong), pengiriman push ujung ke ujung.
+
+### AUDIT FASE 8 (MS-8.1..8.6)
+- #48 (tinggi, DIPERBAIKI) fungsi trigger `trg_notify_sale/kasbon/batal_retur` baru bisa dipanggil `anon`/`authenticated` lewat RPC (pola #35) -> revoke; trigger tetap jalan (diuji: transaksi 150rb dgn ambang 100rb -> 1 notifikasi, 50rb -> 0; kasbon baru & pembatalan -> notifikasi).
+- Advisor keamanan: tak ada temuan baru selain yang diketahui (RPC authenticated sengaja; `owner_entries/platform_secrets/platform_state` RLS tanpa policy = hanya service role; leaked-password-protection = setelan dashboard, terbuka). anon-executable SECURITY DEFINER: kini 0.
+- Invarian: stok = Σ pergerakan, 0 selisih.
+- Terbuka/dicatat: #49 (rendah) transaksi `kind='pesanan'` (DP) juga memicu "transaksi besar" (nilai total pesanan); #50 (rendah) pemindai/ringkasan harian butuh perangkat online atau cron eksternal; kunci cek harga hanya lokal; sinkron `master_unmet_requests` dari perangkat lain belum ditarik (daftar saran hanya lokal).

@@ -92,3 +92,6 @@ begin
 end $$;
 revoke all on function notif_prefs(uuid, jsonb) from public, anon;
 grant execute on function notif_prefs(uuid, jsonb) to authenticated;
+
+-- Audit Fase 8 (live, migrasi notif_trigger_revoke): fungsi trigger tak boleh dipanggil lewat RPC.
+revoke all on function trg_notify_sale(), trg_notify_kasbon(), trg_notify_batal_retur() from public, anon, authenticated;
