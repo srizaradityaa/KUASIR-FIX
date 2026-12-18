@@ -1,7 +1,7 @@
 import { html } from 'htm/preact';
 import { useState, useEffect } from 'preact/hooks';
 import { db } from './db.js';
-import { ownerBook, ownerAdd, OWNER_TYPES } from './owner.js';
+import { ownerBook, ownerAdd, ownerOverview, OWNER_TYPES } from './owner.js';
 import { myDrawer, openSessionOf } from './drawer.js';
 import { voidSale, returnSale } from './sales.js';
 import { getSettings } from './drawer.js';
@@ -130,9 +130,9 @@ export function HistoryScreen({ member, onBack, onApprove, names }) {
 export function OwnerScreen({ member, onBack }) {
   const now = new Date(); const [ym, setYm] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
   const [pin, setPin] = useState(''); const [open, setOpen] = useState(false); const [book, setBook] = useState(null); const [msg, setMsg] = useState('');
-  const [f, setF] = useState({ type: 'ambil_pribadi', amount: '', note: '', laci: false });
+  const [f, setF] = useState({ type: 'ambil_pribadi', amount: '', note: '', laci: false }); const [ov, setOv] = useState(null);
   if (member.role !== 'pemilik') return html`<main><button onClick=${onBack}>← Kembali</button><p>Menu ini khusus pemilik.</p></main>`;
-  const muat = async (p = pin, m = ym) => { try { setBook(await ownerBook(member, p, m)); setOpen(true); setMsg(''); } catch (e) { setMsg(e.message); } };
+  const muat = async (p = pin, m = ym) => { try { setBook(await ownerBook(member, p, m)); setOv(await ownerOverview(member, p)); setOpen(true); setMsg(''); } catch (e) { setMsg(e.message); } };
   const catat = async () => {
     try {
       const drawer = f.laci ? await myDrawer(member) : null; const sess = drawer ? await openSessionOf(drawer.id) : null;
@@ -146,7 +146,17 @@ export function OwnerScreen({ member, onBack }) {
     <input type="password" inputmode="numeric" value=${pin} onInput=${(e) => setPin(e.target.value)} style="font-size:1.4em" />
     ${msg ? html`<p>${msg}</p>` : null}<button class="primary" style="width:100%" disabled=${!pin} onClick=${() => muat()}>Buka</button></main>`;
   return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
-    <h2>Uang pribadi</h2><input type="month" value=${ym} onInput=${(e) => { if (e.target.value) { setYm(e.target.value); muat(pin, e.target.value); } }} />
+    <h2>Uang pribadi</h2>
+    ${ov ? html`<div style="border:2px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px">
+      <div style="color:var(--muted)">Aman diambil bulan ini</div>
+      <div style="font-size:1.8em;font-weight:900;color:var(--money)">${rp(ov.aman)}</div>
+      ${ov.aman === 0 ? html`<small>Belum ada yang aman diambil bulan ini.</small>` : null}
+      <small style="display:block">Laba bersih ${rp(ov.laba_bersih)} − utang supplier jatuh tempo ${rp(ov.utang_jatuh_tempo)} − daftar kulakan ${rp(ov.kulakan)} − sudah diambil ${rp(ov.ambil)} (pribadi + gaji). Konsumsi barang sendiri ${rp(ov.konsumsi)} tidak ikut.</small>
+      <div style="margin-top:6px">Kas tunai di laci <b>${rp(ov.kas_laci)}</b> · Kasbon belum tertagih <b>${rp(ov.kasbon)}</b></div>
+      ${ov.aman > ov.kas_laci ? html`<div style="font-weight:700">Sebagian untung ada di kasbon atau rekening, bukan di laci.</div>` : null}
+      ${ov.ambil_melebihi_laba ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:6px">Pengambilan bulan ini lebih besar dari laba. Modal usaha mulai berkurang.</div>` : null}
+      <${ModalChart} series=${ov.modal} /></div>` : null}
+    <input type="month" value=${ym} onInput=${(e) => { if (e.target.value) { setYm(e.target.value); muat(pin, e.target.value); } }} />
     ${Object.entries(OWNER_TYPES).map(([k, l]) => html`<div key=${k} style="display:flex;justify-content:space-between"><span>${l}</span><b>${rp(book?.totals?.[k] ?? 0)}</b></div>`)}
     <h3>Catat</h3>
     <select value=${f.type} onChange=${(e) => setF({ ...f, type: e.target.value })}>${Object.entries(OWNER_TYPES).map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</select>
@@ -155,4 +165,11 @@ export function OwnerScreen({ member, onBack }) {
     ${f.type !== 'konsumsi' ? html`<label><input type="checkbox" checked=${f.laci} onChange=${(e) => setF({ ...f, laci: e.target.checked })} /> Lewat laci saya (uang laci ikut berubah)</label>` : html`<small>Dinilai harga modal; mencatat lewat Ubah stok > konsumsi.</small>`}
     ${msg ? html`<p>${msg}</p>` : null}<button class="primary" style="width:100%" disabled=${!(Number(f.amount) > 0) || f.type === 'konsumsi'} onClick=${catat}>Catat</button>
     <h3>Riwayat</h3>${(book?.entries ?? []).map((e) => html`<div key=${e.id} style="border-top:1px solid var(--line);padding:4px 0">${new Date(e.occurred_at).toLocaleDateString('id-ID')} · ${OWNER_TYPES[e.type]} · <b>${rp(e.amount)}</b>${e.note ? ` · ${e.note}` : ''}${e.from_laci ? ' · lewat laci' : ''}</div>`)}</main>`;
+}
+
+/** FR-PMK-02 AC4: modal usaha 12 bulan terakhir (batang; negatif ke bawah). */
+function ModalChart({ series }) {
+  const max = Math.max(1, ...series.map((s) => Math.abs(s.modal)));
+  return html`<div style="margin-top:8px"><small>Modal usaha 12 bulan</small><div style="display:flex;align-items:center;gap:2px;height:80px">
+    ${series.map((s) => html`<div key=${s.ym} title=${`${s.ym}: ${rp(s.modal)}`} style=${`flex:1;height:${Math.max(2, Math.round(Math.abs(s.modal) / max * 70))}px;background:${s.modal < 0 ? 'var(--danger-text)' : 'var(--money)'};align-self:${s.modal < 0 ? 'flex-end' : 'flex-start'}`}></div>`)}</div></div>`;
 }

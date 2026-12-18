@@ -205,3 +205,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Uji live: pegawai ditolak, PIN salah → STEPUP_REQUIRED, ambil 100.000 lewat laci → kas sesi −100.000, laba rugi tak berubah (TS-PMK-02/UANG-01), totals gaji/ambil benar.
 - Klien: layar "Uang pribadi" (hanya pemilik, PIN tiap buka, online; offline → penjelasan, TS-PMK-04), tidak ada tabel owner di Dexie; "Ambil untuk pemilik" bisa dari laci lain (AC4, TS-UANG-02) dgn jenis pengambilan/gaji.
 - shortcut: konsumsi barang sendiri hanya lewat Ubah stok (sudah mencatat owner_entries); "selisih Darto tidak terpengaruh/Diambil pemilik di rekap" bergantung rekap sesi MS-8.1; PIN pemilik disimpan di state layar selama dibuka (tidak persisten).
+
+## MS-7.8 Uang aman diambil
+- Server `0082_owner_overview` live: `owner_overview` (PIN server, pemilik): laba bersih bulan berjalan − utang supplier jatuh tempo ≤ akhir bulan − nilai daftar kulakan (draf) − (ambil_pribadi + gaji), min 0; konsumsi terpisah; kas tunai laci = Σ (modal + arus) semua sesi terbuka; kasbon belum tertagih; modal usaha kumulatif 12 bulan.
+- Uji live (rollback, TS-PMK-01 serupa AC1): laba 3.000.000, utang 800.000, kulakan 70.000, diambil 500.000 → aman 1.630.000 (rumus cocok), konsumsi 99.999 tidak mengurangi, modal bulan ini 2.400.001.
+- Klien: kartu "Aman diambil" di Uang pribadi, pembanding kas laci & kasbon, keterangan "Sebagian untung ada di kasbon…", peringatan pengambilan > laba, grafik modal 12 bulan.
+- shortcut: peringatan di layar "Hari ini" menunggu MS-8.1; modal usaha tak memasukkan laba sebelum bulan pertama data (mulai dari 0 12 bulan lalu); 12 panggilan laporan per buka (cukup utk toko kecil, upgrade: agregat bulanan).

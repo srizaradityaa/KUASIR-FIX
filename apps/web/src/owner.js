@@ -16,3 +16,9 @@ export async function ownerAdd(member, pin, { type, amount, note, sessionId = nu
   const { error } = await supabase.rpc('owner_entry_add', { actor_member_id: member.id, pin, p_entry: { id: uuid7(), type, amount, note: note || null, session_id: sessionId, occurred_at: new Date().toISOString() } });
   if (error) throw new Error(error.message);
 }
+
+export async function ownerOverview(member, pin) {
+  const { data, error } = await supabase.rpc('owner_overview', { actor_member_id: member.id, pin });
+  if (error) throw new Error(error.message);
+  return data;
+}
