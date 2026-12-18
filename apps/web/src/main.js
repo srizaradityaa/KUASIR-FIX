@@ -25,6 +25,7 @@ import { canCashService } from './consign.js';
 import { CashBookScreen, ProfitLossScreen, HistoryScreen, OwnerScreen } from './cash_ui.js';
 import { UnmetForm, UnmetScreen } from './unmet_ui.js';
 import { PriceCheckScreen } from './pricecheck_ui.js';
+import { ImportScreen, exportProducts } from './products_tools_ui.js';
 import { TodayScreen, ReportDetailScreen, TargetsScreen } from './report_ui.js';
 import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
@@ -893,6 +894,7 @@ function emptyProduct() {
 /** MS-2.1 / FR-PRD-01 + FR-PRD-08: daftar produk (pola kartu UI-UX §2.1b), tambah/ubah, arsip, barcode tak dikenal. */
 function ProductsScreen({ member, onBack, prefill }) {
   const [products, setProducts] = useState([]);
+  const [showImport, setShowImport] = useState(false);
   useEffect(() => { if (prefill) { setEdit({ ...emptyProduct(), nama: prefill }); setUnits([]); setPricingUnit(null); } }, []);
   const [consignors, setConsignors] = useState([]);
   const [providers, setProviders] = useState([]);
@@ -1002,6 +1004,7 @@ function ProductsScreen({ member, onBack, prefill }) {
     try { await setArchived(member, p.id, !p.archived_at); await refresh(); } catch (e) { setMsg(e.message); }
   };
 
+  if (showImport) return html`<${ImportScreen} member=${member} onBack=${() => { setShowImport(false); refresh?.(); }} />`;
   if (edit) {
     return html`
       <div style="padding:16px;max-width:480px;margin:0 auto">
@@ -1133,6 +1136,7 @@ function ProductsScreen({ member, onBack, prefill }) {
     <div style="padding:16px;max-width:720px;margin:0 auto">
       <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
       <h2>Produk</h2>
+      ${canManage ? html`<button onClick=${() => setShowImport(true)}>Impor</button> <button onClick=${exportProducts}>Ekspor</button>` : null}
       ${canManage ? html`<button class="primary" onClick=${() => { setEdit(emptyProduct()); setUnits([]); setPricingUnit(null); }}>Tambah produk</button>` : null}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
         <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => setFilter('all')}>Semua</button>
