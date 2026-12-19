@@ -1,0 +1,7 @@
+-- MS-9.5 (FR-SET-01). DOKUMENTASI; fungsi live adalah sumber kebenaran.
+-- settings_get(): kini menyertakan `profil` (nama, alamat, telepon, timezone, day_start_hour, open_hours).
+-- settings_save(p_member, p_patch jsonb, p_profil jsonb): izin manage_members_settings (pemilik selalu); kunci patch berdaftar-putih
+--   (pajak, hpp_method, ambang kas, pembulatan, kasbon/stok/retur, harga, notifikasi, tampilan, idle logout, rekening), kunci lain ditolak;
+--   mengganti hpp_method menulis hpp_method_changes (berlaku mulai sekarang, BR-HPP-02); profil toko diperbarui bila diberikan.
+-- owner_aman(p_member): pemilik saja; angka aman diambil + kas laci + kasbon untuk kartu beranda (tanpa PIN, tanpa rincian pribadi).
+-- Uji live (rollback): hpp->average, margin 2000, tema, profil, day_start 3, 1 baris hpp_method_changes; pegawai & kunci 'plan' ditolak.

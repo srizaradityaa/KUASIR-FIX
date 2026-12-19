@@ -25,6 +25,7 @@ import { canCashService } from './consign.js';
 import { CashBookScreen, ProfitLossScreen, HistoryScreen, OwnerScreen } from './cash_ui.js';
 import { UnmetForm, UnmetScreen } from './unmet_ui.js';
 import { PriceCheckScreen } from './pricecheck_ui.js';
+import { SettingsScreen, SimpleHome, loadAppearance } from './settings_ui.js';
 import { ImportScreen, exportProducts, BulkPriceScreen, LabelScreen, PriceInsight, PriceHistory } from './products_tools_ui.js';
 import { TodayScreen, ReportDetailScreen, TargetsScreen } from './report_ui.js';
 import { hasPerm } from '../../../packages/shared/cashbook.mjs';
@@ -1212,7 +1213,7 @@ async function requestApproval(member, permKey, label) {
   return approver.id;
 }
 
-const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', cekharga: '/cek-harga', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
+const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', pengaturan: '/pengaturan/toko', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', cekharga: '/cek-harga', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
 const PATH_STOK = Object.fromEntries(Object.entries(STOK_PATH).map(([k, v]) => [v, k]));
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
@@ -1875,6 +1876,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')} style="min-height:auto">Hari ini</button>` : null}
             ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')} style="min-height:auto">Laporan</button>` : null}
             <button class="outline-accent" onClick=${() => onOpenStok('cekharga')} style="min-height:auto">Cek harga</button>
+            ${(member.role === 'pemilik' || member.permissions?.manage_members_settings) ? html`<button class="outline-accent" onClick=${() => onOpenStok('pengaturan')} style="min-height:auto">Pengaturan toko</button>` : null}
             ${hasPerm(member, 'manage_products') ? html`<button class="outline-accent" onClick=${() => onOpenStok('dicari')} style="min-height:auto">Barang dicari</button>` : null}
             ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('target')} style="min-height:auto">Target</button>` : null}
             ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')} style="min-height:auto">Laba rugi</button>` : null}
@@ -1920,11 +1922,12 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
         </div>` : null}
       <${VisitBanner} />
       <${ExpiryBanner} member=${member} />
-      <div style="padding:16px;max-width:480px;margin:0 auto">
+      ${member.view_mode === 'lengkap' ? null : html`<${SimpleHome} member=${member} offline=${offline} onOpenCashier=${onOpenCashier} onOpenKasbon=${onOpenKasbon} onOpenStok=${onOpenStok} onOpenLaci=${onOpenLaci} />`}
+      ${member.view_mode !== 'lengkap' ? null : html`<div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
         <button class="outline-accent" style="width:100%;margin-top:8px" onClick=${onOpenLaci}>Laci</button>
         <p style="color:var(--muted)">Menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
-      </div>
+      </div>`}
     </div>
   `;
 }
@@ -2021,6 +2024,7 @@ function App() {
       const devSkip = await getMeta('dev_skip_pairing', false);
       setPaired((await isPaired()) || devSkip);
       setLocked((await getMeta('locked_mode')) === 'cek_harga');
+      loadAppearance();
       await seedDemoMembersIfEmpty();
       await refreshMembers();
       setActive(await getActiveMember());
@@ -2168,6 +2172,7 @@ function App() {
   if (showStok === 'riwayat') return html`<${HistoryScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} names=${Object.fromEntries(members.map((m) => [m.id, m.nama]))} />`;
   if (showStok === 'pribadi') return html`<${OwnerScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'cekharga') return html`<${PriceCheckScreen} member=${active} onBack=${() => setShowStok(null)} onLock=${() => setLocked(true)} onAddToCart=${async (p, uid) => { await setMeta('pending_add', { product_id: p.id, unit_id: uid }); setShowStok(null); setShowCashier(true); }} />`;
+  if (showStok === 'pengaturan') return html`<${SettingsScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'dicari') return html`<${UnmetScreen} member=${active} onBack=${() => setShowStok(null)} onMakeProduct=${(n) => { setPrefillNama(n); setShowStok(null); setShowProducts(true); }} />`;
   if (showStok === 'target') return html`<${TargetsScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'laporan') return html`<${ReportDetailScreen} member=${active} onBack=${() => setShowStok(null)} />`;
