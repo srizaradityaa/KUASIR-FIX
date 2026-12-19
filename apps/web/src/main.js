@@ -8,6 +8,9 @@ import { db, LATIHAN, requestPersistentStorage, getMeta, setMeta, wipeLocalData 
 import { seedLatihanIfEmpty } from './latihan.js';
 import { DataScreen } from './backup_ui.js';
 import { HelpScreen, LatihanBar, Tour } from './help_ui.js';
+import { usePaket } from './plan.js';
+import { PlanBanner, LockedScreen } from './plan_ui.js';
+import { AdminApp } from './admin_ui.js';
 import { supabase } from './supabase.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
@@ -1954,6 +1957,7 @@ function App() {
   const [showMembers, setShowMembers] = useState(false);
   const [showProducts, setShowProducts] = useState(false);
   const [prefillNama, setPrefillNama] = useState(null);
+  const paket = usePaket(); // MS-10.1: pita tenggang / layar terkunci
   const [locked, setLocked] = useState(false); // BR-CEK-05: meta locked_mode per perangkat
   const [showCashier, setShowCashier] = useState(false);
   const [showReview, setShowReview] = useState(false);
@@ -2140,6 +2144,8 @@ function App() {
     return html`<${PhotoPicker} members=${members} onPick=${setPicking} />`;
   }
 
+  if (paket?.locked) return html`<${LockedScreen} member=${active} paket=${paket} onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} />`;
+
   if (notice) {
     return html`<main style="padding:24px;text-align:center"><h2>${notice.type === 'offline' ? 'Perlu internet' : 'Tidak diizinkan'}</h2>
       <p>${notice.type === 'offline' ? 'Layar ini hanya bisa dibuka saat ada koneksi internet.' : 'Anda belum punya izin untuk layar ini.'}</p>
@@ -2246,4 +2252,9 @@ function App() {
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
-render(html`${LATIHAN ? html`<${LatihanBar} />` : null}<${App} />`, document.getElementById('app'));
+function Root() {
+  const paket = usePaket();
+  return html`${LATIHAN ? html`<${LatihanBar} />` : null}<${PlanBanner} paket=${paket} /><${App} />`;
+}
+// Konsol admin (FR-ADM-03) di /admin: sesi terpisah dari sesi perangkat.
+render(location.pathname === '/admin' && !LATIHAN ? html`<${AdminApp} />` : html`<${Root} />`, document.getElementById('app'));

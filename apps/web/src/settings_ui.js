@@ -56,6 +56,11 @@ export function SettingsScreen({ member, onBack }) {
     ${GROUPS.map(([g, fs]) => html`<h3 key=${g}>${g}</h3>${fs.map(field)}`)}
     ${st.hpp_method !== hpp0 ? html`<p role="status"><b>Berlaku mulai hari ini. Laporan sebelumnya tidak berubah.</b></p>` : null}
     <h3>Rekening / e-wallet</h3><textarea rows="3" placeholder="Satu per baris, mis. BCA 1234567 a.n. Toko" value=${bank} onInput=${(e) => setBank(e.target.value)} style="width:100%"></textarea>
+    <h3>Paket & dukungan</h3>
+    <p>Paket: <b>${st.paket?.plan ?? '-'}</b>${st.paket?.active_until ? html` · aktif sampai <b>${new Date(st.paket.active_until).toLocaleDateString('id-ID')}</b>` : null}</p>
+    <label style="display:block;margin:6px 0"><input type="checkbox" checked=${!!st.paket?.support_access} onChange=${async (e) => { // NFR-SEC-09: admin hanya melihat transaksi bila diizinkan
+      const on = e.target.checked; const { error } = await Promise.resolve(supabase.rpc('support_access_set', { p_member: member.id, p_on: on }));
+      if (error) return setMsg(error.message); setSt({ ...st, paket: { ...st.paket, support_access: on } }); }} /> Izinkan akses dukungan (admin boleh melihat data transaksi untuk membantu Anda)</label>
     <button class="primary" onClick=${simpan}>Simpan pengaturan</button>
     ${msg ? html`<p role="status"><b>${msg}</b></p>` : null}</main>`;
 }

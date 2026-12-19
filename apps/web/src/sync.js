@@ -6,6 +6,7 @@ import { db, LATIHAN, getMeta, setMeta, enqueueOutbox, recordServerTime } from '
 import { supabase } from './supabase.js';
 import { kickDispatch, kickScan } from './push.js';
 import { drainMedia } from './media.js';
+import { refreshPaket, markLocked } from './plan.js';
 
 const BATCH_SIZE = 50;
 const BASE_INTERVAL_MS = 5000;
@@ -111,7 +112,8 @@ async function drainNoLock() {
     backoffMs = BASE_INTERVAL_MS;
     await drainMedia();
     if (had) kickDispatch(); // MS-4.4: notifikasi dibuat trigger saat push; kirim sekarang (tak ada scheduler DB)
-  } catch {
+  } catch (e) {
+    if (String(e?.message).includes('TOKO_LOCKED')) markLocked(); // MS-10.1
     backoffMs = Math.min(backoffMs * 2, MAX_BACKOFF_MS);
   }
 }
@@ -126,7 +128,7 @@ async function drainWithLock() {
  * bertahap sampai 60dtk bila gagal berturut-turut). Kembalikan fungsi utk berhenti (cleanup). */
 export function startSyncLoop() {
   if (LATIHAN) return () => {}; // BR-TUT-02
-  const tick = async () => { await drainWithLock(); await pullWithLock(); kickScan(); };
+  const tick = async () => { await drainWithLock(); await pullWithLock(); kickScan(); refreshPaket(); };
   tick();
   window.addEventListener('online', tick);
   const schedule = () => { loopTimer = setTimeout(async () => { await tick(); schedule(); }, backoffMs); };
