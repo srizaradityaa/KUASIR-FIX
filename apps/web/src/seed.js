@@ -2,7 +2,7 @@
 // Spesifikasi_fungsional) ke Dexie lokal, HANYA bila kosong. Ini bukan jalur produksi --
 // anggota sungguhan masuk lewat sync_pull (MS-3.2) setelah perangkat disetujui (MS-1.2).
 // Dihapus/diganti saat sinkron klien sungguhan berjalan.
-import { db } from './db.js';
+import { db, getMeta } from './db.js';
 import { hashPinLocal } from '../../../packages/shared/pin.mjs';
 
 const DEMO = [
@@ -14,6 +14,8 @@ const DEMO = [
 ];
 
 export async function seedDemoMembersIfEmpty() {
+  // Temuan #47: PIN contoh (2468 dst.) tak boleh ada di perangkat sungguhan -> hanya setelah tombol dev "Lewati pemasangan".
+  if (!(await getMeta('dev_skip_pairing', false))) return false;
   const count = await db.members.count();
   if (count > 0) return false;
   for (const d of DEMO) {

@@ -210,7 +210,7 @@ function PairingScreen({ onPaired, onSkipDev }) {
         try { await recoverAsOwner(email, password, 'Perangkat baru'); onPaired(); }
         catch (e) { setStatus('error'); setErrorMsg(e.message); }
       }} style="border:none;color:var(--muted)">Pulihkan sbg pemilik (lupa semua perangkat)</button></p>
-      <p style="margin-top:12px"><button onClick=${onSkipDev} style="border:none;color:var(--muted)">Lewati (mode latihan, data lokal saja)</button></p>
+      ${import.meta.env.DEV || localStorage.getItem('kuasir_dev') === '1' ? html`<p style="margin-top:12px"><button onClick=${onSkipDev} style="border:none;color:var(--muted)">Lewati (khusus pengembang, data lokal saja)</button></p>` : null}
     </div>
   `;
 }
@@ -2131,7 +2131,7 @@ function App() {
 
   if (!paired) {
     return html`<${PairingScreen} onPaired=${() => setPaired(true)}
-      onSkipDev=${async () => { await setMeta('dev_skip_pairing', true); setPaired(true); }} />`;
+      onSkipDev=${async () => { await setMeta('dev_skip_pairing', true); await seedDemoMembersIfEmpty(); await refreshMembers(); setPaired(true); }} />`;
   }
 
   if (locked) return html`<${PriceCheckScreen} member=${null} locked onUnlocked=${() => setLocked(false)} />`;
