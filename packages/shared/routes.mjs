@@ -17,6 +17,7 @@ export const ROUTES = {
   '/laporan/rinci': { key: 'laporan', perm: 'see_reports_export', online: true },
   '/laporan/target': { key: 'target', owner: true, online: true },
   '/pengaturan/toko': { key: 'pengaturan', perm: 'manage_members_settings', online: true },
+  '/pengaturan/data': { key: 'data', owner: true, online: true },
   '/bantuan': { key: 'bantuan' },
   '/cek-harga': { key: 'cekharga', perm: 'sell' },
   '/barang-dicari': { key: 'dicari', perm: 'manage_products', online: true },

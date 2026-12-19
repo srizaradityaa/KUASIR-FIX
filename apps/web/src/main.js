@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { db, LATIHAN, requestPersistentStorage, getMeta, setMeta, wipeLocalData } from './db.js';
 import { seedLatihanIfEmpty } from './latihan.js';
+import { DataScreen } from './backup_ui.js';
 import { HelpScreen, LatihanBar, Tour } from './help_ui.js';
 import { supabase } from './supabase.js';
 import { APP_VERSION } from './config.js';
@@ -1215,7 +1216,7 @@ async function requestApproval(member, permKey, label) {
   return approver.id;
 }
 
-const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', pengaturan: '/pengaturan/toko', bantuan: '/bantuan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', cekharga: '/cek-harga', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
+const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', pengaturan: '/pengaturan/toko', bantuan: '/bantuan', data: '/pengaturan/data', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', cekharga: '/cek-harga', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
 const PATH_STOK = Object.fromEntries(Object.entries(STOK_PATH).map(([k, v]) => [v, k]));
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
@@ -1879,6 +1880,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
             ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')} style="min-height:auto">Hari ini</button>` : null}
             ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')} style="min-height:auto">Laporan</button>` : null}
             <button class="outline-accent" onClick=${() => onOpenStok('cekharga')} style="min-height:auto">Cek harga</button>
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('data')} style="min-height:auto">Data toko</button>` : null}
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings) ? html`<button class="outline-accent" onClick=${() => onOpenStok('pengaturan')} style="min-height:auto">Pengaturan toko</button>` : null}
             ${hasPerm(member, 'manage_products') ? html`<button class="outline-accent" onClick=${() => onOpenStok('dicari')} style="min-height:auto">Barang dicari</button>` : null}
             ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('target')} style="min-height:auto">Target</button>` : null}
@@ -2177,6 +2179,7 @@ function App() {
   if (showStok === 'riwayat') return html`<${HistoryScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} names=${Object.fromEntries(members.map((m) => [m.id, m.nama]))} />`;
   if (showStok === 'pribadi') return html`<${OwnerScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'cekharga') return html`<${PriceCheckScreen} member=${active} onBack=${() => setShowStok(null)} onLock=${() => setLocked(true)} onAddToCart=${async (p, uid) => { await setMeta('pending_add', { product_id: p.id, unit_id: uid }); setShowStok(null); setShowCashier(true); }} />`;
+  if (showStok === 'data') return html`<${DataScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'bantuan') return html`<${HelpScreen} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'pengaturan') return html`<${SettingsScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'dicari') return html`<${UnmetScreen} member=${active} onBack=${() => setShowStok(null)} onMakeProduct=${(n) => { setPrefillNama(n); setShowStok(null); setShowProducts(true); }} />`;

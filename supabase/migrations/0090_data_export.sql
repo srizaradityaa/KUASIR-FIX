@@ -1,0 +1,5 @@
+-- MS-9.7 (FR-DAT-01, BR-DAT-01/03). DOKUMENTASI; fungsi live adalah sumber kebenaran.
+-- data_export(actor_member_id, pin): langkah PIN pemilik (_owner_stepup); jsonb 30 tabel toko (produk, satuan, tingkat harga, pelanggan, kasbon,
+--   transaksi + item + pembayaran, stok, buku kas, pemilik, supplier, pembelian, dll; anggota tanpa hash PIN), maks 200.000 baris/tabel.
+-- account_delete_request(actor_member_id, pin, p_cancel default false): set/batalkan tokos.deletion_requested_at (admin memprosesnya di MS-10.1).
+-- Uji live (rollback): 30 lembar, pegawai ditolak (PERMISSION_REQUIRED), PIN salah ditolak (STEPUP_REQUIRED), permintaan & pembatalan hapus akun.

@@ -289,3 +289,14 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Diuji Playwright (TS-TUT-01): masuk latihan -> hanya `kuasir_latihan` ada di IndexedDB, 0 permintaan ke supabase, tanpa error JS.
 - **#51 (tinggi, DIPERBAIKI, ditemukan lewat uji ini)**: `upsertProduct`, `LabelScreen` memakai `master_product_barcodes.where('product_id')` padahal indeks tidak ada (Dexie SchemaError) -> simpan produk bisa gagal di data nyata. Dexie v10 menambah indeks `product_id`.
 - shortcut: panduan = teks (belum gambar/video); tur hanya 2 langkah; layar online-saja (pengaturan, barang dicari, laporan rinci) di latihan menampilkan galat "Mode latihan" karena server diputus; laci/kasir/kasbon/cetak berjalan lokal. Tantangan tidak memeriksa urutan ketat.
+
+### MS-9.7 Cadangan, ekspor, hapus akun (FR-DAT-01, TS-BAK-01)
+- Migrasi live `data_export` + `account_delete_request` (pemilik + PIN server); `packages/shared/xlsxml.mjs` (+2 tes) menyusun .xls multi-lembar (SpreadsheetML) tanpa pustaka; `backup_ui.js` `DataScreen` (`/pengaturan/data`, pemilik, online): ekspor semua data, minta hapus akun (konfirmasi ulang: ketik nama toko + PIN), batalkan permintaan.
+- shortcut: .xls SpreadsheetML (bukan .xlsx; Excel dapat memberi peringatan format, LibreOffice/Sheets membuka normal); ekspor satu muatan jsonb (toko sangat besar bisa berat; batas 200.000 baris/tabel) -> pecah per tabel bila perlu; ekspor tidak dicatat di `audit_log`; "cadangan otomatis harian" adalah tugas operasi Supabase (PITR/backup proyek), belum diverifikasi dari sini.
+- Belum diuji di browser (hanya build, tes murni, uji SQL).
+
+### AUDIT FASE 9 (MS-9.1..9.7)
+- #51 (tinggi, DIPERBAIKI): indeks `product_id` pada `master_product_barcodes` (SchemaError saat simpan produk).
+- Keamanan: advisor tidak menambah temuan baru; SECURITY DEFINER dapat dipanggil `anon` = 0; fungsi trigger/`_` tidak dapat dipanggil `authenticated` = 0. Performa: `auth_rls_initplan` platform_admins (rendah, lama), 192 FK tanpa indeks (INFO) -> dikerjakan di MS-10.3.
+- Terbuka/dicatat: riwayat harga & batch harga massal hanya lokal; label tanpa ESC/POS/TS-FTR-08 belum diuji printer; settings `grid_size`/`idle_logout_minutes` server belum dibaca klien; QRIS tetap per perangkat; tema tersinkron hanya saat simpan/muat; mode latihan: layar online-saja menampilkan galat.
+- Belum diuji manual: impor 1.000 baris di perangkat, harga massal di 2 perangkat (sinkron), semua layar Fase 9 selain beranda sederhana & latihan (Playwright).
