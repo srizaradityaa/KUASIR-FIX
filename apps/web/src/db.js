@@ -1,7 +1,9 @@
 // Skema Dexie (IndexedDB) + antrean kirim (outbox) + jam terkoreksi. MS-0.4.
 import Dexie from 'dexie';
 
-export const db = new Dexie('kuasir');
+// MS-9.6 (BR-TUT-02): mode latihan = basis data lokal TERPISAH ('kuasir_latihan'), dipilih saat modul dimuat (ganti mode = muat ulang).
+export const LATIHAN = (() => { try { return localStorage.getItem('kuasir_mode') === 'latihan'; } catch { return false; } })();
+export const db = new Dexie(LATIHAN ? 'kuasir_latihan' : 'kuasir');
 db.version(1).stores({
   meta: 'key', // toko, perangkat, cursor, last_server_contact, clock_offset_ms, urutan struk, restore_epoch
   outbox: '++seq, kind, status', // antrean kirim: belum terkirim
@@ -56,6 +58,10 @@ db.version(8).stores({
 db.version(9).stores({
   price_log: 'id, product_id, unit_id', // MS-9.2/9.3: riwayat harga jual (lokal per perangkat)
   price_batches: 'id', // MS-9.2: batch harga massal (batal 24 jam, lokal)
+});
+
+db.version(10).stores({
+  master_product_barcodes: 'id, barcode, product_id', // Temuan #51: upsertProduct/label memakai where('product_id') tapi indeks tak ada -> SchemaError
 });
 
 /** Minta penyimpanan persisten agar data tak dibuang browser saat storage penuh. */

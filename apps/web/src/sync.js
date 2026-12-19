@@ -2,7 +2,7 @@
 // TS-SYN-04), percobaan ulang bertahap saat gagal (TS-SYN-01/05), antrean di IndexedDB
 // bertahan sendiri walau tab/browser ditutup (Dexie menulis synchronous ke disk per
 // enqueueOutbox -- tak ada state tambahan yg perlu disimpan di sini).
-import { db, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
+import { db, LATIHAN, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
 import { supabase } from './supabase.js';
 import { kickDispatch, kickScan } from './push.js';
 import { drainMedia } from './media.js';
@@ -125,6 +125,7 @@ async function drainWithLock() {
 /** Panggil sekali saat app siap: jalan langsung, lalu ulang saat 'online' dan berkala (mundur
  * bertahap sampai 60dtk bila gagal berturut-turut). Kembalikan fungsi utk berhenti (cleanup). */
 export function startSyncLoop() {
+  if (LATIHAN) return () => {}; // BR-TUT-02
   const tick = async () => { await drainWithLock(); await pullWithLock(); kickScan(); };
   tick();
   window.addEventListener('online', tick);
@@ -135,5 +136,6 @@ export function startSyncLoop() {
 
 /** Panggil segera setelah enqueueOutbox (mis. selesai transaksi) agar tak menunggu siklus. */
 export function kickSync() {
+  if (LATIHAN) return;
   drainWithLock();
 }

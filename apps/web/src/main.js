@@ -4,7 +4,9 @@
 import { h, render } from 'preact';
 import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
-import { db, requestPersistentStorage, getMeta, setMeta, wipeLocalData } from './db.js';
+import { db, LATIHAN, requestPersistentStorage, getMeta, setMeta, wipeLocalData } from './db.js';
+import { seedLatihanIfEmpty } from './latihan.js';
+import { HelpScreen, LatihanBar, Tour } from './help_ui.js';
 import { supabase } from './supabase.js';
 import { APP_VERSION } from './config.js';
 import { seedDemoMembersIfEmpty } from './seed.js';
@@ -1213,7 +1215,7 @@ async function requestApproval(member, permKey, label) {
   return approver.id;
 }
 
-const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', pengaturan: '/pengaturan/toko', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', cekharga: '/cek-harga', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
+const STOK_PATH = { masuk: '/barang-masuk', supplier: '/barang-masuk/supplier', review: '/barang-masuk/persetujuan', pesanan: '/barang-masuk/pesanan', pengaturan: '/pengaturan/toko', bantuan: '/bantuan', utang: '/barang-masuk/utang', kulakan: '/kulakan', stok: '/stok', opname: '/stok/opname', kas: '/kas', riwayat: '/riwayat', pribadi: '/pos-pemilik', hariini: '/laporan', laporan: '/laporan/rinci', target: '/laporan/target', dicari: '/barang-dicari', cekharga: '/cek-harga', labarugi: '/laporan/laba-rugi', titipan: '/titipan', ppob: '/ppob', jasatunai: '/jasa' };
 const PATH_STOK = Object.fromEntries(Object.entries(STOK_PATH).map(([k, v]) => [v, k]));
 
 function defaultUnitOf(units) { return units.find((u) => u.is_default) ?? units[0]; }
@@ -1860,6 +1862,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
         <span style="display:flex;align-items:center;gap:12px">
           ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode} style="min-height:auto">
             Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
+          <button class="outline-accent" data-tour="bantuan" onClick=${() => onOpenStok('bantuan')} style="min-height:auto">Bantuan</button>
           <button class="outline-accent" onClick=${onChangeMyPin} style="min-height:auto">Ganti PIN saya</button>
           ${/* Temuan #4 (FR-USR-03 AC2): menu admin tersembunyi di mode sederhana, bukan cuma digerbang izin. */ ''}
           ${member.view_mode === 'lengkap' ? html`
@@ -1922,6 +1925,7 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
         </div>` : null}
       <${VisitBanner} />
       <${ExpiryBanner} member=${member} />
+      <${Tour} />
       ${member.view_mode === 'lengkap' ? null : html`<${SimpleHome} member=${member} offline=${offline} onOpenCashier=${onOpenCashier} onOpenKasbon=${onOpenKasbon} onOpenStok=${onOpenStok} onOpenLaci=${onOpenLaci} />`}
       ${member.view_mode !== 'lengkap' ? null : html`<div style="padding:16px;max-width:480px;margin:0 auto">
         <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
@@ -2021,6 +2025,7 @@ function App() {
   useEffect(() => {
     (async () => {
       await requestPersistentStorage();
+      await seedLatihanIfEmpty();
       const devSkip = await getMeta('dev_skip_pairing', false);
       setPaired((await isPaired()) || devSkip);
       setLocked((await getMeta('locked_mode')) === 'cek_harga');
@@ -2172,6 +2177,7 @@ function App() {
   if (showStok === 'riwayat') return html`<${HistoryScreen} member=${active} onBack=${() => setShowStok(null)} onApprove=${(k, l) => requestApproval(active, k, l)} names=${Object.fromEntries(members.map((m) => [m.id, m.nama]))} />`;
   if (showStok === 'pribadi') return html`<${OwnerScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'cekharga') return html`<${PriceCheckScreen} member=${active} onBack=${() => setShowStok(null)} onLock=${() => setLocked(true)} onAddToCart=${async (p, uid) => { await setMeta('pending_add', { product_id: p.id, unit_id: uid }); setShowStok(null); setShowCashier(true); }} />`;
+  if (showStok === 'bantuan') return html`<${HelpScreen} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'pengaturan') return html`<${SettingsScreen} member=${active} onBack=${() => setShowStok(null)} />`;
   if (showStok === 'dicari') return html`<${UnmetScreen} member=${active} onBack=${() => setShowStok(null)} onMakeProduct=${(n) => { setPrefillNama(n); setShowStok(null); setShowProducts(true); }} />`;
   if (showStok === 'target') return html`<${TargetsScreen} member=${active} onBack=${() => setShowStok(null)} />`;
@@ -2237,4 +2243,4 @@ function App() {
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
-render(html`<${App} />`, document.getElementById('app'));
+render(html`${LATIHAN ? html`<${LatihanBar} />` : null}<${App} />`, document.getElementById('app'));

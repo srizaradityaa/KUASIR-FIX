@@ -1,6 +1,6 @@
 // MS-5.9 (FR-STR-01/02, BR-STR-01..05): cetak struk. BLE (Web Bluetooth, Chrome Android) atau cetak browser; WA lewat wa.me.
 // shortcut: UI BLE belum teruji di printer sungguhan (tak ada perangkat di sesi pengembangan); jalur browser = cadangan resmi (BR-STR-01).
-import { db, getMeta, setMeta } from './db.js';
+import { db, LATIHAN, getMeta, setMeta } from './db.js';
 import { receiptLines, escpos } from '../../../packages/shared/receipt.mjs';
 import { waLink } from '../../../packages/shared/phone.mjs';
 
@@ -39,6 +39,7 @@ export async function printBle(lines) {
       await (ch.properties.writeWithoutResponse ? ch.writeValueWithoutResponse(part) : ch.writeValue(part));
     }
     dev.gatt.disconnect();
+    if (LATIHAN) setMeta('latihan_printed', true);
   } catch (e) {
     throw new Error(`Printer ini kemungkinan Bluetooth klasik atau tak terjangkau (${e.message}). Coba "Cetak lewat browser".`);
   }
@@ -49,6 +50,7 @@ export function printBrowser(lines) {
   if (!w) throw new Error('Pop-up diblokir.');
   w.document.write(`<pre style="font:14px monospace;width:${lines[0] ? '' : ''}max-content">${lines.join('\n').replace(/</g, '&lt;')}</pre>`);
   w.document.close(); w.print();
+  if (LATIHAN) setMeta('latihan_printed', true); // FR-TUT-01 AC3
 }
 
 export const receiptWaLink = (phone, lines) => (phone ? waLink(phone, lines.join('\n')) : `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`);
