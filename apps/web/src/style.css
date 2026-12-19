@@ -18,7 +18,7 @@
   --warn: #ffc94d;        /* status OFFLINE, angka kembalian (kuning pastel) */
   --danger: #e2574c;      /* isian tombol hapus/batalkan (merah pastel) */
   --danger-text: #b3261e; /* teks tautan destruktif spt "Hapus" di atas permukaan terang */
-  --muted: #6b7280;       /* teks bantu (hanya >= 18px, spt sebelumnya) */
+  --muted: #4b5563;       /* teks bantu (hanya >= 18px, spt sebelumnya) */
   /* alias lama dipakai oleh bbrp layar awal; akan dibersihkan saat layar itu ditulis ulang */
   --fg: var(--ink);
   --border: var(--line);
@@ -36,14 +36,14 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #171b24; --surface: #20242e; --surface-tint: #27395c; --surface-alt: #262c3a;
-    --line: #333a4a; --accent: #6fa3e0; --ink: #eef1f6; --money: #cfe0ff;
+    --line: #333a4a; --accent: #6fa3e0; --ink: #eef1f6; --money: #cfe0ff; --muted: #aab3c5;
     --fg: var(--ink); --border: var(--line); --navy: var(--accent); --accent-fg: #0b0f1a;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
 }
 :root[data-theme="dark"] {
   --bg: #171b24; --surface: #20242e; --surface-tint: #27395c; --surface-alt: #262c3a;
-  --line: #333a4a; --accent: #6fa3e0; --ink: #eef1f6; --money: #cfe0ff;
+  --line: #333a4a; --accent: #6fa3e0; --ink: #eef1f6; --money: #cfe0ff; --muted: #aab3c5;
   --fg: var(--ink); --border: var(--line); --navy: var(--accent); --accent-fg: #0b0f1a;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
 }

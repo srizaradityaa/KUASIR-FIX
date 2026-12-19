@@ -1789,7 +1789,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
               <button class="link-danger" onClick=${() => { setShowCartMenu(false); cancelAll(); }}>Batalkan semua [Esc]</button>
             </div>` : null}
           ${activeOrder ? html`<p style="margin:4px 0"><b>Menyelesaikan pesanan.</b> DP Rp${activeOrder.dp.toLocaleString('id-ID')} dipakai sbg pembayaran.</p>` : null}
-          <select value=${custId} onChange=${(e) => setCustId(e.target.value)} style="margin:4px 0"><option value="">Pembeli umum</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select>
+          <select aria-label="Pembeli" value=${custId} onChange=${(e) => setCustId(e.target.value)} style="margin:4px 0"><option value="">Pembeli umum</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select>
           ${custId && basket > 0 && !activeOrder ? html`<button onClick=${ulangiTerakhir}>Ulangi belanja terakhir (${basket} barang)</button>` : null}
           <div style="overflow-y:auto;flex:1">
             ${cart.map((row, i) => html`
