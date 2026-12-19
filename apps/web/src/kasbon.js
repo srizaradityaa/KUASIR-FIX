@@ -5,9 +5,16 @@ import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { supabase } from './supabase.js';
 
 export async function kasbonOverview() {
-  const { data, error } = await supabase.rpc('kasbon_overview');
-  if (error) throw new Error(error.message);
-  return data;
+  try {
+    const { data, error } = await supabase.rpc('kasbon_overview');
+    if (error) throw new Error(error.message);
+    return data;
+  } catch (e) {
+    if (navigator.onLine) throw e;
+    // NFR-OFF-01: offline tampilkan saldo lokal. shortcut: tanpa umur piutang/terlambat/rincian utang (perlu server), muncul lagi saat online.
+    const cs = (await db.master_customers.toArray()).filter((c) => (c.kasbon_balance ?? 0) > 0).map((c) => ({ id: c.id, nama: c.nama, sisa: c.kasbon_balance, tertua: null, terlambat: false }));
+    return { total: cs.reduce((a, c) => a + c.sisa, 0), aging: null, customers: cs };
+  }
 }
 export async function kasbonDetail(customerId) {
   const { data, error } = await supabase.rpc('kasbon_detail', { p_customer: customerId });

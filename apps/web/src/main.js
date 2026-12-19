@@ -579,7 +579,7 @@ function KasbonScreen({ member, onBack }) {
   const rows = [...(ov?.customers ?? [])].sort((a, b) => (sort === 'terbesar' ? b.sisa - a.sisa : new Date(a.tertua) - new Date(b.tertua)));
   return html`<main><button onClick=${onBack}>← Kembali</button><h2>Kasbon</h2>
     ${msg ? html`<p role="alert">${msg}</p>` : null}
-    ${ov ? html`<p>Total piutang <b>${rp(ov.total)}</b> · 0–7 hari ${rp(ov.aging.d0_7)} · 8–30 hari ${rp(ov.aging.d8_30)} · >30 hari ${rp(ov.aging.d30p)}</p>` : null}
+    ${ov ? html`<p>Total piutang <b>${rp(ov.total)}</b>${ov.aging ? html` · 0–7 hari ${rp(ov.aging.d0_7)} · 8–30 hari ${rp(ov.aging.d8_30)} · >30 hari ${rp(ov.aging.d30p)}` : ' (saldo lokal, perkiraan)'}</p>` : null}
     <button class=${sort === 'terbesar' ? 'primary' : ''} onClick=${() => setSort('terbesar')}>Terbesar</button>
     <button class=${sort === 'terlama' ? 'primary' : ''} onClick=${() => setSort('terlama')}>Terlama</button>
     ${rows.map((c) => html`<button key=${c.id} style="display:block;width:100%;text-align:left" onClick=${async () => setSel((await db.master_customers.get(c.id)) ?? c)}>${c.nama} — ${rp(c.sisa)} ${c.terlambat ? html`<b style="color:var(--danger-text)">Terlambat</b>` : ''}</button>`)}

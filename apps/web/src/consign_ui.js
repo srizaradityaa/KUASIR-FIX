@@ -47,7 +47,7 @@ export function ConsignScreen({ member, onBack }) {
       <label>Jumlah <input type="number" min="1" value=${recv.qty} onInput=${(e) => setRecv({ ...recv, qty: e.target.value })} /></label>
       <button class="primary" disabled=${!recv.product || !(Number(recv.qty) > 0)} onClick=${terima}>Catat masuk</button>`}</div>
     <div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Setoran (hitung sisa)</strong>
-      ${!ov ? html`<p>Perlu online untuk memuat data setoran.</p>` : ov.items.map((r) => html`<div style="margin:6px 0">${r.nama} · masuk ${r.start_qty + r.received} · tercatat laku ${r.sold_recorded} · harga setor ${rp(r.consign_price)}
+      ${!ov ? html`<p>Memuat data setoran…</p>` : ov.items.map((r) => html`<div style="margin:6px 0">${r.nama} · masuk ${r.start_qty + r.received} · tercatat laku ${r.sold_recorded} · harga setor ${rp(r.consign_price)}
         <div style="display:flex;gap:8px"><label>Sisa dihitung <input type="number" min="0" value=${rem[r.product_id] ?? ''} onInput=${(e) => setRem({ ...rem, [r.product_id]: e.target.value })} /></label>
         <label>Diretur <input type="number" min="0" value=${ret[r.product_id] ?? ''} onInput=${(e) => setRet({ ...ret, [r.product_id]: e.target.value })} /></label></div></div>`)}
       ${prev && prev.lines.length ? html`<div>${prev.lines.map((l) => html`<div>${l.nama}: terjual ${l.terjual} × = ${rp(l.jumlah)} ${l.selisih !== 0 ? html`<b style="color:var(--danger-text)">Selisih ${Math.abs(l.selisih)} pcs${l.selisih > 0 ? ' (hitungan lebih banyak dari catatan)' : ''}</b>` : null}</div>`)}

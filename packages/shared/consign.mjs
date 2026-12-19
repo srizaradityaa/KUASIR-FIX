@@ -13,3 +13,19 @@ export function settlementPreview(rows, remaining) {
 export function cashServiceEffect(type, principal, adminFee) {
   return { laci: type === 'transfer_tunai' ? principal + adminFee : -(principal - adminFee), pendapatan: adminFee };
 }
+
+/** TS-OFF-01 / BR-OFF-01: ringkasan titipan tanpa server. cached = ringkasan server terakhir ({since, items}) atau null;
+ * recv = penerimaan titipan yang belum terkirim (qty_base, occurred_at). Terjual tercatat = nilai terbesar antara server & jual lokal sejak setoran terakhir.
+ * shortcut: penerimaan dari perangkat lain / yang baru terkirim setelah ringkasan terakhir diambil baru muncul saat online berikutnya. */
+export function localOverview({ consignorId, cached, products, sales, saleItems, recv = [] }) {
+  const since = cached?.since ? Date.parse(cached.since) : null;
+  const after = (t) => since == null || Date.parse(t) > since;
+  const valid = new Set(sales.filter((x) => x.status !== 'voided' && x.kind !== 'pesanan' && after(x.occurred_at)).map((x) => x.id));
+  const sold = {};
+  for (const it of saleItems) if (valid.has(it.sale_id)) sold[it.product_id] = (sold[it.product_id] ?? 0) + it.qty_base;
+  return { consignor_id: consignorId, since: cached?.since ?? null, items: products.filter((p) => p.consignor_id === consignorId && p.kind === 'titipan').sort((a, b) => a.nama.localeCompare(b.nama)).map((p) => {
+    const b = cached?.items?.find((i) => i.product_id === p.id);
+    const r = recv.filter((x) => x.product_id === p.id && after(x.occurred_at)).reduce((a, x) => a + x.qty_base, 0);
+    return { product_id: p.id, nama: p.nama, consign_price: p.consign_price, start_qty: b?.start_qty ?? 0, received: (b?.received ?? 0) + r, sold_recorded: Math.max(b?.sold_recorded ?? 0, sold[p.id] ?? 0), stock: p.stock_qty };
+  }) };
+}
