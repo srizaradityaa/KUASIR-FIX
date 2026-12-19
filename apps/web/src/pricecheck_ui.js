@@ -39,7 +39,7 @@ export function PriceCheckScreen({ member, locked = false, onBack, onAddToCart, 
   };
   const big = locked ? 'font-size:1.6em' : '';
   return html`<main style="padding:16px;max-width:640px;margin:0 auto;${big}">
-    ${locked ? null : html`<button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>`}
+    ${locked ? null : html`<button onClick=${onBack} style="border:none">← Kembali</button>`}
     <h2>Cek harga</h2>
     <form onSubmit=${(e) => { e.preventDefault(); cari(); }} style="display:flex;gap:8px">
       <input autofocus placeholder="Scan atau ketik nama barang" value=${q} onInput=${(e) => { setQ(e.target.value); setRes(null); }} style="flex:1" />
@@ -52,8 +52,8 @@ export function PriceCheckScreen({ member, locked = false, onBack, onAddToCart, 
         ${u.grosir.map((g) => html`<div><small>Grosir ≥${g.min_qty}: ${rp(g.price)}</small></div>`)}
         ${u.tipe.map((t) => html`<div><small>${t.nama}${t.min_qty > 1 ? ` ≥${t.min_qty}` : ''}: ${rp(t.price)}</small></div>`)}
         ${u.beli != null ? html`<div><small>Beli ${rp(u.beli)} · margin ${rp(u.margin)}</small></div>` : null}
-        ${locked ? null : html`<button style="min-height:auto" onClick=${() => onAddToCart(i.product, u.unit_id)}>Tambah ke keranjang</button>`}</div>`)}</div>`)}
-    ${locked ? html`<button style="min-height:auto;margin-top:24px;opacity:.6" onClick=${keluar}>Keluar mode (PIN)</button>`
+        ${locked ? null : html`<button onClick=${() => onAddToCart(i.product, u.unit_id)}>Tambah ke keranjang</button>`}</div>`)}</div>`)}
+    ${locked ? html`<button style="margin-top:24px;opacity:.6" onClick=${keluar}>Keluar mode (PIN)</button>`
       : permitted(member) ? html`<button style="margin-top:16px" onClick=${async () => { if (confirm('Kunci perangkat ini ke layar Cek harga? Keluar hanya dengan PIN.')) { await setMeta('locked_mode', 'cek_harga'); onLock(); } }}>Kunci perangkat ke layar ini</button>` : null}
   </main>`;
 }

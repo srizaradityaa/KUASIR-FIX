@@ -18,10 +18,10 @@ const TUTORIAL = [
 /** FR-TUT-01 AC4/AC5. Bantuan = tutorial per modul + masuk/keluar latihan. */
 export function HelpScreen({ onBack }) {
   const [open, setOpen] = useState(null);
-  return html`<main style="padding:16px;max-width:560px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><h2>Bantuan</h2>
+  return html`<main style="padding:16px;max-width:560px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button><h2>Bantuan</h2>
     ${LATIHAN ? html`<button class="primary" onClick=${() => confirm('Hapus semua data latihan dan kembali ke data toko?') && stopLatihan()}>Hapus data latihan & keluar</button>`
       : html`<button class="primary" onClick=${startLatihan}>Mulai latihan</button><p><small>Data latihan terpisah: tidak masuk laporan, tidak mengubah stok, tidak dikirim ke server.</small></p>`}
-    ${TUTORIAL.map(([t, steps], i) => html`<div key=${t} style="border-bottom:1px solid var(--line);padding:8px 0"><button style="min-height:auto;width:100%;text-align:left" onClick=${() => setOpen(open === i ? null : i)}><b>${t}</b></button>
+    ${TUTORIAL.map(([t, steps], i) => html`<div key=${t} style="border-bottom:1px solid var(--line);padding:8px 0"><button style="width:100%;text-align:left" onClick=${() => setOpen(open === i ? null : i)}><b>${t}</b></button>
       ${open === i ? html`<ol>${steps.map((s) => html`<li>${s}</li>`)}</ol>` : null}</div>`)}</main>`;
 }
 
@@ -31,7 +31,7 @@ export function LatihanBar() {
   useEffect(() => { const f = () => challenges().then(setList); f(); const t = setInterval(f, 3000); return () => clearInterval(t); }, []);
   return html`<div style="background:#b45309;color:#fff;padding:6px 12px;font-weight:800;position:sticky;top:0;z-index:60">
     LATIHAN — data tidak nyata · ${list.map((c) => `${c.done ? '✔' : '○'} ${c.label}`).join('  ')}
-    <button style="min-height:auto;margin-left:8px" onClick=${() => confirm('Hapus semua data latihan dan kembali ke data toko?') && stopLatihan()}>Hapus & keluar</button></div>`;
+    <button style="margin-left:8px" onClick=${() => confirm('Hapus semua data latihan dan kembali ke data toko?') && stopLatihan()}>Hapus & keluar</button></div>`;
 }
 
 const STEPS = [

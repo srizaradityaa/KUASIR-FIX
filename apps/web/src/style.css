@@ -26,7 +26,7 @@
   --accent-fg: #ffffff;
   --ok: var(--go);
 
-  --font-scale: 1; /* Besar = bawaan */
+  --font-scale: 1.1; /* Besar = bawaan; dasar 18px (NFR-AKS-01: huruf isi >= 18px di HP, Normal 18px) */
   --touch-min: 56px;
   --touch-main: 64px;
   --radius: 14px;
@@ -52,7 +52,7 @@ html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--fg);
   font-family: Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: calc(16px * var(--font-scale));
+  font-size: calc(18px * var(--font-scale));
 }
 button, input, select {
   min-height: var(--touch-min);
@@ -132,3 +132,8 @@ button.outline-accent { background: var(--surface); color: var(--accent); border
 a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: underline; background: none; border: none; box-shadow: none; min-height: auto; font-weight: 700; }
 
 @media print { .no-print, button, select, input { display: none !important; } }
+
+/* NFR-AKS (HP 360px): kasir dua kolom di tablet, satu kolom di HP */
+.kasir-grid { display: grid; grid-template-columns: 1fr 360px; }
+.kasir-grid > * { min-width: 0; }
+@media (max-width: 760px) { .kasir-grid { grid-template-columns: 1fr; } }

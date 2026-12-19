@@ -95,7 +95,7 @@ function PhotoPicker({ members, onPick }) {
       <div style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:16px">
         ${members.map((m) => html`
           <button key=${m.id} onClick=${() => onPick(m)}
-            style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;min-height:auto;border:none;background:transparent">
+            style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;border:none;background:transparent">
             <${Avatar} member=${m} size=${96} />
             <span style="font-size:calc(20px*var(--font-scale));font-weight:700">${m.nama}</span>
           </button>
@@ -158,7 +158,7 @@ function PinScreen({ member, onBack, onSuccess }) {
         : error ? html`<p style="color:var(--danger);font-weight:700">${error}</p>` : null}
       <div class="pin-pad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:16px auto">
         ${['1','2','3','4','5','6','7','8','9'].map((d) => html`<button key=${d} onClick=${() => tap(d)}>${d}</button>`)}
-        <button onClick=${onBack} style="font-size:16px">Bukan saya</button>
+        <button onClick=${onBack} >Bukan saya</button>
         <button onClick=${() => tap('0')}>0</button>
         <button onClick=${() => setPin(pin.slice(0, -1))}>⌫</button>
       </div>
@@ -209,8 +209,8 @@ function PairingScreen({ onPaired, onSkipDev }) {
         if (!password) return;
         try { await recoverAsOwner(email, password, 'Perangkat baru'); onPaired(); }
         catch (e) { setStatus('error'); setErrorMsg(e.message); }
-      }} style="min-height:auto;border:none;color:var(--muted)">Pulihkan sbg pemilik (lupa semua perangkat)</button></p>
-      <p style="margin-top:12px"><button onClick=${onSkipDev} style="min-height:auto;border:none;color:var(--muted)">Lewati (mode latihan, data lokal saja)</button></p>
+      }} style="border:none;color:var(--muted)">Pulihkan sbg pemilik (lupa semua perangkat)</button></p>
+      <p style="margin-top:12px"><button onClick=${onSkipDev} style="border:none;color:var(--muted)">Lewati (mode latihan, data lokal saja)</button></p>
     </div>
   `;
 }
@@ -268,7 +268,7 @@ function DevicesScreen({ member, onBack }) {
 
   return html`
     <div style="padding:16px;max-width:480px;margin:0 auto">
-      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <button onClick=${onBack} style="border:none">← Kembali</button>
       <h2>Perangkat</h2>
       <button class="primary" onClick=${makeInvite}>Buat kode undangan</button>
       ${code ? html`<p style="font-size:32px;font-weight:900;letter-spacing:8px;text-align:center">${code.code}</p>
@@ -369,7 +369,7 @@ function MembersScreen({ member, onBack }) {
     const lockP = edit.role !== 'pemilik';
     return html`
       <div style="padding:16px;max-width:480px;margin:0 auto">
-        <button onClick=${() => setEdit(null)} style="min-height:auto;border:none">← Batal</button>
+        <button onClick=${() => setEdit(null)} style="border:none">← Batal</button>
         <h2>${edit.id ? 'Ubah anggota' : 'Tambah anggota'}</h2>
         <label>Nama<br/><input value=${edit.nama} onInput=${(e) => setEdit({ ...edit, nama: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Peran<br/>
@@ -412,7 +412,7 @@ function MembersScreen({ member, onBack }) {
 
   return html`
     <div style="padding:16px;max-width:480px;margin:0 auto">
-      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <button onClick=${onBack} style="border:none">← Kembali</button>
       <h2>Anggota</h2>
       <button onClick=${refresh}>Muat ulang</button>
       <button class="primary" onClick=${() => setEdit(emptyMember())}>Tambah anggota</button>
@@ -570,7 +570,7 @@ function KasbonScreen({ member, onBack }) {
       ${(det?.debts ?? []).map((d) => html`<div class="card" key=${d.id}>
         ${new Date(d.occurred_at).toLocaleDateString('id-ID')} · ${rp(d.amount)} · sisa <b>${rp(d.sisa)}</b> · ${d.status === 'terlambat' ? html`<b style="color:var(--danger-text)">Terlambat</b>` : d.status}
         <div><small>${d.isi ?? ''} · diberi ${d.pemberi ?? '?'}${d.due_date ? ` · jatuh tempo ${d.due_date}` : ''}</small></div>
-        ${d.status !== 'lunas' ? html`<button style="min-height:auto" onClick=${() => bayar(d.id)}>Bayar utang ini</button>` : null}</div>`)}
+        ${d.status !== 'lunas' ? html`<button onClick=${() => bayar(d.id)}>Bayar utang ini</button>` : null}</div>`)}
       ${open.length === 0 ? html`<p>Tidak ada utang terbuka.</p>` : null}
       <h3>Pembayaran</h3>
       ${(det?.payments ?? []).map((p) => html`<div key=${p.id}>${new Date(p.occurred_at).toLocaleDateString('id-ID')} · ${p.type} ${rp(p.amount)} · ${p.penerima ?? '?'}${p.laci ? ` · ${p.laci}` : ''}${p.reason ? ` · ${p.reason}` : ''}</div>`)}
@@ -710,7 +710,7 @@ function ReviewScreen({ member, onBack }) {
 
   return html`
     <div style="padding:16px;max-width:480px;margin:0 auto">
-      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <button onClick=${onBack} style="border:none">← Kembali</button>
       <h2>Perlu perhatian</h2>
       <button onClick=${refresh}>Muat ulang</button>
       ${list.length === 0 ? html`<p style="color:var(--muted)">Tidak ada catatan tertunda.</p>` : null}
@@ -811,7 +811,7 @@ function LaciScreen({ member, onBack, onOpened }) {
 
   return html`
     <div style="padding:16px;max-width:480px;margin:0 auto">
-      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <button onClick=${onBack} style="border:none">← Kembali</button>
       <h2>Laci${st?.drawer ? ` — ${st.drawer.nama}` : ''}</h2>
       ${!st ? html`<p>Memuat…</p>` : null}
       ${st && !st.drawer ? html`<p style="color:var(--muted)">Laci belum tersedia di perangkat ini. Sambungkan ke internet sekali agar daftar laci terunduh.</p>` : null}
@@ -1021,7 +1021,7 @@ function ProductsScreen({ member, onBack, prefill }) {
   if (edit) {
     return html`
       <div style="padding:16px;max-width:480px;margin:0 auto">
-        <button onClick=${() => setEdit(null)} style="min-height:auto;border:none">← Batal</button>
+        <button onClick=${() => setEdit(null)} style="border:none">← Batal</button>
         <h2>${edit.id ? 'Ubah produk' : 'Tambah produk'}</h2>
         <label>Nama<br/><input value=${edit.nama} onInput=${(e) => setEdit({ ...edit, nama: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Kategori<br/>
@@ -1099,7 +1099,7 @@ function ProductsScreen({ member, onBack, prefill }) {
           <div key=${u.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0">
             <span>${u.nama} = ${u.factor} ${edit.base_unit}${u.is_default ? ' (dasar)' : ''} · Rp${u.price.toLocaleString('id-ID')}</span>
             <span style="display:flex;gap:6px">
-              <button style="min-height:auto" onClick=${() => openPricing(u)}>Harga</button>
+              <button onClick=${() => openPricing(u)}>Harga</button>
               ${!u.is_default ? html`<button class="link-danger" onClick=${() => delUnit(u.id)}>Hapus</button>` : null}
             </span>
           </div>
@@ -1113,7 +1113,7 @@ function ProductsScreen({ member, onBack, prefill }) {
 
         ${pricingUnit ? html`
           <div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px">
-            <div style="display:flex;justify-content:space-between"><h4>Harga: ${pricingUnit.nama}</h4><button style="min-height:auto" onClick=${() => setPricingUnit(null)}>Tutup</button></div>
+            <div style="display:flex;justify-content:space-between"><h4>Harga: ${pricingUnit.nama}</h4><button onClick=${() => setPricingUnit(null)}>Tutup</button></div>
             <p style="color:var(--muted);font-size:0.85em">Grosir bertingkat (BR-HRG-02): tambah jumlah minimum di atas 1 utk harga lebih murah.</p>
             ${tiers.map((t) => html`
               <div key=${t.id} style="display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0">
@@ -1149,7 +1149,7 @@ function ProductsScreen({ member, onBack, prefill }) {
   const shown = products.filter((p) => filter === 'all' || p.category_id === filter);
   return html`
     <div style="padding:16px;max-width:720px;margin:0 auto">
-      <button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+      <button onClick=${onBack} style="border:none">← Kembali</button>
       <h2>Produk</h2>
       ${canManage ? html`<button onClick=${() => setShowImport(true)}>Impor</button> <button onClick=${exportProducts}>Ekspor</button> <button onClick=${() => setTool('harga')}>Harga massal</button> <button onClick=${() => setTool('label')}>Label rak</button>` : null}
       ${canManage ? html`<button class="primary" onClick=${() => { setEdit(emptyProduct()); setUnits([]); setPricingUnit(null); }}>Tambah produk</button>` : null}
@@ -1170,8 +1170,8 @@ function ProductsScreen({ member, onBack, prefill }) {
             <div style="color:var(--muted);font-size:0.8em">${formatStock(p.stock_qty ?? 0, (allUnits[p.id] || []).filter((u) => !u.is_default), p.base_unit)}</div>
             ${canManage ? html`
               <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-                <button style="min-height:auto" onClick=${() => openEdit(p)}>Ubah</button>
-                <button style="min-height:auto" onClick=${() => doDuplicate(p.id)}>Salin</button>
+                <button onClick=${() => openEdit(p)}>Ubah</button>
+                <button onClick=${() => doDuplicate(p.id)}>Salin</button>
                 <button class="link-danger" onClick=${() => toggleArchive(p)}>${p.archived_at ? 'Aktifkan' : 'Arsipkan'}</button>
               </div>` : null}
           </div>
@@ -1336,7 +1336,7 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
     <label>Uang diterima <input type="number" inputmode="numeric" value=${received ?? ''} onInput=${(e) => pick(e.target.value === '' ? null : Number(e.target.value))} /></label>
     ${kurang ? html`<p style="color:var(--danger-text);font-weight:700">Uang kurang ${rp(total - received)}</p>` : null}
     ${kurang && gap <= smallMax ? html`<button onClick=${() => setMode('potong')}>Potong ${rp(gap)}</button>` : null}
-    ${mode === 'potong' && received != null ? html`<p>Kekurangan ${rp(gap)} diikhlaskan (potongan kecil). <button style="min-height:auto" onClick=${() => setMode('pas')}>Batal potong</button></p>` : null}
+    ${mode === 'potong' && received != null ? html`<p>Kekurangan ${rp(gap)} diikhlaskan (potongan kecil). <button onClick=${() => setMode('pas')}>Batal potong</button></p>` : null}
     ${received != null && !kurang && receh > 0 ? html`<div>
       <p><b>Kembalian ${rp(received - total)} mengandung receh ${rp(receh)}. Pilih:</b></p>
       <label><input type="radio" name="m" checked=${mode === 'pas'} onChange=${() => { setMode('pas'); setSwap(null); }} /> Kembalian pas ${rp(received - total)}</label><br/>
@@ -1710,27 +1710,27 @@ function CashierScreen({ member, onBack, initialPay = false }) {
 
   return html`
     <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint)">
-        <button onClick=${onBack} style="min-height:auto;border:none;background:transparent">← Kembali</button>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint)">
+        <button onClick=${onBack} style="border:none;background:transparent">← Kembali</button>
         <h2 style="margin:0">Kasir</h2>
-        <span style="display:flex;gap:8px;align-items:center">
+        <span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
           ${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}
-          <button class="outline-accent" style="min-height:auto" onClick=${toggleSound}>${soundOn ? '🔊' : '🔇'}</button>
-          <button class="outline-accent" style="min-height:auto" onClick=${togglePageSize} title="Jumlah kotak favorit/halaman">${pageSize} kotak</button>
-          <button class="outline-accent" style="min-height:auto" onClick=${() => setOneHand((v) => !v)}>${oneHand ? 'Mode biasa' : 'Satu tangan'}</button>
-          <button class="outline-accent" style="min-height:auto" onClick=${toggleFullscreen}>⛶</button>
+          <button class="outline-accent" onClick=${toggleSound}>${soundOn ? '🔊' : '🔇'}</button>
+          <button class="outline-accent" onClick=${togglePageSize} title="Jumlah kotak favorit/halaman">${pageSize} kotak</button>
+          <button class="outline-accent" onClick=${() => setOneHand((v) => !v)}>${oneHand ? 'Mode biasa' : 'Satu tangan'}</button>
+          <button class="outline-accent" onClick=${toggleFullscreen}>⛶</button>
         </span>
       </div>
       ${voiceMsg ? html`<div style="background:var(--warn);color:#0b0f1a;padding:6px 16px;font-size:0.85em">${voiceMsg}</div>` : null}
       ${savedMsg ? html`<div style="background:var(--go);color:#0b0f1a;padding:8px 16px;font-weight:700">${savedMsg}</div>` : null}
       ${lastSale ? html`<div style="padding:6px 16px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <small>Struk ${lastSale.receipt_no}:</small>
-        <button style="min-height:auto" onClick=${() => cetak('ble')}>Cetak (Bluetooth)</button>
-        <button style="min-height:auto" onClick=${() => cetak('browser')}>Cetak lewat browser</button>
-        <button style="min-height:auto" onClick=${() => cetak('wa')}>Kirim WhatsApp</button>
-        <button class="link-danger" style="min-height:auto" onClick=${() => setLastSale(null)}>Tutup</button>
+        <button onClick=${() => cetak('ble')}>Cetak (Bluetooth)</button>
+        <button onClick=${() => cetak('browser')}>Cetak lewat browser</button>
+        <button onClick=${() => cetak('wa')}>Kirim WhatsApp</button>
+        <button class="link-danger" onClick=${() => setLastSale(null)}>Tutup</button>
         ${printMsg ? html`<span role="alert" style="color:var(--danger-text)">${printMsg}</span>` : null}</div>` : null}
-      <div style="display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px;max-width:1100px;margin:0 auto">
+      <div class="kasir-grid" style="gap:12px;padding:12px;max-width:1100px;margin:0 auto">
         <div>
           <input ref=${searchRef} placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)… [F2]" value=${query}
             onInput=${(e) => setQuery(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') onScanOrSearch(); }}
@@ -1749,7 +1749,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
           </div>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
             ${pageItems.map((p) => html`
-              <button key=${p.id} class="card" style="text-align:left;min-height:auto;position:relative" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
+              <button key=${p.id} class="card" style="text-align:left;position:relative" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
                 <div class="photo">${p.photo_key ? html`<img src=${p.photo_key} />` : (p.nama || '?').trim().slice(0, 1).toUpperCase()}</div>
                 <div style="font-weight:700;margin-top:6px">${p.nama}</div>
                 ${(p.stock_qty ?? 0) <= 0 ? html`<span style="position:absolute;top:4px;right:4px;background:var(--danger-text);color:#fff;font-size:0.7em;font-weight:700;padding:2px 6px;border-radius:6px">Stok habis</span>` : null}
@@ -1775,28 +1775,28 @@ function CashierScreen({ member, onBack, initialPay = false }) {
         <div style="border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;max-height:80vh">
           <div style="display:flex;justify-content:space-between"><h3 style="margin:0">Keranjang</h3>
             <span>
-              <button style="min-height:auto" onClick=${() => setShowCartMenu((v) => !v)}>⋯</button>
+              <button onClick=${() => setShowCartMenu((v) => !v)}>⋯</button>
             </span>
           </div>
           ${/* Temuan #23 (AC3): satu menu gabungan -- diskon total, catatan&nama pembeli, tahan, batalkan. */ ''}
           ${showCartMenu ? html`
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;padding:8px;background:var(--surface-tint);border-radius:10px">
-              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); setTotalDiscount(); }}>Diskon total</button>
-              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); setBuyerAndNote(); }}>Catatan & nama pembeli</button>
-              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); holdCart(); }}>Tahan [F4]</button>
-              ${!activeOrder ? html`<button style="min-height:auto" onClick=${() => { setShowCartMenu(false); jadikanPesanan(); }}>Jadikan pesanan (DP)</button>` : null}
-              <button style="min-height:auto" onClick=${() => { setShowCartMenu(false); bukaPesanan(); }}>Pesanan terbuka</button>
+              <button onClick=${() => { setShowCartMenu(false); setTotalDiscount(); }}>Diskon total</button>
+              <button onClick=${() => { setShowCartMenu(false); setBuyerAndNote(); }}>Catatan & nama pembeli</button>
+              <button onClick=${() => { setShowCartMenu(false); holdCart(); }}>Tahan [F4]</button>
+              ${!activeOrder ? html`<button onClick=${() => { setShowCartMenu(false); jadikanPesanan(); }}>Jadikan pesanan (DP)</button>` : null}
+              <button onClick=${() => { setShowCartMenu(false); bukaPesanan(); }}>Pesanan terbuka</button>
               <button class="link-danger" onClick=${() => { setShowCartMenu(false); cancelAll(); }}>Batalkan semua [Esc]</button>
             </div>` : null}
           ${activeOrder ? html`<p style="margin:4px 0"><b>Menyelesaikan pesanan.</b> DP Rp${activeOrder.dp.toLocaleString('id-ID')} dipakai sbg pembayaran.</p>` : null}
           <select value=${custId} onChange=${(e) => setCustId(e.target.value)} style="margin:4px 0"><option value="">Pembeli umum</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select>
-          ${custId && basket > 0 && !activeOrder ? html`<button style="min-height:auto" onClick=${ulangiTerakhir}>Ulangi belanja terakhir (${basket} barang)</button>` : null}
+          ${custId && basket > 0 && !activeOrder ? html`<button onClick=${ulangiTerakhir}>Ulangi belanja terakhir (${basket} barang)</button>` : null}
           <div style="overflow-y:auto;flex:1">
             ${cart.map((row, i) => html`
               <div key=${row.id} style="border-bottom:1px solid var(--line);padding:8px 0">
                 <div style="display:flex;justify-content:space-between">
                   <span style="font-weight:700">${row.nama} ${row.is_free ? html`<small>(bebas)</small>` : null}</span>
-                  <button style="min-height:auto" onClick=${() => setOpenRow(openRow === row.id ? null : row.id)}>⋯</button>
+                  <button onClick=${() => setOpenRow(openRow === row.id ? null : row.id)}>⋯</button>
                 </div>
                 <div style="color:var(--muted);font-size:0.85em">${row.unit_nama || 'pcs'} · ${row.price_source}</div>
                 ${row.refill ? html`<div style="display:flex;gap:6px;margin-top:4px">${[['tukar', 'Tukar isi'], ['baru', 'Beli baru'], ['deposit', 'Pinjam + deposit']].map(([k, l]) => html`<button key=${k} class=${row.refill_mode === k ? 'primary' : ''} style="flex:1;font-size:1.05em" onClick=${() => setRefillMode(row, k)}>${l}</button>`)}</div>` : null}
@@ -1809,15 +1809,15 @@ function CashierScreen({ member, onBack, initialPay = false }) {
                 </div>
                 ${row.is_weighed ? html`
                   <div style="display:flex;gap:6px;margin-top:4px">
-                    ${quickWeighSteps(row.weigh_step).map((g) => html`<button key=${g} style="min-height:auto" onClick=${() => changeQty(row, g)}>${g} g</button>`)}
+                    ${quickWeighSteps(row.weigh_step).map((g) => html`<button key=${g} onClick=${() => changeQty(row, g)}>${g} g</button>`)}
                   </div>` : null}
                 ${row.note ? html`<div style="font-size:0.8em;color:var(--muted)">📝 ${row.note}</div>` : null}
                 ${openRow === row.id ? html`
                   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-                    ${!row.is_free ? html`<button style="min-height:auto" onClick=${() => changeUnit(row)}>Ganti satuan</button>` : null}
-                    <button style="min-height:auto" onClick=${() => changePrice(row)}>Ubah harga</button>
-                    <button style="min-height:auto" onClick=${() => discountItem(row)}>Diskon item</button>
-                    <button style="min-height:auto" onClick=${() => noteItem(row)}>Catatan</button>
+                    ${!row.is_free ? html`<button onClick=${() => changeUnit(row)}>Ganti satuan</button>` : null}
+                    <button onClick=${() => changePrice(row)}>Ubah harga</button>
+                    <button onClick=${() => discountItem(row)}>Diskon item</button>
+                    <button onClick=${() => noteItem(row)}>Catatan</button>
                     <button class="link-danger" onClick=${() => removeRow(row.id)}>Hapus</button>
                   </div>` : null}
               </div>
@@ -1826,7 +1826,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
           </div>
           <div style=${oneHand ? { position: 'fixed', left: 0, right: 0, bottom: 0, background: 'var(--surface)', borderTop: '2px solid var(--line)', padding: '10px 16px', zIndex: 10 } : {}}>
             <div style="display:flex;gap:6px;align-items:stretch">
-              <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none;min-height:auto" onClick=${speakTotal}>
+              <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none" onClick=${speakTotal}>
                 TOTAL Rp${grandTotal.toLocaleString('id-ID')}
               </button>
               <button class="primary" style="flex:1;font-size:1.1em" disabled=${cart.length === 0 || saving} onClick=${bayar}>BAYAR [F9]</button>
@@ -1859,49 +1859,49 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
   const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
   return html`
     <div>
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint);color:var(--ink)">
-        <button onClick=${onGantiOrang} style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:var(--ink);min-height:auto;box-shadow:none">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint);color:var(--ink)">
+        <button onClick=${onGantiOrang} style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:var(--ink);box-shadow:none">
           <${Avatar} member=${member} size=${32} /> <span>${member.nama}</span>
         </button>
-        <span style="display:flex;align-items:center;gap:12px">
-          ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode} style="min-height:auto">
+        <span style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+          ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode}>
             Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
-          <button class="outline-accent" data-tour="bantuan" onClick=${() => onOpenStok('bantuan')} style="min-height:auto">Bantuan</button>
-          <button class="outline-accent" onClick=${onChangeMyPin} style="min-height:auto">Ganti PIN saya</button>
+          <button class="outline-accent" data-tour="bantuan" onClick=${() => onOpenStok('bantuan')}>Bantuan</button>
+          <button class="outline-accent" onClick=${onChangeMyPin}>Ganti PIN saya</button>
           ${/* Temuan #4 (FR-USR-03 AC2): menu admin tersembunyi di mode sederhana, bukan cuma digerbang izin. */ ''}
           ${member.view_mode === 'lengkap' ? html`
-            <button class="outline-accent" onClick=${onOpenProducts} style="min-height:auto">Produk</button>
-            <button class="outline-accent" onClick=${onOpenCustomers} style="min-height:auto">Pelanggan</button>
-            <button class="outline-accent" onClick=${onOpenKasbon} style="min-height:auto">Kasbon</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('masuk')} style="min-height:auto">Barang masuk</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('supplier')} style="min-height:auto">Supplier</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('titipan')} style="min-height:auto">Titipan</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('ppob')} style="min-height:auto">PPOB</button>
-            ${['cash_out_daily', 'cash_out_operational', 'cash_in_transfer', 'owner_entries'].some((k) => hasPerm(member, k)) ? html`<button class="outline-accent" onClick=${() => onOpenStok('kas')} style="min-height:auto">Uang laci</button>` : null}
-            ${member.permissions?.sell || member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('riwayat')} style="min-height:auto">Riwayat</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('pribadi')} style="min-height:auto">Uang pribadi</button>` : null}
-            ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')} style="min-height:auto">Hari ini</button>` : null}
-            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')} style="min-height:auto">Laporan</button>` : null}
-            <button class="outline-accent" onClick=${() => onOpenStok('cekharga')} style="min-height:auto">Cek harga</button>
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('data')} style="min-height:auto">Data toko</button>` : null}
-            ${(member.role === 'pemilik' || member.permissions?.manage_members_settings) ? html`<button class="outline-accent" onClick=${() => onOpenStok('pengaturan')} style="min-height:auto">Pengaturan toko</button>` : null}
-            ${hasPerm(member, 'manage_products') ? html`<button class="outline-accent" onClick=${() => onOpenStok('dicari')} style="min-height:auto">Barang dicari</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('target')} style="min-height:auto">Target</button>` : null}
-            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')} style="min-height:auto">Laba rugi</button>` : null}
-            ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')} style="min-height:auto">Jasa tunai</button>` : null}
-            <button class="outline-accent" onClick=${() => onOpenStok('pesanan')} style="min-height:auto">Pesanan supplier</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('utang')} style="min-height:auto">Utang supplier</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('kulakan')} style="min-height:auto">Daftar kulakan</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('stok')} style="min-height:auto">Stok</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('opname')} style="min-height:auto">Opname</button>
-            ${(member.role === 'pemilik' || member.permissions?.approve_purchase_count) ? html`<button class="outline-accent" onClick=${() => onOpenStok('review')} style="min-height:auto">Persetujuan harga</button>` : null}
-            <button class="outline-accent" onClick=${onOpenPrinter} style="min-height:auto">Printer</button>
+            <button class="outline-accent" onClick=${onOpenProducts}>Produk</button>
+            <button class="outline-accent" onClick=${onOpenCustomers}>Pelanggan</button>
+            <button class="outline-accent" onClick=${onOpenKasbon}>Kasbon</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('masuk')}>Barang masuk</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('supplier')}>Supplier</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('titipan')}>Titipan</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('ppob')}>PPOB</button>
+            ${['cash_out_daily', 'cash_out_operational', 'cash_in_transfer', 'owner_entries'].some((k) => hasPerm(member, k)) ? html`<button class="outline-accent" onClick=${() => onOpenStok('kas')}>Uang laci</button>` : null}
+            ${member.permissions?.sell || member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('riwayat')}>Riwayat</button>` : null}
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('pribadi')}>Uang pribadi</button>` : null}
+            ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')}>Hari ini</button>` : null}
+            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')}>Laporan</button>` : null}
+            <button class="outline-accent" onClick=${() => onOpenStok('cekharga')}>Cek harga</button>
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('data')}>Data toko</button>` : null}
+            ${(member.role === 'pemilik' || member.permissions?.manage_members_settings) ? html`<button class="outline-accent" onClick=${() => onOpenStok('pengaturan')}>Pengaturan toko</button>` : null}
+            ${hasPerm(member, 'manage_products') ? html`<button class="outline-accent" onClick=${() => onOpenStok('dicari')}>Barang dicari</button>` : null}
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('target')}>Target</button>` : null}
+            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')}>Laba rugi</button>` : null}
+            ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')}>Jasa tunai</button>` : null}
+            <button class="outline-accent" onClick=${() => onOpenStok('pesanan')}>Pesanan supplier</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('utang')}>Utang supplier</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('kulakan')}>Daftar kulakan</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('stok')}>Stok</button>
+            <button class="outline-accent" onClick=${() => onOpenStok('opname')}>Opname</button>
+            ${(member.role === 'pemilik' || member.permissions?.approve_purchase_count) ? html`<button class="outline-accent" onClick=${() => onOpenStok('review')}>Persetujuan harga</button>` : null}
+            <button class="outline-accent" onClick=${onOpenPrinter}>Printer</button>
             ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
-              ? html`<button class="outline-accent" onClick=${onOpenMembers} style="min-height:auto">Anggota</button>
-                <button class="outline-accent" onClick=${onOpenDevices} style="min-height:auto">Perangkat</button>` : null}
+              ? html`<button class="outline-accent" onClick=${onOpenMembers}>Anggota</button>
+                <button class="outline-accent" onClick=${onOpenDevices}>Perangkat</button>` : null}
             ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
-              ? html`<button class="outline-accent" onClick=${onOpenReview} style="min-height:auto">Perlu perhatian</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenNotif} style="min-height:auto">Notifikasi</button><button class="outline-accent" onClick=${onOpenQris} style="min-height:auto">Cocokkan QRIS</button>` : null}
+              ? html`<button class="outline-accent" onClick=${onOpenReview}>Perlu perhatian</button>` : null}
+            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenNotif}>Notifikasi</button><button class="outline-accent" onClick=${onOpenQris}>Cocokkan QRIS</button>` : null}
           ` : null}
           <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
             // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
@@ -1921,12 +1921,12 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
       ${restoreWarning && member.role === 'pemilik' ? html`
         <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:12px">
           <span>Server baru dipulihkan dari cadangan. Periksa harga & produk yang diubah sekitar waktu pemulihan (FR-SYN-07).</span>
-          <button class="outline-accent" style="min-height:auto" onClick=${onDismissRestoreWarning}>Mengerti</button>
+          <button class="outline-accent" onClick=${onDismissRestoreWarning}>Mengerti</button>
         </div>` : null}
       ${staleDrawer ? html`
         <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:12px">
           <span>Laci bersama belum ditutup sejak hari buku kemarin (BR-LAC-12).</span>
-          <button class="outline-accent" style="min-height:auto" onClick=${onOpenLaci}>Buka menu Laci</button>
+          <button class="outline-accent" onClick=${onOpenLaci}>Buka menu Laci</button>
         </div>` : null}
       <${VisitBanner} />
       <${ExpiryBanner} member=${member} />

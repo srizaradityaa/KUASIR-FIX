@@ -28,7 +28,7 @@ export function DataScreen({ member, onBack }) {
     try { await rpc('account_delete_request', { actor_member_id: member.id, pin }); setMsg('Permintaan hapus akun tercatat. Admin akan menghubungi Anda.'); } catch (e) { setMsg(e.message); }
   };
   const batal = async () => { const pin = prompt(`PIN ${member.nama}:`); if (!pin) return; try { await rpc('account_delete_request', { actor_member_id: member.id, pin, p_cancel: true }); setMsg('Permintaan hapus akun dibatalkan.'); } catch (e) { setMsg(e.message); } };
-  return html`<main style="padding:16px;max-width:520px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><h2>Data toko</h2>
+  return html`<main style="padding:16px;max-width:520px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button><h2>Data toko</h2>
     <p>Cadangan otomatis harian dijalankan di server. Anda juga bisa mengunduh semua data sendiri.</p>
     <button class="primary" onClick=${ekspor}>Ekspor semua data (Excel)</button>
     <h3>Hapus akun</h3><button onClick=${hapus}>Minta hapus akun</button> <button onClick=${batal}>Batalkan permintaan</button>

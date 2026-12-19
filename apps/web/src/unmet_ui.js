@@ -27,8 +27,8 @@ export function UnmetForm({ member, products, onDone }) {
   };
   return html`<div role="dialog" style="position:fixed;inset:0;background:var(--bg);padding:16px;overflow:auto;z-index:50"><h2>Barang dicari tidak ada</h2>
     <label>Nama barang <input value=${f.nama} onInput=${(e) => { setF({ ...f, nama: e.target.value }); setPick(null); }} /></label>
-    ${sug.length ? html`<div>Pernah dicatat: ${sug.map((r) => html`<button key=${r.id} style="min-height:auto" onClick=${() => { setF({ ...f, nama: r.nama }); setPick({ requestId: r.id }); setSug([]); }}>${r.nama}</button>`)}</div>` : null}
-    ${habis.length ? html`<div>Stok habis: ${habis.map((p) => html`<button key=${p.id} style="min-height:auto" onClick=${async () => { const u = (await db.master_product_units.where('product_id').equals(p.id).toArray()).find((x) => x.is_default); setF({ ...f, nama: p.nama, price: String(u?.price ?? '') }); setPick({ productId: p.id }); }}>${p.nama}</button>`)}</div>` : null}
+    ${sug.length ? html`<div>Pernah dicatat: ${sug.map((r) => html`<button key=${r.id} onClick=${() => { setF({ ...f, nama: r.nama }); setPick({ requestId: r.id }); setSug([]); }}>${r.nama}</button>`)}</div>` : null}
+    ${habis.length ? html`<div>Stok habis: ${habis.map((p) => html`<button key=${p.id} onClick=${async () => { const u = (await db.master_product_units.where('product_id').equals(p.id).toArray()).find((x) => x.is_default); setF({ ...f, nama: p.nama, price: String(u?.price ?? '') }); setPick({ productId: p.id }); }}>${p.nama}</button>`)}</div>` : null}
     <label>Jumlah <input type="number" min="1" inputmode="numeric" value=${f.qty} onInput=${(e) => setF({ ...f, qty: e.target.value })} /></label>
     <label>Nama pelanggan (opsional) <input value=${f.cust} onInput=${(e) => setF({ ...f, cust: e.target.value })} /></label>
     <label>Perkiraan harga jual (opsional) <input type="number" min="0" inputmode="numeric" value=${f.price} onInput=${(e) => setF({ ...f, price: e.target.value })} /></label>
@@ -49,18 +49,18 @@ export function UnmetScreen({ member, onBack, onMakeProduct }) {
   useEffect(() => { unmetWeekly(member).then(setWk).catch(() => {}); }, []);
   const act = async (fn) => { try { await fn(); load(); } catch (e) { setErr(e.message); } };
   const wa = async (r) => { for (const c of r.pelanggan.filter((x) => x.phone)) window.open(tagihLink(c.phone, `Halo ${c.nama}, ${r.nama} yang Ibu/Bapak cari sekarang sudah tersedia di toko kami.`), '_blank'); };
-  return html`<main style="padding:16px;max-width:560px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><h2>Barang dicari</h2>
+  return html`<main style="padding:16px;max-width:560px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button><h2>Barang dicari</h2>
     ${wk ? html`<p style="border:2px solid var(--line);border-radius:10px;padding:8px">Seminggu ini: perkiraan omzet hilang <b>${rp(wk.omzet_hilang)}</b>${wk.layak_kulak.length ? html`<br />Paling layak dikulak: ${wk.layak_kulak.map((x) => `${x.nama} (${x.freq}×)`).join(', ')}` : ''}</p>` : null}
-    <div style="display:flex;gap:6px">${[7, 30, 90].map((d) => html`<button key=${d} class=${days === d ? 'primary' : ''} style="min-height:auto" onClick=${() => setDays(d)}>${d} hari</button>`)}</div>
+    <div style="display:flex;gap:6px">${[7, 30, 90].map((d) => html`<button key=${d} class=${days === d ? 'primary' : ''} onClick=${() => setDays(d)}>${d} hari</button>`)}</div>
     ${err ? html`<p role="alert">${err}</p>` : null}${!rows && !err ? html`<p>Memuat…</p>` : null}
     ${(rows ?? []).map((r) => html`<div key=${r.id} style="border-bottom:1px solid var(--line);padding:8px 0">
       <div style="display:flex;justify-content:space-between"><b>${r.nama}</b><span>${r.freq}× · ${r.qty} unit</span></div>
       <small>Perkiraan hilang ${rp(r.lost)}${r.pelanggan.length ? ' · ' + r.pelanggan.map((c) => c.nama).join(', ') : ''}</small>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
         <select value=${r.status} onChange=${(e) => act(() => setUnmetStatus(member, r.id, e.target.value))}>${STATUS.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
-        ${r.status === 'tersedia' && r.pelanggan.some((c) => c.phone) ? html`<button style="min-height:auto" onClick=${() => wa(r)}>WhatsApp pelanggan</button>` : null}
-        ${r.product_id ? html`<button style="min-height:auto" onClick=${async () => { await addToRestock(r.product_id); alert('Masuk daftar kulakan.'); }}>Masukkan kulakan</button>` : html`<button style="min-height:auto" onClick=${() => onMakeProduct(r.nama)}>Jadikan produk</button>`}
-        ${merge === r.id ? html`<button style="min-height:auto" onClick=${() => setMerge(null)}>Batal gabung</button>` : html`<button style="min-height:auto" onClick=${() => setMerge(r.id)}>Gabungkan…</button>`}
-        ${merge && merge !== r.id ? html`<button class="primary" style="min-height:auto" onClick=${() => act(async () => { await mergeUnmet(member, merge, r.id); setMerge(null); })}>Gabung ke sini</button>` : null}</div></div>`)}
+        ${r.status === 'tersedia' && r.pelanggan.some((c) => c.phone) ? html`<button onClick=${() => wa(r)}>WhatsApp pelanggan</button>` : null}
+        ${r.product_id ? html`<button onClick=${async () => { await addToRestock(r.product_id); alert('Masuk daftar kulakan.'); }}>Masukkan kulakan</button>` : html`<button onClick=${() => onMakeProduct(r.nama)}>Jadikan produk</button>`}
+        ${merge === r.id ? html`<button onClick=${() => setMerge(null)}>Batal gabung</button>` : html`<button onClick=${() => setMerge(r.id)}>Gabungkan…</button>`}
+        ${merge && merge !== r.id ? html`<button class="primary" onClick=${() => act(async () => { await mergeUnmet(member, merge, r.id); setMerge(null); })}>Gabung ke sini</button>` : null}</div></div>`)}
     ${rows && !rows.length ? html`<p>Belum ada catatan.</p>` : null}</main>`;
 }

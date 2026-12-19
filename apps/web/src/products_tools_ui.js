@@ -38,7 +38,7 @@ export function ImportScreen({ member, onBack }) {
     for (const v of res.valid) { try { await upsertProduct(member, v.target); ok++; } catch (e) { gagal.push({ line: v.line, reason: e.message, raw: v.target.nama }); } }
     setRes({ ...res, valid: [], invalid: gagal }); setMsg(`${ok} produk disimpan.`);
   };
-  return html`<main style="padding:16px;max-width:640px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:640px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Impor produk</h2>
     <button onClick=${() => downloadCsv('templat_produk', IMPORT_COLUMNS, [['Beras 5kg', 'BR5', 'pcs', '65000', 'Sembako', '8991234567890', '5', 'Rak A1', 'Cap Pandan']])}>Unduh templat</button>
     <p><input type="file" accept=".csv,text/csv" onChange=${pilih} /></p>
@@ -75,12 +75,12 @@ export function BulkPriceScreen({ member, onBack, onLabels }) {
   };
   const batal = async (id) => { try { const r = await undoBulk(member, id); setMsg(`Dibatalkan: ${r.revert.length} harga kembali, ${r.skipped.length} dilewati (sudah diubah lagi).`); load(); } catch (e) { setMsg(e.message); } };
   const bawah = plan?.filter((i) => i.below_cost).length ?? 0;
-  return html`<main style="padding:16px;max-width:680px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><h2>Ubah harga massal</h2>
+  return html`<main style="padding:16px;max-width:680px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button><h2>Ubah harga massal</h2>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <select value=${f.cat} onChange=${(e) => setF({ ...f, cat: e.target.value })}><option value="">Semua kategori</option>${cats.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select>
       <select value=${f.sup} onChange=${(e) => setF({ ...f, sup: e.target.value })}><option value="">Semua supplier</option>${sups.map((s) => html`<option value=${s.id}>${s.nama}</option>`)}</select>
       <input placeholder="Cari" value=${f.q} onInput=${(e) => setF({ ...f, q: e.target.value })} /></div>
-    <button style="min-height:auto" onClick=${() => setSel({ ...sel, ...Object.fromEntries(shown.map((p) => [p.id, true])) })}>Centang semua yang tampil (${shown.length})</button>
+    <button onClick=${() => setSel({ ...sel, ...Object.fromEntries(shown.map((p) => [p.id, true])) })}>Centang semua yang tampil (${shown.length})</button>
     <div style="max-height:220px;overflow:auto;border:1px solid var(--line)">${shown.map((p) => html`<label key=${p.id} style="display:flex;gap:8px;padding:4px"><input type="checkbox" checked=${!!sel[p.id]} onChange=${(e) => setSel({ ...sel, [p.id]: e.target.checked })} /> ${p.nama}</label>`)}</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
       <select value=${o.mode} onChange=${(e) => setO({ ...o, mode: e.target.value })}>${Object.entries(MODES).map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
@@ -92,7 +92,7 @@ export function BulkPriceScreen({ member, onBack, onLabels }) {
       <button class="primary" onClick=${simpan}>Simpan perubahan</button></div>` : null}
     ${done ? html`<p role="status"><b>Tersimpan.</b></p>${onLabels ? html`<button onClick=${() => onLabels(done)}>Cetak label untuk ${done.length} barang ini?</button>` : null}` : null}
     ${msg ? html`<p role="status">${msg}</p>` : null}
-    ${batches.length ? html`<h3>Perubahan terakhir</h3>${batches.map((b) => html`<div key=${b.id} style="padding:4px 0">${new Date(b.created_at).toLocaleString('id-ID')} · ${MODES[b.mode]} ${b.value} · ${b.items.length} harga ${b.undone_at ? html`<em>(dibatalkan)</em>` : (Date.now() - new Date(b.created_at) < 864e5 ? html`<button style="min-height:auto" onClick=${() => batal(b.id)}>Batalkan perubahan</button>` : null)}</div>`)}` : null}
+    ${batches.length ? html`<h3>Perubahan terakhir</h3>${batches.map((b) => html`<div key=${b.id} style="padding:4px 0">${new Date(b.created_at).toLocaleString('id-ID')} · ${MODES[b.mode]} ${b.value} · ${b.items.length} harga ${b.undone_at ? html`<em>(dibatalkan)</em>` : (Date.now() - new Date(b.created_at) < 864e5 ? html`<button onClick=${() => batal(b.id)}>Batalkan perubahan</button>` : null)}</div>`)}` : null}
   </main>`;
 }
 
@@ -133,11 +133,11 @@ export function LabelScreen({ member, onBack, preset = [] }) {
       printLabels(out);
     } catch (e) { setMsg(e.message); }
   };
-  return html`<main style="padding:16px;max-width:640px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><h2>Label rak</h2>
+  return html`<main style="padding:16px;max-width:640px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button><h2>Label rak</h2>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><input placeholder="Cari" value=${f.q} onInput=${(e) => setF({ ...f, q: e.target.value })} />
       <select value=${f.cat} onChange=${(e) => setF({ ...f, cat: e.target.value })}><option value="">Semua kategori</option>${cats.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select>
-      <button style="min-height:auto" onClick=${() => setSel({ ...sel, ...Object.fromEntries(shown.map((p) => [p.id, true])) })}>Pilih yang tampil (${shown.length})</button></div>
-    <div style="margin:6px 0">Harga berubah sejak <input type="date" value=${f.since} onChange=${(e) => setF({ ...f, since: e.target.value })} /> <button style="min-height:auto" disabled=${!f.since} onClick=${sejak}>Pilih</button></div>
+      <button onClick=${() => setSel({ ...sel, ...Object.fromEntries(shown.map((p) => [p.id, true])) })}>Pilih yang tampil (${shown.length})</button></div>
+    <div style="margin:6px 0">Harga berubah sejak <input type="date" value=${f.since} onChange=${(e) => setF({ ...f, since: e.target.value })} /> <button disabled=${!f.since} onClick=${sejak}>Pilih</button></div>
     <div style="max-height:260px;overflow:auto;border:1px solid var(--line)">${shown.map((p) => html`<label key=${p.id} style="display:flex;gap:8px;padding:4px"><input type="checkbox" checked=${!!sel[p.id]} onChange=${(e) => setSel({ ...sel, [p.id]: e.target.checked })} /> ${p.nama}</label>`)}</div>
     <button class="primary" onClick=${cetak}>Cetak ${Object.values(sel).filter(Boolean).length} label</button>
     <p><small>Barang tanpa barcode otomatis diberi barcode toko (awalan 2001).</small></p>
@@ -157,7 +157,7 @@ export function PriceInsight({ product, price, onUse }) {
   if (!cost) return null;
   const saran = suggestPrice(cost, st.target_margin_bp ?? 1500, st.price_rounding ?? 100);
   return html`<div>${Number(price) < cost ? html`<p role="alert"><b>Harga jual di bawah modal (${rp(cost)}).</b></p>` : null}
-    ${saran ? html`<p>Saran harga: <b>${rp(saran)}</b> (margin ${(st.target_margin_bp ?? 1500) / 100}%) <button type="button" style="min-height:auto" onClick=${() => onUse(saran)}>Pakai</button></p>` : null}</div>`;
+    ${saran ? html`<p>Saran harga: <b>${rp(saran)}</b> (margin ${(st.target_margin_bp ?? 1500) / 100}%) <button type="button" onClick=${() => onUse(saran)}>Pakai</button></p>` : null}</div>`;
 }
 
 /** FR-PRD-06 AC1: riwayat harga jual (lokal) dan harga beli (server, butuh izin lihat modal & online). */

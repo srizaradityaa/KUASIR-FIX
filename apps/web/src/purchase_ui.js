@@ -41,7 +41,7 @@ export function SuppliersScreen({ member, onBack }) {
     ${list.length === 0 ? html`<p>Belum ada supplier.</p>` : list.map((s) => html`<div style="padding:8px 0;border-bottom:1px solid var(--line)">
       <strong>${s.nama}</strong> ${s.sales_name ? `· ${s.sales_name}` : ''}<br />
       <small>${(s.visit_days ?? []).map((d) => HARI[d]).join(', ') || 'hari kunjungan belum diisi'}${s.debt_balance ? ` · utang ${rp(s.debt_balance)}` : ''}</small>
-      <button style="min-height:auto" onClick=${() => setF({ ...s })}>Ubah</button></div>`)}</main>`;
+      <button onClick=${() => setF({ ...s })}>Ubah</button></div>`)}</main>`;
 }
 
 export function PurchaseScreen({ member, onBack, order = null, preset = null }) {
@@ -104,12 +104,12 @@ export function PurchaseScreen({ member, onBack, order = null, preset = null }) 
         ${products.find((p) => p.id === l.product_id)?.track_expiry ? html`<label>Kedaluwarsa <input type="date" value=${l.expiry_date} onInput=${(e) => patch(l.key, { expiry_date: e.target.value })} /></label>` : null}
       </div>
       <small>Nilai ${rp(l.value)} · tambahan modal ${l.alloc >= 0 ? '+' : '−'}${rp(Math.abs(l.alloc))}</small>
-      <button style="min-height:auto" onClick=${async () => { try { setCmp({ product: nama(l.product_id), rows: await priceCompare(l.product_id) }); } catch (e) { say(e); } }}>Bandingkan harga</button>
-      <button class="link-danger" style="min-height:auto" onClick=${() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>`)}
+      <button onClick=${async () => { try { setCmp({ product: nama(l.product_id), rows: await priceCompare(l.product_id) }); } catch (e) { say(e); } }}>Bandingkan harga</button>
+      <button class="link-danger" onClick=${() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>`)}
     ${cmp ? html`<div style="background:var(--surface-tint);padding:8px;border-radius:8px"><strong>Harga beli ${cmp.product}</strong>
       ${cmp.rows.length === 0 ? html`<p>Belum ada riwayat.</p>` : html`<table style="width:100%"><tr><th>Supplier</th><th>Harga</th><th>Tanggal</th></tr>
         ${cmp.rows.map((r) => html`<tr><td>${r.supplier_nama ?? '—'}</td><td>${rp(r.unit_cost)}/${r.unit_nama}</td><td>${new Date(r.occurred_at).toLocaleDateString('id-ID')}</td></tr>`)}</table>`}
-      <button style="min-height:auto" onClick=${() => setCmp(null)}>Tutup</button></div>` : null}
+      <button onClick=${() => setCmp(null)}>Tutup</button></div>` : null}
     <label>Diskon <input type="number" min="0" inputmode="numeric" value=${discount} onInput=${(e) => setDiscount(Number(e.target.value))} /></label>
     <label>Ongkir <input type="number" min="0" inputmode="numeric" value=${shipping} onInput=${(e) => setShipping(Number(e.target.value))} /></label>
     <div><label><input type="radio" checked=${payment === 'lunas'} onChange=${() => setPayment('lunas')} /> Lunas</label>
@@ -187,7 +187,7 @@ function OrderForm({ member, onBack }) {
     ${lines.map((l) => html`<div>${products.find((p) => p.id === l.product_id)?.nama}
       <input type="number" min="1" style="width:5em" value=${l.qty} onInput=${(e) => patch(l.key, { qty: Number(e.target.value) })} />
       <select value=${l.unit_id} onChange=${(e) => patch(l.key, { unit_id: e.target.value })}>${l.units.map((u) => html`<option value=${u.id}>${u.nama}</option>`)}</select>
-      <button class="link-danger" style="min-height:auto" onClick=${() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>`)}
+      <button class="link-danger" onClick=${() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>`)}
     <button class="primary" disabled=${!lines.length} onClick=${save}>Simpan pesanan</button></main>`;
 }
 
@@ -295,8 +295,8 @@ export function RestockScreen({ member, onBack }) {
         <span style="flex:1">${r.nama}</span>
         ${canEdit ? html`<input type="number" min="1" style="width:5em" value=${r.qty} onInput=${(e) => patch(r.key, { qty: Number(e.target.value) })} />` : html`<span>${r.qty}</span>`} ${r.unit}
         ${canEdit && r.cost ? html`<small>modal ${rp(r.cost)}</small>` : null}
-        ${canEdit ? html`<button class="link-danger" style="min-height:auto" onClick=${() => setRows(rows.filter((x) => x.key !== r.key))}>Hapus</button>` : null}</div>`)}
-      <button style="min-height:auto" onClick=${() => wa(g)}>WhatsApp ${g === 'Tanpa supplier' ? '' : 'ke supplier'}</button></div>`)}
+        ${canEdit ? html`<button class="link-danger" onClick=${() => setRows(rows.filter((x) => x.key !== r.key))}>Hapus</button>` : null}</div>`)}
+      <button onClick=${() => wa(g)}>WhatsApp ${g === 'Tanpa supplier' ? '' : 'ke supplier'}</button></div>`)}
     ${canEdit ? html`<label>Tambah manual <select value="" onChange=${(e) => { addManual(e.target.value); e.target.value = ''; }}><option value="">pilih barang…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>` : null}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button onClick=${() => window.print()}>Cetak</button><button onClick=${csv}>Excel (CSV)</button>
       ${canEdit ? html`<button class="primary" disabled=${!chosen.length} onClick=${() => setToBuy(chosen.map((r) => ({ product_id: r.product_id, unit_id: r.unit_id, qty: r.qty })))}>Jadikan barang masuk</button>
@@ -331,7 +331,7 @@ export function StockScreen({ member, onBack }) {
   };
   return html`<main><button onClick=${onBack}>← Kembali</button><h2>Stok</h2>
     ${att.length ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px"><strong>Perlu dicek</strong>
-      ${att.map((p) => html`<div>${p.nama}: ${p.stock_qty} ${p.base_unit ?? ''} ${can ? html`<button style="min-height:auto" onClick=${() => sesuaikan(p)}>Sesuaikan stok</button>` : null}</div>`)}</div>` : null}
+      ${att.map((p) => html`<div>${p.nama}: ${p.stock_qty} ${p.base_unit ?? ''} ${can ? html`<button onClick=${() => sesuaikan(p)}>Sesuaikan stok</button>` : null}</div>`)}</div>` : null}
     ${wadah.length ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Isi ulang dan wadah</strong>
       ${wadah.map((w) => html`<div>${w.nama}: penuh ${w.penuh} · kosong ${w.kosong} · dipinjam ${w.dipinjam} · total wadah ${w.total}</div>`)}</div>` : null}
     <label>Kartu stok barang <select value=${pid} onChange=${(e) => setPid(e.target.value)}><option value="">pilih…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
@@ -342,7 +342,7 @@ export function StockScreen({ member, onBack }) {
       <button class="primary" disabled=${!(Number(f.qty) > 0)} onClick=${() => apply({})}>Simpan penyesuaian</button></div>` : null}
     ${batches.length ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0"><strong>Batch (keluar lebih dulu yang paling dekat kedaluwarsa)</strong>
       ${batches.map((b) => html`<div>${b.expiry_date ? new Date(b.expiry_date).toLocaleDateString('id-ID') : 'tanpa tanggal'}: sisa ${b.qty_remaining}
-        ${can && b.qty_remaining > 0 && b.expiry_date && new Date(b.expiry_date) <= new Date() ? html`<button style="min-height:auto" onClick=${() => { setF({ ...f, reason: 'kedaluwarsa' }); adjustStock(member, { productId: pid, reason: 'kedaluwarsa', qtyBase: b.qty_remaining, batchId: b.id, note: 'Buang batch kedaluwarsa' }).then(() => { kickSync(); setTimeout(load, 1500); }).catch(say); }}>Buang</button>` : null}</div>`)}</div>` : null}
+        ${can && b.qty_remaining > 0 && b.expiry_date && new Date(b.expiry_date) <= new Date() ? html`<button onClick=${() => { setF({ ...f, reason: 'kedaluwarsa' }); adjustStock(member, { productId: pid, reason: 'kedaluwarsa', qtyBase: b.qty_remaining, batchId: b.id, note: 'Buang batch kedaluwarsa' }).then(() => { kickSync(); setTimeout(load, 1500); }).catch(say); }}>Buang</button>` : null}</div>`)}</div>` : null}
     ${pid ? html`<table style="width:100%"><tr><th>Waktu</th><th>Jenis</th><th>Jumlah</th><th>Oleh</th><th>Alasan</th></tr>
       ${card.map((m) => html`<tr><td>${new Date(m.occurred_at).toLocaleString('id-ID')}</td><td>${MOVE_LABEL[m.type] ?? m.type}</td><td style=${{ color: m.qty_base < 0 ? 'var(--danger-text)' : 'inherit' }}>${m.qty_base > 0 ? '+' : ''}${m.qty_base}</td><td>${m.member ?? '—'}</td><td>${m.reason ?? ''}</td></tr>`)}</table>
       ${card.length === 0 ? html`<p>Belum ada mutasi (atau perlu online).</p>` : null}` : null}</main>`;
@@ -393,7 +393,7 @@ export function OpnameScreen({ member, onBack }) {
         ${c.items.map((i) => html`<div>${i.product}: hitung ${i.counted} / sistem ${i.system} (${i.difference > 0 ? '+' : ''}${i.difference})</div>`)}
         <button class="primary" onClick=${async () => { await approveCount(member, c.id); kickSync(); setPend(pend.filter((x) => x.id !== c.id)); }}>Setujui</button></div>`)) : null}
       ${member.role === 'pemilik' ? html`<button onClick=${setThr}>Ubah ambang selisih</button>` : null}` : null}
-    ${flags.length ? html`<h3>Selisih stok mencurigakan</h3>${flags.map((p) => html`<div>${p.nama}: <strong>${p.level}</strong> <button style="min-height:auto" onClick=${() => showDetail(p)}>Detail</button></div>`)}` : null}</main>`;
+    ${flags.length ? html`<h3>Selisih stok mencurigakan</h3>${flags.map((p) => html`<div>${p.nama}: <strong>${p.level}</strong> <button onClick=${() => showDetail(p)}>Detail</button></div>`)}` : null}</main>`;
 }
 
 /** FR-SUP-03 AC3: batch yang hampir kedaluwarsa muncul di beranda; pemilik dapat pengingat (TS-STK-15). */

@@ -43,7 +43,7 @@ export function TodayScreen({ member, onBack, onOpenPL }) {
   const full = member.role === 'pemilik' || !!member.permissions?.see_reports_export;
   useEffect(() => { loadToday(member).then(setR); if (full) loadTargetBars(member).then(setTb); }, []);
   const big = (l, v) => html`<div style="border:2px solid var(--line);border-radius:12px;padding:10px"><div style="color:var(--muted)">${l}</div><div style="font-size:1.5em;font-weight:900">${v}</div></div>`;
-  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Hari ini</h2>
     ${!r ? html`<p>Memuat…</p>` : html`
       ${r.estimate ? html`<p style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;font-weight:700">Perkiraan — dihitung dari data di HP ini (sedang offline).</p>` : null}
@@ -88,9 +88,9 @@ export function ReportDetailScreen({ member, onBack }) {
   }, [kind, per, from, to]);
   const unduh = () => { const b = new Blob([toCsv(r.kolom, r.baris)], { type: 'text/csv;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = exportName(r.judul, from, to) + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   const fmt = (v) => (typeof v === 'number' ? v.toLocaleString('id-ID') : v ?? '');
-  return html`<main style="padding:16px;max-width:720px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:720px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Laporan</h2>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${PERIODS.map(([k, l]) => html`<button key=${k} class=${per === k ? 'primary' : ''} style="min-height:auto" onClick=${() => setPer(k)}>${l}</button>`)}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${PERIODS.map(([k, l]) => html`<button key=${k} class=${per === k ? 'primary' : ''} onClick=${() => setPer(k)}>${l}</button>`)}</div>
     ${per === 'pilih' ? html`<div style="display:flex;gap:8px;margin:8px 0"><input type="date" value=${custom[0]} onInput=${(e) => setCustom([e.target.value, custom[1]])} /><input type="date" value=${custom[1]} onInput=${(e) => setCustom([custom[0], e.target.value])} /></div>` : null}
     <select value=${kind} onChange=${(e) => setKind(e.target.value)} style="margin:8px 0;width:100%">${KINDS.map(([g, ks]) => html`<optgroup label=${g}>${ks.map(([k, l]) => html`<option key=${k} value=${k}>${l}</option>`)}</optgroup>`)}</select>
     ${err ? html`<p>${err}</p>` : !r ? html`<p>Memuat…</p>` : html`
@@ -114,11 +114,11 @@ export function TargetsScreen({ member, onBack }) {
   useEffect(() => { load(); }, []);
   const save = async (extra = {}) => { try { setErr(''); await rpc('target_upsert', { p_member: member.id, p_id: extra.id ?? null, p_metric: extra.metric ?? f.metric, p_period: extra.period ?? f.period, p_day_type: extra.day_type ?? f.day_type, p_from: (extra.season_from ?? f.from) || null, p_to: (extra.season_to ?? f.to) || null, p_value: Number(extra.value ?? f.value), p_active: extra.active ?? true }); setF({ ...f, value: '' }); load(); } catch (e) { setErr(e.message); } };
   const saran = async () => { try { const d = new Date(); const v = await rpc('target_suggest', { p_member: member.id, p_metric: f.metric, p_date: dayKey(d.toISOString()) }); if (v) setF({ ...f, value: String(v) }); else setErr('Belum cukup data 4 minggu terakhir.'); } catch (e) { setErr(e.message); } };
-  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Target</h2>${err ? html`<p role="alert"><b>${err}</b></p>` : null}
     ${(rows ?? []).map((t) => html`<div key=${t.id} style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;opacity:${t.active ? 1 : 0.5}">
       <span>${METRIC[t.metric]} · ${t.period} · ${DAYT.find((d) => d[0] === t.day_type)[1]}${t.season_from ? ` (${t.season_from} s/d ${t.season_to})` : ''}<br /><b>${t.metric === 'transaksi' ? t.value : 'Rp' + Number(t.value).toLocaleString('id-ID')}</b></span>
-      <span style="display:flex;gap:4px"><button style="min-height:auto" onClick=${() => save({ ...t, active: !t.active })}>${t.active ? 'Matikan' : 'Nyalakan'}</button><button style="min-height:auto" onClick=${async () => { await rpc('target_delete', { p_member: member.id, p_id: t.id }); load(); }}>Hapus</button></span></div>`)}
+      <span style="display:flex;gap:4px"><button onClick=${() => save({ ...t, active: !t.active })}>${t.active ? 'Matikan' : 'Nyalakan'}</button><button onClick=${async () => { await rpc('target_delete', { p_member: member.id, p_id: t.id }); load(); }}>Hapus</button></span></div>`)}
     <h3>Tambah target</h3>
     <select value=${f.metric} onChange=${(e) => setF({ ...f, metric: e.target.value })}>${Object.entries(METRIC).map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
     <select value=${f.period} onChange=${(e) => setF({ ...f, period: e.target.value })}>${PER.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>

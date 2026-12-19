@@ -8,7 +8,7 @@ export function applyAppearance(st) {
   if (!st) return;
   const r = document.documentElement;
   r.dataset.theme = st.theme === 'gelap' ? 'dark' : 'light';
-  r.style.setProperty('--font-scale', { normal: 0.9, besar: 1, sangat_besar: 1.25 }[st.font_scale] ?? 1);
+  r.style.setProperty('--font-scale', { normal: 1, besar: 1.1, sangat_besar: 1.35 }[st.font_scale] ?? 1.1);
 }
 export const loadAppearance = async () => applyAppearance(await getMeta('toko_settings'));
 
@@ -34,7 +34,7 @@ export function SettingsScreen({ member, onBack }) {
       setSt(data); setProf(data.profil ?? {}); setHpp0(data.hpp_method); setBank((data.bank_accounts ?? []).map((b) => b.teks).join('\n'));
     });
   }, []);
-  if (!st) return html`<main style="padding:16px"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><p>${msg || 'Memuat…'}</p></main>`;
+  if (!st) return html`<main style="padding:16px"><button onClick=${onBack} style="border:none">← Kembali</button><p>${msg || 'Memuat…'}</p></main>`;
   const set = (k, v) => setSt({ ...st, [k]: v });
   const simpan = async () => {
     const patch = {};
@@ -48,7 +48,7 @@ export function SettingsScreen({ member, onBack }) {
     ${t === 'bool' ? html`<input type="checkbox" checked=${!!st[k]} onChange=${(e) => set(k, e.target.checked)} />`
       : t === 'sel' ? html`<select value=${st[k]} onChange=${(e) => set(k, typeof o[0][0] === 'number' ? Number(e.target.value) : e.target.value)}>${o.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select>`
       : html`<input type="number" min="0" value=${st[k] == null ? '' : st[k] / (mul ?? 1)} onInput=${(e) => set(k, e.target.value === '' ? null : Math.round(Number(e.target.value) * (mul ?? 1)))} /> ${o}`}</label>`;
-  return html`<main style="padding:16px;max-width:640px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button><h2>Pengaturan toko</h2>
+  return html`<main style="padding:16px;max-width:640px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button><h2>Pengaturan toko</h2>
     <h3>Profil</h3>
     ${[['nama', 'Nama toko'], ['alamat', 'Alamat'], ['telepon', 'Telepon']].map(([k, l]) => html`<label key=${k} style="display:block;margin:6px 0">${l}<br /><input value=${prof[k] ?? ''} onInput=${(e) => setProf({ ...prof, [k]: e.target.value })} /></label>`)}
     <label style="display:block;margin:6px 0">Zona waktu<br /><select value=${prof.timezone} onChange=${(e) => setProf({ ...prof, timezone: e.target.value })}>${ZONA.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label>

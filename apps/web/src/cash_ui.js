@@ -30,14 +30,14 @@ export function CashBookScreen({ member, onBack, onApprove }) {
   };
   const tambahKategori = async () => { const n = prompt('Nama kategori baru:'); if (n) { const c = await addExpenseCategory(member, n); setCats(await listExpenseCategories()); setF({ ...f, cat: c.id }); } };
   const kinds = visibleKinds(member);
-  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Uang laci</h2>
     <p style="color:var(--muted)">Tukar receh dengan orang lain tidak perlu dicatat.</p>
     ${!kind ? html`<div style="display:grid;gap:8px">${kinds.map((k) => html`<button key=${k} onClick=${() => pick(k)}>${CASH_KINDS[k].label}</button>`)}</div>` : html`
       <h3>${CASH_KINDS[kind].label}</h3>
       <label>Nominal (Rp) <input type="number" min="1" inputmode="numeric" value=${f.amount} onInput=${(e) => setF({ ...f, amount: e.target.value })} /></label>
       ${kind === 'operasional' ? html`<label>Kategori <select value=${f.cat} onChange=${(e) => setF({ ...f, cat: e.target.value })}><option value="">Pilih…</option>${cats.map((c) => html`<option key=${c.id} value=${c.id}>${c.nama}</option>`)}</select></label>
-        <button onClick=${tambahKategori} style="min-height:auto">+ Kategori baru</button>` : null}
+        <button onClick=${tambahKategori}>+ Kategori baru</button>` : null}
       ${kind === 'ambil_pemilik' ? html`<label>Dari laci <select value=${f.target} onChange=${(e) => setF({ ...f, target: e.target.value })}><option value="">Laci saya</option>${targets.map((t) => html`<option key=${t.session.id} value=${t.session.id}>${t.drawer.nama}</option>`)}</select></label>
         <label>Jenis <select value=${f.otype ?? 'ambil_pribadi'} onChange=${(e) => setF({ ...f, otype: e.target.value })}><option value="ambil_pribadi">Pengambilan pribadi</option><option value="gaji">Gaji pemilik</option></select></label>` : null}
       ${kind === 'pindah' ? html`<label>Ke laci <select value=${f.target} onChange=${(e) => setF({ ...f, target: e.target.value })}><option value="">Pilih…</option>${targets.map((t) => html`<option key=${t.session.id} value=${t.session.id}>${t.drawer.nama}</option>`)}</select></label>
@@ -59,7 +59,7 @@ export function ProfitLossScreen({ onBack }) {
     profitLoss(`${ym}-01`, `${ym}-${pad(last)}`).then(setR).catch((e) => setErr(e.message || 'Perlu koneksi internet'));
   }, [ym]);
   const row = (l, v, b) => html`<div style="display:flex;justify-content:space-between;padding:4px 0;${b ? 'font-weight:900;border-top:2px solid var(--line)' : ''}"><span>${l}</span><span>${rp(v)}</span></div>`;
-  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Laba rugi</h2><input type="month" value=${ym} onInput=${(e) => e.target.value && setYm(e.target.value)} />
     ${err ? html`<p>${err}</p>` : null}${!r && !err ? html`<p>Memuat…</p>` : null}
     ${r ? html`${row('Omzet', r.omzet)}${row('Laba kotor', r.laba_kotor)}
@@ -90,9 +90,9 @@ function ReturPanel({ member, sale, onDone, onApprove }) {
     ${over ? html`<div style="font-weight:700;color:var(--danger-text)">Lewat batas retur (${days} hari) — perlu anggota berizin.</div>` : null}
     ${items.map((it) => html`<div key=${it.id} style="display:flex;align-items:center;gap:6px;padding:4px 0">
       <span style="flex:1">${it.free_name ?? it.product_id?.slice(0, 6)} · sisa ${remainingQty(it)}</span>
-      <button disabled=${!(sel[it.id]?.qty > 0)} onClick=${() => set(it, { qty: sel[it.id].qty - 1 })} style="min-height:auto">−</button>
+      <button disabled=${!(sel[it.id]?.qty > 0)} onClick=${() => set(it, { qty: sel[it.id].qty - 1 })}>−</button>
       <b>${sel[it.id]?.qty ?? 0}</b>
-      <button disabled=${(sel[it.id]?.qty ?? 0) >= remainingQty(it)} onClick=${() => set(it, { qty: (sel[it.id]?.qty ?? 0) + 1 })} style="min-height:auto">+</button>
+      <button disabled=${(sel[it.id]?.qty ?? 0) >= remainingQty(it)} onClick=${() => set(it, { qty: (sel[it.id]?.qty ?? 0) + 1 })}>+</button>
       <select value=${sel[it.id]?.condition ?? 'rak'} onChange=${(e) => set(it, { condition: e.target.value })}><option value="rak">Ke rak</option><option value="rusak">Rusak</option></select></div>`)}
     <label>Uang kembali <select value=${to} onChange=${(e) => setTo(e.target.value)}><option value="tunai">Tunai dari laci</option>${sale.customer_id ? html`<option value="saldo">Ke saldo pelanggan</option>` : null}</select></label>
     <input placeholder="Alasan" value=${reason} onInput=${(e) => setReason(e.target.value)} style="width:100%" />
@@ -114,7 +114,7 @@ export function HistoryScreen({ member, onBack, onApprove, names }) {
       setMsg('Dibatalkan.'); await load();
     } catch (e) { setMsg(e.message); }
   };
-  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Riwayat transaksi</h2>${msg ? html`<p>${msg}</p>` : null}
     ${rows.length === 0 ? html`<p style="color:var(--muted)">Belum ada transaksi di HP ini.</p>` : null}
     ${rows.map((s) => html`<div key=${s.id} style="border-top:1px solid var(--line);padding:8px 0">
@@ -123,7 +123,7 @@ export function HistoryScreen({ member, onBack, onApprove, names }) {
       ${s.has_return ? html`<div style="font-weight:700">Ada retur</div>` : null}
       ${retur === s.id ? html`<${ReturPanel} member=${member} sale=${s} onApprove=${onApprove} onDone=${() => { setRetur(null); load(); }} />` : null}
       ${s.status === 'voided' ? html`<div style="color:var(--danger-text);font-weight:700">Dibatalkan oleh ${names?.[s.voided_by] ?? '—'}${s.void_approver ? `, disetujui ${names?.[s.void_approver] ?? '—'}` : ''}${s.void_reason ? ` (${s.void_reason})` : ''}</div>`
-        : (hasPerm(member, 'void_return') || member.role === 'pegawai') ? html`<div style="display:flex;gap:8px"><button onClick=${() => setRetur(s.id)} style="min-height:auto">Retur barang</button>${s.has_return ? null : html`<button onClick=${() => batal(s)} style="min-height:auto">Batalkan</button>`}</div>` : null}</div>`)}</main>`;
+        : (hasPerm(member, 'void_return') || member.role === 'pegawai') ? html`<div style="display:flex;gap:8px"><button onClick=${() => setRetur(s.id)}>Retur barang</button>${s.has_return ? null : html`<button onClick=${() => batal(s)}>Batalkan</button>`}</div>` : null}</div>`)}</main>`;
 }
 
 /** FR-PMK-01: hanya pemilik; PIN diminta tiap dibuka dan diperiksa server (BR-ROL-08). Tak ada data pos pemilik di perangkat. */
@@ -141,11 +141,11 @@ export function OwnerScreen({ member, onBack }) {
       setF({ ...f, amount: '', note: '' }); await muat();
     } catch (e) { setMsg(e.message); }
   };
-  if (!open) return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  if (!open) return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Uang pribadi</h2><p>Masukkan PIN pemilik. Perlu koneksi internet.</p>
     <input type="password" inputmode="numeric" value=${pin} onInput=${(e) => setPin(e.target.value)} style="font-size:1.4em" />
     ${msg ? html`<p>${msg}</p>` : null}<button class="primary" style="width:100%" disabled=${!pin} onClick=${() => muat()}>Buka</button></main>`;
-  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="min-height:auto;border:none">← Kembali</button>
+  return html`<main style="padding:16px;max-width:480px;margin:0 auto"><button onClick=${onBack} style="border:none">← Kembali</button>
     <h2>Uang pribadi</h2>
     ${ov ? html`<div style="border:2px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px">
       <div style="color:var(--muted)">Aman diambil bulan ini</div>
