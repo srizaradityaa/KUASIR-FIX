@@ -1,0 +1,6 @@
+-- DOKUMENTASI (sudah diterapkan live via patch pg_get_functiondef; fungsi live = sumber kebenaran).
+-- Temuan #61-#63 (replay outbox klien ke sync_push):
+--  * master '*' (baris baru): kunci ber-nilai JSON null tak lagi dimasukkan (kolom NOT NULL ber-default, mis. products.weigh_step, memakai DEFAULT).
+--  * master '*' utk tabel tanpa toko_id (product_units, price_tiers, promo_prices, customer_prices): toko_id tak disisipkan; induk wajib milik toko perangkat
+--    (master_row_in_toko) atau kejadian ditolak 'baris bukan milik toko' (cegah tulis lintas toko).
+--  * master update per-field: kolom array (tags, visit_days) dikonversi dari jsonb array; nilai null ke kolom NOT NULL -> DEFAULT.

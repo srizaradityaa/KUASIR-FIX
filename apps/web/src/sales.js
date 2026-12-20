@@ -180,7 +180,7 @@ export async function lastBasket(customerId) {
 
 /** MS-7.5 (FR-VOD-01, BR-VOD-01): batalkan seluruh transaksi; server membuat catatan pembalik. Tampilan lokal optimistis. */
 export async function voidSale(member, sale, { reason, approverId = null, sessionId }) {
-  if (sale.kind !== 'jual' || sale.status === 'voided') throw new Error('VALIDATION_FAILED: transaksi tidak bisa dibatalkan');
+  if (sale.kind !== 'jual' || sale.status === 'voided' || sale.has_return) throw new Error('VALIDATION_FAILED: transaksi tidak bisa dibatalkan'); // server menolak void setelah retur (BR-VOD)
   if (!reason?.trim()) throw new Error('VALIDATION_FAILED: alasan wajib');
   if (!sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
   const [items, pays] = await Promise.all([db.sale_items.where('sale_id').equals(sale.id).toArray(), db.sale_payments.where('sale_id').equals(sale.id).toArray()]);
