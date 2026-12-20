@@ -102,7 +102,7 @@ export async function pullMasterBatch() {
   const { data, error } = await supabase.rpc('master_pull', { p_cursor: (await getMeta('master_cursor')) ?? 0, p_limit: 500 });
   if (error) throw error;
   await db.transaction('rw', db.tables, async () => {
-    for (const [store, row] of masterOps(data.changes)) await db[store].put({ ...(await db[store].get(row.id)), ...row });
+    for (const [store, row, delId] of masterOps(data.changes)) { if (row) await db[store].put({ ...(await db[store].get(row.id)), ...row }); else await db[store].delete(delId); }
     await setMeta('master_cursor', data.next_cursor);
   });
   return !!data.has_more;

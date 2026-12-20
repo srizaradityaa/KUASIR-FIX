@@ -6,6 +6,9 @@ export const MASTER_STORES = {
   expense_categories: 'master_expense_categories', ppob_providers: 'master_ppob_providers', unmet_requests: 'master_unmet_requests',
 };
 
+// [toko, baris] = simpan; [toko, null, id] = hapus (tombstone dari master_tombstones). Hapus dijalankan terakhir.
 export function masterOps(changes = {}) {
-  return Object.entries(MASTER_STORES).flatMap(([table, store]) => (changes[table] ?? []).map((row) => [store, row]));
+  const puts = Object.entries(MASTER_STORES).flatMap(([table, store]) => (changes[table] ?? []).map((row) => [store, row]));
+  const dels = (changes.master_tombstones ?? []).filter((t) => MASTER_STORES[t.table_name]).map((t) => [MASTER_STORES[t.table_name], null, t.row_id]);
+  return [...puts, ...dels];
 }

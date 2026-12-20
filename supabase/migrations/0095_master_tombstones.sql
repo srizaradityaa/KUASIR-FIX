@@ -1,0 +1,5 @@
+-- DOKUMENTASI (sudah diterapkan live via apply_migration `master_tombstones`; fungsi live = sumber kebenaran).
+-- Temuan #66: hapus satuan/harga bertingkat/promo hanya lokal -> server & perangkat lain tetap memakainya (promo "hantu").
+--  * tabel master_tombstones(toko_id, table_name, row_id, change_seq) + RLS tanpa kebijakan.
+--  * sync_push: kejadian master field '__delete__' (product_units, price_tiers, promo_prices, customer_prices, product_barcodes; induk wajib milik toko)
+--    menghapus baris dan mencatat tombstone; master_pull mengirimnya sbg changes.master_tombstones; klien menghapus baris lokal.

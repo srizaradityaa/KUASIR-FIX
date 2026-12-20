@@ -8,3 +8,7 @@ test('masterOps: urut induk dulu, tabel tak dikenal diabaikan', () => {
 });
 test('masterOps: kosong', () => { assert.deepEqual(masterOps(), []); });
 test('semua tabel master_pull punya toko lokal', () => { assert.equal(Object.keys(MASTER_STORES).length, 14); });
+test('masterOps: tombstone jadi hapus, di akhir; tabel tak dikenal diabaikan', () => {
+  const ops = masterOps({ products: [{ id: 'p' }], master_tombstones: [{ table_name: 'promo_prices', row_id: 'x' }, { table_name: 'aneh', row_id: 'y' }] });
+  assert.deepEqual(ops, [['master_products', { id: 'p' }], ['master_promo_prices', null, 'x']]);
+});

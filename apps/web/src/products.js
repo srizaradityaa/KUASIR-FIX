@@ -50,6 +50,9 @@ export async function queueMaster(entity, row, memberId = null, oldRow = null) {
   }
 }
 
+/** Temuan #66: penghapusan baris master dikirim sbg field '__delete__' (server menghapus + tombstone utk perangkat lain). */
+export const queueMasterDelete = (table, id, memberId = null) => enqueueOutbox({ kind: 'master', id: uuid7(), table, row_id: id, field: '__delete__', new_value: null, member_id: memberId, occurred_at: new Date().toISOString() });
+
 // --- Kategori ---------------------------------------------------------------
 export async function listCategories() {
   return (await db.master_categories.toArray()).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
@@ -222,6 +225,7 @@ export async function removeProductUnit(member, id) {
   if (!row) return;
   if (row.is_default) throw new Error('VALIDATION_FAILED: satuan dasar tidak bisa dihapus');
   await db.master_product_units.delete(id);
+  await queueMasterDelete('product_units', id, member.id);
 }
 
 // --- Harga bertingkat & promo (MS-2.3 / FR-PRD-04, BR-HRG-01..06) -------------
@@ -268,6 +272,7 @@ export async function removePriceTier(member, id, { isDefaultBaseTier = false } 
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   if (isDefaultBaseTier) throw new Error('VALIDATION_FAILED: harga eceran dasar tidak bisa dihapus, ubah lewat satuan produk');
   await db.master_price_tiers.delete(id);
+  await queueMasterDelete('price_tiers', id, member?.id);
 }
 
 export async function listPromoPrices(unitId) {
@@ -287,6 +292,7 @@ export async function upsertPromoPrice(member, unitId, { id, price, starts_at, e
 export async function removePromoPrice(member, id) {
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   await db.master_promo_prices.delete(id);
+  await queueMasterDelete('promo_prices', id, member?.id);
 }
 
 /** FR-PRD-04 / FR-KSR: harga yg berlaku saat ini utk unit+qty+pelanggan (BR-HRG-06). Kasir (MS-2.4+) pakai ini. */
