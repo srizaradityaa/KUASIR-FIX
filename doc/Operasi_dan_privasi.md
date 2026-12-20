@@ -1,10 +1,11 @@
 # Operasi, cadangan, privasi (MS-10.4)
 
-Status: **rancangan operasional; belum dijalankan** — butuh akses ke proyek Supabase berbayar dan Cloudflare R2 milik pemilik.
+Status: **rancangan operasional; belum dijalankan** — butuh proyek Supabase berbayar milik pemilik. Keputusan pemilik 2026-12-20: tidak memakai Cloudflare R2, seluruh data dan media (bucket `media`) di Supabase.
 
-## 1. Cadangan harian ke R2 (BR-DAT-01)
+## 1. Cadangan harian (BR-DAT-01) — hanya Supabase
 - Proyek produksi wajib paket Supabase berbayar (backup harian/PITR; Tech_stack §11).
-- Cadangan tambahan ke R2: tugas terjadwal di luar Supabase (mis. Cloudflare Worker cron) menjalankan `pg_dump` terenkripsi ke bucket R2 privat, simpan 30 hari. Kunci R2 hanya di rahasia Worker, tidak pernah di kode klien (TS-SEC-06, dijaga `packages/shared/secrets.test.mjs`).
+- Aktifkan PITR (Point-in-Time Recovery) bila tersedia di paket; unduh cadangan harian dari dashboard Supabase secara berkala dan simpan di luar Supabase (disk pemilik). Tidak ada kunci cloud lain di klien (TS-SEC-06, dijaga `packages/shared/secrets.test.mjs`).
+- Media (foto nota/barang) berada di bucket privat `media` Supabase Storage (batas 5 MB, akses lewat URL bertanda tangan `media-sign`); ikut cadangan Storage Supabase.
 - Latihan pemulihan (tiap kuartal): pulihkan cadangan ke proyek staging, naikkan `platform_state.restore_epoch` (BR-DAT-04), buka dua perangkat uji, pastikan perangkat mengirim ulang kejadian 60 hari dan angka laporan cocok.
 
 ## 2. Kebijakan privasi & masa simpan (usulan, perlu penasihat hukum/pajak — BR-DAT-03)
