@@ -1,0 +1,3 @@
+-- DOKUMENTASI (sudah diterapkan live via apply_migration `perf_fk_indexes_rls_initplan` atas izin pemilik 2026-12-21).
+-- * 192 indeks `ix_fk_*` untuk semua foreign key tanpa indeks pembuka (dibangkitkan dinamis dari pg_constraint).
+-- * policy p_platform_admins_self: `user_id = (select auth.uid())` (initplan, semantik sama). Diuji: admin melihat 1 baris, pengguna lain 0.
