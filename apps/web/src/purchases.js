@@ -90,9 +90,15 @@ export async function listSupplierOrders() {
 
 /** FR-SUP-02: utang supplier + faktur tempo (server, perlu online). */
 export async function supplierOverview() {
-  const { data, error } = await supabase.rpc('supplier_overview');
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  try {
+    const { data, error } = await supabase.rpc('supplier_overview');
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  } catch (e) {
+    if (navigator.onLine) throw e;
+    // NFR-OFF-01 / Temuan #54: offline tampilkan utang dari salinan lokal. shortcut: tanpa rincian faktur tempo (perlu server), bayar dialokasikan ke utang terlama.
+    return (await db.master_suppliers.toArray()).map((s) => ({ ...s, debt_balance: s.debt_balance ?? 0, debts: [] }));
+  }
 }
 
 /**

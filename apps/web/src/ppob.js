@@ -36,7 +36,13 @@ export async function queueServiceSales(member, items) {
 }
 
 export async function ppobOverview() {
-  const { data, error } = await supabase.rpc('ppob_overview');
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  try {
+    const { data, error } = await supabase.rpc('ppob_overview');
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  } catch (e) {
+    if (navigator.onLine) throw e;
+    // NFR-OFF-01 / Temuan #54: saldo dari salinan lokal (diperbarui master_pull).
+    return (await db.master_ppob_providers.toArray()).map((p) => ({ id: p.id, nama: p.nama, balance: p.balance ?? 0, low: p.low_balance_threshold != null && (p.balance ?? 0) < p.low_balance_threshold }));
+  }
 }

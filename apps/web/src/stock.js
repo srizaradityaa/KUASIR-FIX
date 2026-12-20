@@ -28,9 +28,15 @@ export async function stockCard(productId, limit = 100) {
   return data ?? [];
 }
 export async function attentionList() {
-  const { data, error } = await supabase.rpc('stock_attention_list');
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  try {
+    const { data, error } = await supabase.rpc('stock_attention_list');
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  } catch (e) {
+    if (navigator.onLine) throw e;
+    // NFR-OFF-01 / Temuan #54: stok minus / perlu dicek dari salinan lokal.
+    return (await db.master_products.toArray()).filter((p) => p.needs_check || (p.stock_qty ?? 0) < 0);
+  }
 }
 
 /** MS-6.8 (FR-SUP-03): batch per barang (FEFO), batch hampir kedaluwarsa, dan pengingat ke pemilik. */

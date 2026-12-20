@@ -202,7 +202,8 @@ export function SupplierDebtScreen({ member, onBack }) {
   const [products, setProducts] = useState([]);
   const isOwner = member.role === 'pemilik';
   const load = async () => {
-    try { setList(await supplierOverview()); setOpenRets(await openSupplierReturns()); } catch (e) { say('Perlu online: ' + e.message); setList([]); }
+    try { setList(await supplierOverview()); } catch (e) { say('Perlu online: ' + e.message); setList([]); }
+    try { setOpenRets(await openSupplierReturns()); } catch { /* offline: retur terbuka perlu server */ }
   };
   useEffect(() => { load(); listProducts().then(setProducts); (async () => { const d = await myDrawer(member); const b = d ? await drawerBalance(d.id) : null; setLaci(b ? { id: b.session.id, expected: b.expected } : null); })(); }, []);
   const soon = (d) => d && (new Date(d) - Date.now()) / 86400000 <= 3; // BR-BMS-07: pengingat H-3 (tampilan; notifikasi dorong menunggu penjadwal Fase 8)
