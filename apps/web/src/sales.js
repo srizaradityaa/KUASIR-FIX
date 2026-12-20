@@ -68,7 +68,7 @@ export async function saveSale(member, { cart, buyerName = '', note = '', cartDi
   if (pay?.mode === 'barang' && pay.swapRow) cart = [...cart, { ...pay.swapRow, is_receh_swap: true }];
   const cfg = (await getMeta('toko_settings')) ?? {};
 
-  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.master_customers, db.meta, db.outbox, async () => {
+  return db.transaction('rw', db.sales, db.sale_items, db.sale_payments, db.master_products, db.master_customers, db.master_product_units, db.meta, db.outbox, async () => {
     const receipt_no = await nextReceiptNo();
     const saleId = uuid7();
 
