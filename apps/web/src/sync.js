@@ -7,6 +7,7 @@ import { supabase } from './supabase.js';
 import { kickDispatch, kickScan } from './push.js';
 import { drainMedia } from './media.js';
 import { refreshPaket, markLocked } from './plan.js';
+import { masterOps } from '../../../packages/shared/masterpull.mjs';
 
 const BATCH_SIZE = 50;
 const BASE_INTERVAL_MS = 5000;
@@ -95,8 +96,21 @@ async function pullBatch() {
   return !!data.has_more;
 }
 
+// Temuan #65: data master dari server (perangkat lain / instal ulang). Hanya bila antrean kosong agar tak menimpa ubah lokal yg belum terkirim.
+export async function pullMasterBatch() {
+  if (!(await deviceId()) || !navigator.onLine || (await db.outbox.count())) return false;
+  const { data, error } = await supabase.rpc('master_pull', { p_cursor: (await getMeta('master_cursor')) ?? 0, p_limit: 500 });
+  if (error) throw error;
+  await db.transaction('rw', db.tables, async () => {
+    for (const [store, row] of masterOps(data.changes)) await db[store].put({ ...(await db[store].get(row.id)), ...row });
+    await setMeta('master_cursor', data.next_cursor);
+  });
+  return !!data.has_more;
+}
+
 async function pullNoLock() {
   try { let more = true; while (more) more = await pullBatch(); } catch { /* coba lagi siklus berikut */ }
+  try { let more = true; while (more) more = await pullMasterBatch(); } catch { /* coba lagi siklus berikut */ }
 }
 
 async function pullWithLock() {

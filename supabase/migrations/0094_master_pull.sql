@@ -1,0 +1,7 @@
+-- DOKUMENTASI (sudah diterapkan live via apply_migration `master_pull`; fungsi live = sumber kebenaran).
+-- Temuan #33/#54/#65: data master (barang, satuan, harga, pelanggan, supplier, dst.) tak pernah diterapkan ke perangkat lain/instal ulang.
+--  * categories.change_seq ditambah; trigger _bump_change_seq (BEFORE INSERT/UPDATE) di 14 tabel master memberi change_seq baru bila
+--    tak diisi (perubahan turunan server: stok, saldo, harga beli ikut tertarik). change_seq default 0 dianggap "belum diisi".
+--  * rpc master_pull(p_cursor, p_limit<=500) -> {changes:{tabel:[baris]}, next_cursor, has_more}: kursor change_seq, disaring per toko
+--    (tabel tanpa toko_id lewat induk), current_cost_c100/cost_price_c100 dibuang bila tak ada anggota ber-izin see_cost_profit (30 hari),
+--    product_barcodes membawa product_id turunan. Kursor aman paging seperti sync_pull (cap = min seq tabel yang kena batas).
