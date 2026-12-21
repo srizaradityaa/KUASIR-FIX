@@ -11,7 +11,16 @@ function err(code: string, message: string, status: number) {
 // Dipanggil (anon, berulang/poll) oleh perangkat peminta sambil menunggu persetujuan pemilik.
 // Begitu status 'approved', kredensial diserahkan SATU KALI lalu invite ditandai 'claimed'
 // (pending_password dikosongkan) agar tidak bisa dicuri lewat poll_token yang bocor belakangan.
-Deno.serve(async (req: Request) => {
+// CORS: aplikasi (kuwasir.pages.dev) memanggil dari browser; autentikasi lewat bearer/kode, bukan cookie.
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = (h: (r: Request) => Promise<Response> | Response) => async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const res = await h(req);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+};
+
+Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
   let body: any;
@@ -39,4 +48,4 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ status: "approved", login, password }), { headers: { "Content-Type": "application/json" } });
   }
   return new Response(JSON.stringify({ status: invite.status }), { headers: { "Content-Type": "application/json" } });
-});
+}));

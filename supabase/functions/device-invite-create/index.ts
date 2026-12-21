@@ -17,7 +17,16 @@ function randomCode() {
 // (KP-06) dan membuktikan diri dgn langkah PIN server (pola yang sama dgn member_upsert/
 // device_revoke), bukan password. Password login HANYA untuk BR-LOG-10 "pulihkan ke
 // perangkat baru" (device-register-owner), bukan jalur sehari-hari ini.
-Deno.serve(async (req: Request) => {
+// CORS: aplikasi (kuwasir.pages.dev) memanggil dari browser; autentikasi lewat bearer/kode, bukan cookie.
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = (h: (r: Request) => Promise<Response> | Response) => async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const res = await h(req);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+};
+
+Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const authHeader = req.headers.get("Authorization") ?? "";
   const caller = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
@@ -56,9 +65,9 @@ Deno.serve(async (req: Request) => {
   }).select("id, token").single();
   if (error) return err("VALIDATION_FAILED", error.message, 422);
 
-  const url = `https://app.kuasir.app/gabung/${invite.token}`;
+  const url = `${Deno.env.get("APP_URL") ?? "https://kuwasir.pages.dev"}/gabung/${invite.token}`;
   const waUrl = `https://wa.me/?text=${encodeURIComponent(`Gabung ke Kuasir dengan kode ${code} atau tautan ${url} (berlaku 15 menit)`)}`;
   return new Response(JSON.stringify({
     invite_id: invite.id, code, url, qr_payload: url, wa_url: waUrl, expires_at: expiresAt,
   }), { headers: { "Content-Type": "application/json" } });
-});
+}));

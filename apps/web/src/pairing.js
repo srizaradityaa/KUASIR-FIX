@@ -5,10 +5,12 @@ import { supabase } from './supabase.js';
 import { SUPABASE_URL } from './config.js';
 
 /** Kirim kode/QR undangan -> {request_id, poll_token} (FR-LOG-01 AC2). */
-export async function requestJoin(code, deviceName) {
+// `join` = kode 6 digit (string) atau {token} dari tautan /gabung/<token>.
+export async function requestJoin(join, deviceName) {
+  const id = typeof join === 'string' ? { code: join } : join;
   const res = await fetch(`${SUPABASE_URL}/functions/v1/device-invite-request`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, device_name: deviceName, platform: navigator.userAgent }),
+    body: JSON.stringify({ ...id, device_name: deviceName, platform: navigator.userAgent }),
   });
   const body = await res.json();
   if (!res.ok) throw new Error(body?.error?.message ?? `HTTP ${res.status}`);

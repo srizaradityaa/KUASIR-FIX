@@ -23,7 +23,16 @@ async function requirePlatformAdmin(req: Request, admin: ReturnType<typeof creat
   return userData.user.id;
 }
 
-Deno.serve(async (req: Request) => {
+// CORS: aplikasi (kuwasir.pages.dev) memanggil dari browser; autentikasi lewat bearer/kode, bukan cookie.
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = (h: (r: Request) => Promise<Response> | Response) => async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const res = await h(req);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+};
+
+Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return errorResponse("VALIDATION_FAILED", "POST only", 405);
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
@@ -92,4 +101,4 @@ Deno.serve(async (req: Request) => {
   return new Response(JSON.stringify({ toko_id: tokoId, owner_member_id: memberRow.id }), {
     headers: { "Content-Type": "application/json" },
   });
-});
+}));

@@ -10,7 +10,16 @@ function err(code: string, message: string, status: number) {
 
 // BR-LOG-12 / FR-LOG-01 AC5: batasi percobaan kode -- 5 per perangkat (fingerprint)
 // dan 20 per toko dalam 15 menit; yang lebih dulu tercapai menunda percobaan berikutnya.
-Deno.serve(async (req: Request) => {
+// CORS: aplikasi (kuwasir.pages.dev) memanggil dari browser; autentikasi lewat bearer/kode, bukan cookie.
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = (h: (r: Request) => Promise<Response> | Response) => async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const res = await h(req);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+};
+
+Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
   let body: any;
@@ -48,4 +57,4 @@ Deno.serve(async (req: Request) => {
   }).eq("id", invite.id);
 
   return new Response(JSON.stringify({ request_id: invite.id, poll_token: pollToken }), { headers: { "Content-Type": "application/json" } });
-});
+}));

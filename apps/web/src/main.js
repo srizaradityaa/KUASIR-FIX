@@ -172,10 +172,10 @@ function PairingScreen({ onPaired, onSkipDev }) {
   const [status, setStatus] = useState('idle'); // idle|requesting|waiting|rejected|error
   const [errorMsg, setErrorMsg] = useState(null);
 
-  const submit = async () => {
+  const submit = async (join = code.trim()) => {
     setStatus('requesting'); setErrorMsg(null);
     try {
-      const { request_id, poll_token } = await requestJoin(code.trim(), 'Perangkat baru');
+      const { request_id, poll_token } = await requestJoin(join, 'Perangkat baru');
       setStatus('waiting');
       const tick = async () => {
         const r = await pollJoin(request_id, poll_token);
@@ -190,13 +190,19 @@ function PairingScreen({ onPaired, onSkipDev }) {
     }
   };
 
+  // Tautan undangan /gabung/<token> (WA/QR dari device-invite-create): langsung kirim permintaan.
+  useEffect(() => {
+    const token = location.pathname.match(/^\/gabung\/([\w-]+)/)?.[1];
+    if (token) { history.replaceState(null, '', '/'); submit({ token }); }
+  }, []);
+
   return html`
     <div style="padding:24px 16px;text-align:center;max-width:420px;margin:0 auto">
       <h2>Gabungkan perangkat ini</h2>
       <p style="color:var(--muted)">Minta kode 6 digit dari pemilik toko, lalu masukkan di sini.</p>
       <input value=${code} onInput=${(e) => setCode(e.target.value)} maxlength="6" inputmode="numeric"
         placeholder="123456" style="text-align:center;font-size:28px;letter-spacing:8px;width:100%;margin:12px 0" />
-      <button class="primary main" style="width:100%" disabled=${status === 'requesting' || status === 'waiting' || code.length !== 6} onClick=${submit}>
+      <button class="primary main" style="width:100%" disabled=${status === 'requesting' || status === 'waiting' || code.length !== 6} onClick=${() => submit()}>
         ${status === 'waiting' ? 'Menunggu persetujuan pemilik…' : 'Gabung'}
       </button>
       ${status === 'rejected' ? html`<p style="color:var(--danger)">Permintaan ditolak pemilik.</p>` : null}

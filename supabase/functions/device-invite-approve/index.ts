@@ -18,7 +18,16 @@ function randomPassword() {
 // member_upsert/device_revoke) -- BUKAN lewat login password (itu cuma utk BR-LOG-10).
 // Membuat akun Supabase Auth untuk PERANGKAT BARU yg diundang (role=device, KP-06/BR-LOG-01).
 // Kredensial diserahkan lewat device-invite-poll (poll_token), bukan lewat respons ini.
-Deno.serve(async (req: Request) => {
+// CORS: aplikasi (kuwasir.pages.dev) memanggil dari browser; autentikasi lewat bearer/kode, bukan cookie.
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = (h: (r: Request) => Promise<Response> | Response) => async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  const res = await h(req);
+  for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
+  return res;
+};
+
+Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const authHeader = req.headers.get("Authorization") ?? "";
   const caller = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
@@ -91,4 +100,4 @@ Deno.serve(async (req: Request) => {
   });
 
   return new Response(JSON.stringify({ ok: true, status: "approved", device_id: deviceRow.id }), { headers: { "Content-Type": "application/json" } });
-});
+}));
