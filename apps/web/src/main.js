@@ -1509,7 +1509,9 @@ function CashierScreen({ member, onBack, initialPay = false }) {
   };
 
   const results = query.trim().length >= 2 ? searchProducts(products, query).slice(0, 8) : [];
-  const favorites = products.filter((p) => p.is_favorite && (filter === 'all' || p.category_id === filter));
+  // shortcut: bila belum ada favorit, tampilkan semua barang agar grid tidak kosong; ganti dgn 'favorit dulu' bila katalog besar.
+  const hasFav = products.some((p) => p.is_favorite);
+  const favorites = products.filter((p) => (!hasFav || p.is_favorite) && (filter === 'all' || p.category_id === filter));
   const pageItems = favorites.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const maxPage = Math.max(0, Math.ceil(favorites.length / PAGE_SIZE) - 1);
 
@@ -1753,14 +1755,21 @@ function CashierScreen({ member, onBack, initialPay = false }) {
             <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => { setFilter('all'); setPage(0); }}>Semua</button>
             ${categories.map((c) => html`<button key=${c.id} class="filter-pill ${filter === c.id ? 'active' : ''}" onClick=${() => { setFilter(c.id); setPage(0); }}>${c.nama}</button>`)}
           </div>
-          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
-            ${pageItems.map((p) => html`
-              <button key=${p.id} class="card" style="text-align:left;position:relative" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
+          <div class="p-grid">
+            ${pageItems.map((p) => {
+              const ci = categories.findIndex((c) => c.id === p.category_id);
+              const inCart = cart.filter((r) => r.product_id === p.id && !r.linked_to).reduce((a, r) => a + (r.is_weighed ? 1 : r.qty), 0);
+              const empty = (p.stock_qty ?? 0) <= 0;
+              return html`
+              <button key=${p.id} class="card ${inCart ? 'card--sel' : ''}" style="text-align:left" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
+                ${ci >= 0 ? html`<span class="chip chip--${CHIP_COLORS[ci % CHIP_COLORS.length]}" style="position:absolute;top:8px;left:8px;z-index:1;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${categories[ci].nama}</span>` : null}
+                ${inCart ? html`<span class="qty-badge">${inCart}</span>` : null}
                 <div class="photo">${p.photo_key ? html`<img src=${p.photo_key} />` : (p.nama || '?').trim().slice(0, 1).toUpperCase()}</div>
-                <div style="font-weight:700;margin-top:6px">${p.nama}</div>
-                ${(p.stock_qty ?? 0) <= 0 ? html`<span style="position:absolute;top:4px;right:4px;background:var(--danger-text);color:#fff;font-size:0.7em;font-weight:700;padding:2px 6px;border-radius:6px">Stok habis</span>` : null}
-              </button>
-            `)}
+                <div class="p-name">${p.nama}</div>
+                <div class="p-price">Rp${(defaultUnitOf(unitsByProduct[p.id] || [])?.price ?? 0).toLocaleString('id-ID')}</div>
+                <div class=${empty ? 'p-stock p-stock--out' : 'p-stock'}>${empty ? 'Stok habis' : `Stok ${p.stock_qty}`}</div>
+              </button>`;
+            })}
           </div>
           ${favorites.length > PAGE_SIZE ? html`
             <div style="display:flex;justify-content:center;gap:12px;margin-top:10px">
@@ -1830,10 +1839,10 @@ function CashierScreen({ member, onBack, initialPay = false }) {
             `)}
             ${cart.length === 0 ? html`<p style="color:var(--muted)">Keranjang kosong.</p>` : null}
           </div>
-          <div style=${oneHand ? { position: 'fixed', left: 0, right: 0, bottom: 0, background: 'var(--surface)', borderTop: '2px solid var(--line)', padding: '10px 16px', zIndex: 10 } : {}}>
+          <div class="kasir-total" style=${oneHand ? { position: 'fixed', left: 0, right: 0, bottom: 0, margin: 0, background: 'var(--surface)', borderTop: '2px solid var(--line)', padding: '10px 16px', zIndex: 10 } : {}}>
             <div style="display:flex;gap:6px;align-items:stretch">
               <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none" onClick=${speakTotal}>
-                TOTAL Rp${grandTotal.toLocaleString('id-ID')}
+                ${cart.length} barang · <span class="rp">Rp</span>${grandTotal.toLocaleString('id-ID')}
               </button>
               <button class="primary" style="flex:1;font-size:1.1em" disabled=${cart.length === 0 || saving} onClick=${bayar}>BAYAR [F9]</button>
             </div>

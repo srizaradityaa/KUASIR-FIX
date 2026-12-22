@@ -3,8 +3,11 @@
    putih bertepi biru tipis, panel/nav terisi biru pastel, teks uang berwarna navy tegas.
    Menggantikan arah "Kontras tegas" lama secara MENYELURUH; ukuran target sentuh/skala
    huruf tetap sama (syarat aksesibilitas lansia, bukan soal warna).
-   Font Archivo self-host BELUM dikerjakan -- perlu unduh woff2, tak bisa diakses dari sandbox
-   build ini (hanya registry paket diizinkan). Fallback system-ui dipakai sementara. */
+   Font Archivo self-host: public/fonts/*.woff2 (latin 600-900, lisensi SIL OFL), diprecache SW (§2.2). */
+@font-face { font-family: Archivo; font-weight: 600; font-style: normal; font-display: swap; src: url('/fonts/archivo-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: Archivo; font-weight: 700; font-style: normal; font-display: swap; src: url('/fonts/archivo-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: Archivo; font-weight: 800; font-style: normal; font-display: swap; src: url('/fonts/archivo-latin-800-normal.woff2') format('woff2'); }
+@font-face { font-family: Archivo; font-weight: 900; font-style: normal; font-display: swap; src: url('/fonts/archivo-latin-900-normal.woff2') format('woff2'); }
 :root {
   --bg: #eef0f3;          /* kanvas halaman: abu netral lembut */
   --surface: #ffffff;     /* kartu produk, item aktif di nav, tombol bawaan */
@@ -190,3 +193,24 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 .adm-login { max-width: 400px; margin: 12vh auto 0; padding: 0 16px; }
 .adm-login .adm-card { padding: 24px; }
 @media (max-width: 480px) { .adm-brand { font-size: 1em; } .adm-top button { padding: 0 10px; min-height: 40px; } .adm-logo { width: 32px; height: 32px; } .adm-stats { gap: 8px; } .adm-stat { padding: 10px; } .adm-stat b { font-size: 1.5em; } }
+
+/* Kartu barang kasir (UI-UX §2.1b): nama, harga `money`, stok muted; terpilih = tint + garis aksen 2px. */
+.card--sel { background: #E6F0FA; }
+:root[data-theme="dark"] .card--sel { background: #2A3550; }
+.card .p-name { font-weight: 700; font-size: calc(1.1em * var(--font-scale)); margin-top: 8px; line-height: 1.25; }
+.card .p-price { font-weight: 800; font-size: calc(1.2em * var(--font-scale)); color: var(--money); margin-top: 2px; }
+.card .p-stock { color: var(--muted); font-size: 0.85em; margin-top: 2px; }
+.card .p-stock--out { color: var(--danger-text); font-weight: 700; }
+
+/* Bar total kasir (§2.1c/§4.5): di HP menempel di bawah, "Rp" amber, angka besar. */
+@media (max-width: 760px) {
+  .kasir-total { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface-tint); padding: 10px 16px; border-top: var(--edge) solid var(--line); }
+  .kasir-grid { padding-bottom: 96px !important; }
+}
+.kasir-total .rp { color: #7A4B00; font-weight: 900; }
+:root[data-theme="dark"] .kasir-total .rp { color: #FFC94D; }
+
+/* Grid barang: 2 kolom di HP (§4.5), makin banyak kolom di tablet (§4.2); total tak pecah baris. */
+.p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 10px; }
+@media (max-width: 400px) { .p-grid { grid-template-columns: repeat(2, 1fr); } }
+.kasir-total button { min-width: 0; padding-inline: 10px; }
