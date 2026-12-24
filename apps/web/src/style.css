@@ -214,3 +214,49 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 .p-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 10px; }
 @media (max-width: 400px) { .p-grid { grid-template-columns: repeat(2, 1fr); } }
 .kasir-total button { min-width: 0; padding-inline: 10px; }
+
+/* Menu samping kasir (§2.1d): rel ±90px surface-tint di tablet (kolom grid, di bawah bar LATIHAN); di HP jadi laci lewat tombol Menu. */
+.side-rail { background: var(--surface-tint); display: flex; flex-direction: column; gap: 8px; padding: 12px 6px; overflow-y: auto; }
+.side-rail button { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px; min-height: 72px; padding: 6px 2px; font-size: 0.8em; font-weight: 800; border: var(--edge) solid transparent; background: transparent; box-shadow: none; color: var(--ink); }
+.side-rail button span { font-size: 1.6em; }
+.side-rail button.active { background: var(--surface); border-color: var(--accent); }
+.side-scrim, .side-menu-btn { display: none; }
+@media (min-width: 761px) {
+  .has-rail { display: grid; grid-template-columns: 90px minmax(0, 1fr); }
+  .has-rail > :not(.side-rail) { grid-column: 2; }
+  .has-rail > .side-rail { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 0; height: 100vh; z-index: 40; }
+}
+@media (max-width: 760px) {
+  .side-menu-btn { display: inline-flex; }
+  .side-rail { position: fixed; top: 0; bottom: 0; left: 0; width: 170px; z-index: 71; transform: translateX(-100%); transition: transform .15s; }
+  .side-rail.open { transform: none; box-shadow: var(--shadow-sm); }
+  .side-rail button { flex-direction: row; gap: 10px; font-size: 1em; justify-content: flex-start; padding-inline: 12px; }
+  .side-scrim { display: block; position: fixed; inset: 0; background: rgba(26,34,48,.35); z-index: 70; }
+}
+@media (prefers-reduced-motion: reduce) { .side-rail { transition: none; } }
+
+/* Layar Bayar (§4.3): atas = Kembali + TOTAL; kiri = uang diterima + papan angka; kanan = KEMBALIAN kuning + SELESAI. */
+.pay { position: fixed; inset: 0; z-index: 80; background: var(--bg); overflow: auto; padding: 12px 16px 24px; }
+.pay-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pay-total { font-size: calc(2em * var(--font-scale)); font-weight: 900; color: var(--money); }
+.pay .rp, .kasir-total .rp { color: #7A4B00; }
+.pay-cols { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 8px; }
+@media (min-width: 761px) { .pay-cols { grid-template-columns: 1.1fr 1fr; } }
+.pay-label { font-weight: 800; color: var(--muted); }
+.pay-input { background: var(--surface); border: var(--edge) solid var(--accent); border-radius: var(--radius); padding: 10px 14px; font-size: calc(2em * var(--font-scale)); font-weight: 900; color: var(--money); text-align: right; margin: 4px 0 8px; }
+.pay-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pay-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pay-pad button { min-height: 72px; font-size: calc(1.6em * var(--font-scale)); font-weight: 900; }
+.pay-change { background: var(--warn); color: var(--ink); border-radius: var(--radius); padding: 14px; text-align: center; }
+.pay-change .pay-label { color: var(--ink); }
+.pay-change-n { font-size: calc(3em * var(--font-scale)); font-weight: 900; line-height: 1.1; }
+.pay-actions { display: grid; gap: 10px; margin-top: 12px; }
+.pay-actions button { min-height: 72px; font-size: calc(1.5em * var(--font-scale)); font-weight: 900; text-transform: uppercase; }
+.pay .card { margin: 10px 0; }
+.pay label { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.pay input[type="radio"], .pay input[type="checkbox"] { width: 24px; height: 24px; flex: none; }
+
+/* Layar tanpa bungkus sendiri (<main>): gutter 16px + lebar baca maksimum, sesuai §6. */
+main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+main > h2 { margin-top: 12px; }
+main > button { margin: 0 6px 8px 0; }

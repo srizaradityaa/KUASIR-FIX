@@ -378,4 +378,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - **Bar total** tersemat di bawah layar HP: "N barang · Rp… [BAYAR]", "Rp" amber (§2.1c, §4.5). Tablet: kolom keranjang kanan, grid kartu multi-kolom (§4.2).
 - **Bar LATIHAN** oranye gelap + teks putih → `warn` pastel + teks `ink` (§2.1d.6, tanpa fill gelap).
 - **Sengaja berbeda dari dokumen**: `--muted` tetap `#4b5563` (dokumen `#6B7280` hanya ±4.2:1 di atas kanvas `#EEF0F3`, di bawah AA 4.5:1 untuk lansia); skala huruf 1/1.1/1.35 (Temuan #55, NFR-AKS-01).
-- **Belum dikerjakan**: menu samping ±90px di tablet (Kasir/Produk/Kasbon/Riwayat/Laporan) dan tombol Menu di HP (§2.1d, §4.2); layar lain (Bayar §4.3, receh §4.4, tutup laci §4.6, Hari ini §4.7, dll) belum diperiksa satu per satu terhadap wireframe.
+- **Menu samping** (§2.1d/§4.2): rel ±90px surface-tint di tablet (Kasir/Produk/Kasbon/Riwayat/Laporan, sesuai izin), tombol ☰ Menu + laci di HP. Keranjang aman (draf tersimpan di perangkat).
+- **Layar Bayar** (§4.3): tata letak baru — Kembali + TOTAL di atas, kiri uang diterima + uang cepat + papan angka 3×4 (000, 0, ⌫), kanan KEMBALIAN kuning raksasa + opsi receh + SELESAI dan SELESAI + CETAK STRUK (cetak BLE; gagal → pesan + tombol cetak lain). Diuji: simpan penjualan lewat papan angka di HP dan tablet.
+- **Avatar anggota** navy/hitam/merah-jenuh → pastel palet chip (§2.1d.6). **`<main>`** tanpa padding (Kasbon, Anggota, dll) → gutter 16px global. **Bar LATIHAN** dipadatkan di HP.
+- **Tidak diubah (sesuai spesifikasi)**: hitung uang per pecahan saat tutup laci tetap opsi `count_denominations` (FR-LAC AC1 "bila diaktifkan"), bukan default seperti sketsa §4.6.
+- **Belum dikerjakan**: tab "Gabungan" di Bayar (§4.3); Hari ini (§4.7) belum punya kartu UNTUNG/KASBON dan daftar "PERLU DICEK"; keranjang layar penuh HP (`/kasir/keranjang`, diarahkan ke Kasir); layar lain tidak dibandingkan satu per satu.

@@ -70,7 +70,8 @@ const html = htm.bind(h);
 function initials(nama) {
   return (nama || '?').trim().slice(0, 1).toUpperCase();
 }
-const AVATAR_COLORS = ['#0A1F5C', '#16C75A', '#E5372B', '#FFD21F', '#6B7280'];
+// UI-UX §2.1d.6: tanpa kotak navy/hitam; pastel dari palet chip, teks gelap sepasang.
+const AVATAR_COLORS = [['#f6d37a', '#7a4b00'], ['#a9dde0', '#0b4a57'], ['#f6cfd6', '#7a1f33'], ['#d9cdef', '#3e2466'], ['#c7ead2', '#1f5c33'], ['#cfe3f7', '#163a64']];
 function avatarColor(id) {
   let sum = 0;
   for (const c of id) sum += c.charCodeAt(0);
@@ -81,7 +82,7 @@ function Avatar({ member, size = 96 }) {
   return html`
     <div style=${{
       width: `${size}px`, height: `${size}px`, borderRadius: '14px', border: '3px solid var(--line)',
-      background: avatarColor(member.id), color: '#fff', display: 'flex', alignItems: 'center',
+      background: avatarColor(member.id)[0], color: avatarColor(member.id)[1], display: 'flex', alignItems: 'center',
       justifyContent: 'center', fontSize: `${Math.round(size * 0.4)}px`, fontWeight: 900,
     }}>${initials(member.nama)}</div>
   `;
@@ -1310,8 +1311,8 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   const sug = suggestCash(total);
   const nonCashAmt = shop - kasbonAmt - saldoUse;
   const doneNonCash = () => onDone({ method, reference: ref, kasbon: kasbonAmt, saldoUse, kasbonPay: 0, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: overLimit ? () => requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas') : null });
-  const methodBar = html`<div style="display:flex;gap:6px;margin:8px 0">${[['tunai', 'Tunai'], ['qris', 'QRIS'], ['transfer', 'Transfer']].map(([k, l]) => html`<button key=${k} class=${method === k ? 'primary' : ''} onClick=${() => setMethod(k)}>${l}</button>`)}</div>`;
-  if (method !== 'tunai') return html`<div style="position:fixed;inset:0;background:var(--surface);z-index:30;overflow:auto;padding:16px;text-align:center">
+  const methodBar = html`<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap">${[['tunai', 'Tunai'], ['qris', 'QRIS'], ['transfer', 'Transfer']].map(([k, l]) => html`<button key=${k} class="filter-pill ${method === k ? 'active' : ''}" onClick=${() => setMethod(k)}>${l}</button>`)}</div>`;
+  if (method !== 'tunai') return html`<div class="pay" style="text-align:center">
     <h2>Bayar ${method === 'qris' ? 'QRIS' : 'transfer'}</h2>${methodBar}
     <div style="font-size:3em;font-weight:900;color:var(--money)">${rp(nonCashAmt)}</div>
     ${method === 'qris' ? (qr ? html`<img src=${qr} alt="QR toko" style="max-width:90%;max-height:50vh" />` : html`<p>QR toko belum ada di perangkat ini.</p>`) : null}
@@ -1321,16 +1322,29 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
     <div style="display:flex;gap:8px;margin-top:12px"><button onClick=${onCancel}>Batal</button>
       <button class="primary" style="flex:1;font-size:1.2em" disabled=${saving || nonCashAmt < 0} onClick=${doneNonCash}>Sudah diterima</button></div></div>`;
   const shortfall = swap && receh > 0 && swap.price > receh ? swap.price - receh : 0;
-  return html`<div style="position:fixed;inset:0;background:var(--surface);z-index:30;overflow:auto;padding:16px">
-    <h2>Bayar tunai</h2>
-    <div style="font-size:1.6em;font-weight:900;color:var(--money)">Total ${rp(shop)}${total !== shop ? html` <small>· tunai diterima ${rp(total)}</small>` : null}</div>
+  const digit = (d) => pick(Number(`${received ?? ''}${d}`) || (d === '0' || d === '000' ? 0 : null));
+  const back = () => { const t = String(received ?? '').slice(0, -1); pick(t === '' ? null : Number(t)); };
+  const finish = (print) => onDone({ print, received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: (overLimit || needSmallApproval) ? async () => { if (overLimit) { const a = await requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas'); if (!a) return null; } if (needSmallApproval) return requestApproval(member, 'small_discount', 'Potongan kecil'); return member.id; } : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null });
+  return html`<div class="pay">
+    <div class="pay-top"><button onClick=${onCancel}>◀ Kembali</button><div class="pay-total">TOTAL <span class="rp">Rp</span>${shop.toLocaleString('id-ID')}${total !== shop ? html` <small>· tunai ${rp(total)}</small>` : null}</div></div>
     ${methodBar}
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
-      <button class="primary" onClick=${() => pick(total)}>Uang Pas</button>
-      ${QUICK_CASH.map((v) => html`<button key=${v} onClick=${() => pick(v)}>${rp(v)}</button>`)}
-      ${sug ? html`<button class="outline-accent" onClick=${() => pick(sug)}>${rp(sug)}</button>` : null}
-    </div>
-    <label>Pelanggan (opsional) <select value=${cust?.id ?? ''} onChange=${(e) => pickCust(e.target.value)}><option value="">— tanpa pelanggan —</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
+    <div class="pay-cols">
+      <div>
+        <div class="pay-label">Uang diterima</div>
+        <div class="pay-input">${received == null ? 'Rp0' : rp(received)}</div>
+        <div class="pay-quick">
+          <button class="primary" onClick=${() => pick(total)}>Uang Pas</button>
+          ${QUICK_CASH.map((v) => html`<button key=${v} onClick=${() => pick(v)}>${rp(v)}</button>`)}
+          ${sug ? html`<button class="outline-accent" onClick=${() => pick(sug)}>${rp(sug)}</button>` : null}
+        </div>
+        <div class="pay-pad">
+          ${['7', '8', '9', '4', '5', '6', '1', '2', '3', '000', '0'].map((d) => html`<button key=${d} onClick=${() => digit(d)}>${d}</button>`)}
+          <button aria-label="Hapus angka" onClick=${back}>⌫</button>
+        </div>
+      </div>
+      <div>
+        <div class="pay-change"><div class="pay-label">KEMBALIAN</div><div class="pay-change-n">${res ? rp(res.change_given) : kurang ? html`<small>kurang ${rp(total - received)}</small>` : 'Rp0'}</div>${res && res.total !== total ? html`<small>(total nota ${rp(res.total)})</small>` : null}</div>
+        <label>Pelanggan (opsional) <select value=${cust?.id ?? ''} onChange=${(e) => pickCust(e.target.value)}><option value="">— tanpa pelanggan —</option>${custs.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
     ${cust ? html`<div class="card">
       <small>Kasbon ${rp(cust.kasbon_balance)} · Saldo ${rp(cust.saldo_balance)}</small>
       ${(cust.saldo_balance ?? 0) > 0 ? html`<label><input type="checkbox" checked=${useSaldo} onChange=${(e) => setUseSaldo(e.target.checked)} /> Pakai saldo ${rp(Math.min(cust.saldo_balance, shop - kasbonAmt))}</label>` : null}
@@ -1339,7 +1353,6 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
       ${overLimit ? html`<p style="color:var(--danger-text);font-weight:700">Melewati batas kasbon ${rp(limit)}. Perlu persetujuan PIN.</p>` : null}
       ${(cust.kasbon_balance ?? 0) > 0 ? html`<label>Sekalian bayar kasbon lama (Rp) <input type="number" inputmode="numeric" value=${kasbonPay || ''} onInput=${(e) => setKasbonPay(Math.max(0, Math.min(cust.kasbon_balance, Number(e.target.value) || 0)))} /></label>` : null}
     </div>` : null}
-    <label>Uang diterima <input type="number" inputmode="numeric" value=${received ?? ''} onInput=${(e) => pick(e.target.value === '' ? null : Number(e.target.value))} /></label>
     ${kurang ? html`<p style="color:var(--danger-text);font-weight:700">Uang kurang ${rp(total - received)}</p>` : null}
     ${kurang && gap <= smallMax ? html`<button onClick=${() => setMode('potong')}>Potong ${rp(gap)}</button>` : null}
     ${mode === 'potong' && received != null ? html`<p>Kekurangan ${rp(gap)} diikhlaskan (potongan kecil). <button onClick=${() => setMode('pas')}>Batal potong</button></p>` : null}
@@ -1354,16 +1367,32 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
       </div>` : null}
       ${shortfall ? html`<p style="color:var(--danger-text)">Kurang ${rp(shortfall)}</p>` : null}
     </div>` : null}
-    ${res ? html`<p style="font-size:1.4em;font-weight:900">Kembalian ${rp(res.change_given)}${res.total !== total ? html` <small>(total nota ${rp(res.total)})</small>` : null}</p>` : null}
     ${err && !kurang && received != null ? html`<p style="color:var(--danger-text)">${err}</p>` : null}
-    <div style="display:flex;gap:8px;margin-top:12px">
-      <button onClick=${onCancel}>Batal</button>
-      <button class="primary" style="flex:1;font-size:1.2em" disabled=${!res || saving || (received == null)} onClick=${() => onDone({ received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: (overLimit || needSmallApproval) ? async () => { if (overLimit) { const a = await requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas'); if (!a) return null; } if (needSmallApproval) return requestApproval(member, 'small_discount', 'Potongan kecil'); return member.id; } : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null })}>SELESAI</button>
+        <div class="pay-actions">
+          <button class="primary" disabled=${!res || saving || received == null} onClick=${() => finish(false)}>SELESAI</button>
+          <button class="primary" disabled=${!res || saving || received == null} onClick=${() => finish(true)}>SELESAI + CETAK STRUK</button>
+        </div>
+      </div>
     </div>
   </div>`;
 }
 
-function CashierScreen({ member, onBack, initialPay = false }) {
+/** Menu samping kasir (UI-UX §2.1d/§4.2): rel ±90px di tablet, tombol Menu + laci di HP. Keranjang aman: draf tersimpan di perangkat. */
+function SideMenu({ member, onNav, open, onClose }) {
+  const items = [
+    ['kasir', '🧾', 'Kasir', true], ['produk', '📦', 'Produk', hasPerm(member, 'manage_products')],
+    ['kasbon', '📒', 'Kasbon', hasPerm(member, 'sell')], ['riwayat', '🕘', 'Riwayat', hasPerm(member, 'sell') || hasPerm(member, 'see_own_recap')],
+    ['laporan', '📊', 'Laporan', hasPerm(member, 'see_reports_export') || hasPerm(member, 'see_own_recap')],
+  ].filter((i) => i[3]);
+  return html`
+    ${open ? html`<div class="side-scrim" onClick=${onClose}></div>` : null}
+    <nav class="side-rail ${open ? 'open' : ''}" aria-label="Menu">
+      ${items.map(([k, ico, label]) => html`<button key=${k} class=${k === 'kasir' ? 'active' : ''} onClick=${() => { onClose(); if (k !== 'kasir') onNav(k); }}><span aria-hidden="true">${ico}</span>${label}</button>`)}
+    </nav>`;
+}
+
+function CashierScreen({ member, onBack, onNav, initialPay = false }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [unitsByProduct, setUnitsByProduct] = useState({});
@@ -1622,9 +1651,9 @@ function CashierScreen({ member, onBack, initialPay = false }) {
       setSavedMsg(`Pesanan ${receipt_no} tersimpan, DP Rp${dp.toLocaleString('id-ID')}`); setTimeout(() => setSavedMsg(null), 6000);
     } catch (e) { alert(e.message.replace('VALIDATION_FAILED: ', '')); } finally { setSaving(false); }
   };
-  const cetak = async (how) => {
+  const cetak = async (how, sale = lastSale) => {
     try {
-      const { lines, phone } = await receiptFor(lastSale.id, member);
+      const { lines, phone } = await receiptFor(sale.id, member);
       if (how === 'ble') await printBle(lines);
       else if (how === 'browser') printBrowser(lines);
       else window.open(receiptWaLink(phone, lines), '_blank');
@@ -1681,6 +1710,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
       if (soundOn) speak(ucapkanKembalian(change_given));
       setCart([]); setBuyerName(''); setCartNote(''); setCartDiscount(0);
       setLastSale({ id: saleIdOut, receipt_no }); setPrintMsg(null);
+      if (pay?.print) cetak('ble', { id: saleIdOut }); // SELESAI + CETAK STRUK (§4.3); gagal -> pesan + tombol cetak lain tetap ada
       setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
       setTimeout(() => setSavedMsg(null), 6000);
     } catch (e) { alert(e.message); } finally { setSaving(false); }
@@ -1717,9 +1747,13 @@ function CashierScreen({ member, onBack, initialPay = false }) {
   const grandTotal = subtotals.reduce((a, b) => a + b, 0) - totalAlloc.reduce((a, b) => a + b, 0);
 
   return html`
-    <div>
+    <div class="has-rail">
+      <${SideMenu} member=${member} onNav=${onNav} open=${menuOpen} onClose=${() => setMenuOpen(false)} />
       <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint)">
-        <button onClick=${onBack} style="border:none;background:transparent">← Kembali</button>
+        <span style="display:flex;gap:8px;align-items:center">
+          <button onClick=${onBack} style="border:none;background:transparent">← Kembali</button>
+          <button class="outline-accent side-menu-btn" onClick=${() => setMenuOpen(true)}>☰ Menu</button>
+        </span>
         <h2 style="margin:0">Kasir</h2>
         <span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
           ${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}
@@ -2185,7 +2219,7 @@ function App() {
   }
 
   if (showCashier) {
-    return html`<${CashierScreen} member=${active} initialPay=${payDeep.current} onBack=${() => { payDeep.current = false; setShowCashier(false); }} />`;
+    return html`<${CashierScreen} member=${active} initialPay=${payDeep.current} onNav=${(k) => { payDeep.current = false; setShowCashier(false); ({ produk: () => setShowProducts(true), kasbon: () => setShowKasbon(true), riwayat: () => setShowStok('riwayat'), laporan: () => setShowStok('hariini') })[k]?.(); }} onBack=${() => { payDeep.current = false; setShowCashier(false); }} />`;
   }
 
   if (showPrinter) {

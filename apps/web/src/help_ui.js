@@ -29,9 +29,9 @@ export function HelpScreen({ onBack }) {
 export function LatihanBar() {
   const [list, setList] = useState([]);
   useEffect(() => { const f = () => challenges().then(setList); f(); const t = setInterval(f, 3000); return () => clearInterval(t); }, []);
-  return html`<div style="background:var(--warn);color:var(--ink);padding:6px 12px;font-weight:800;position:sticky;top:0;z-index:60">
+  return html`<div style="background:var(--warn);color:var(--ink);padding:4px 12px;font-weight:800;font-size:0.8em;line-height:1.3;position:sticky;top:0;z-index:60">
     LATIHAN — data tidak nyata · ${list.map((c) => `${c.done ? '✔' : '○'} ${c.label}`).join('  ')}
-    <button style="margin-left:8px" onClick=${() => confirm('Hapus semua data latihan dan kembali ke data toko?') && stopLatihan()}>Hapus & keluar</button></div>`;
+    <button style="margin-left:8px;min-height:36px;padding:2px 10px;font-size:1em" onClick=${() => confirm('Hapus semua data latihan dan kembali ke data toko?') && stopLatihan()}>Hapus & keluar</button></div>`;
 }
 
 const STEPS = [
