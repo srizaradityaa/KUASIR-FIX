@@ -31,7 +31,7 @@ Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return err("VALIDATION_FAILED", "POST only", 405);
   const authHeader = req.headers.get("Authorization") ?? "";
   const caller = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
-  const { data: userData, error: userErr } = await caller.auth.getUser();
+  const { data: userData, error: userErr } = await caller.auth.getUser(authHeader.replace(/^Bearer\s+/i, ""));
   if (userErr || !userData?.user) return err("UNAUTHENTICATED", "JWT tidak ada/kedaluwarsa", 401);
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);

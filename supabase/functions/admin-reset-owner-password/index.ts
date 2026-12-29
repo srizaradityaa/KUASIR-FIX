@@ -14,10 +14,10 @@ function errorResponse(code: string, message: string, status: number) {
 async function requirePlatformAdmin(req: Request, admin: ReturnType<typeof createClient>) {
   const authHeader = req.headers.get("Authorization") ?? "";
   const callerClient = createClient(SUPABASE_URL, ANON_KEY, { global: { headers: { Authorization: authHeader } } });
-  const { data: userData, error: userErr } = await callerClient.auth.getUser();
-  if (userErr || !userData?.user) return null;
+  const { data: userData, error: userErr } = await callerClient.auth.getUser(authHeader.replace(/^Bearer\s+/i, ""));
+  if (userErr || !userData?.user) return { reason: "sesi tidak valid: " + (userErr?.message ?? "tanpa user") };
   const { data: row } = await admin.from("platform_admins").select("user_id").eq("user_id", userData.user.id).maybeSingle();
-  if (!row) return null;
+  if (!row) return { reason: "bukan admin platform" };
   return userData.user.id;
 }
 
@@ -35,8 +35,9 @@ Deno.serve(cors(async (req: Request) => {
   if (req.method !== "POST") return errorResponse("VALIDATION_FAILED", "POST only", 405);
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
-  const callerId = await requirePlatformAdmin(req, admin);
-  if (!callerId) return errorResponse("OWNER_ONLY", "Hanya admin platform", 403);
+  const caller = await requirePlatformAdmin(req, admin);
+  if (typeof caller !== "string") return errorResponse("OWNER_ONLY", "Hanya admin platform (" + caller.reason + ")", 403);
+  const callerId = caller;
 
   let body: any;
   try { body = await req.json(); } catch { return errorResponse("VALIDATION_FAILED", "JSON tidak valid", 422); }

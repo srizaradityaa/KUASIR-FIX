@@ -30,7 +30,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: { code: "VALIDATION_FAILED", message: "POST only" } }, 405);
   const auth = req.headers.get("Authorization") ?? "";
   const userClient = createClient(SUPABASE_URL, ANON, { global: { headers: { Authorization: auth } } });
-  const { data: u } = await userClient.auth.getUser();
+  const { data: u } = await userClient.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
   const deviceId = u?.user?.app_metadata?.device_id;
   if (!deviceId) return json({ error: { code: "UNAUTHENTICATED", message: "perangkat tidak dikenal" } }, 401);
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
