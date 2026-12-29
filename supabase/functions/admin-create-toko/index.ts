@@ -68,14 +68,17 @@ Deno.serve(cors(async (req: Request) => {
     return errorResponse("VALIDATION_FAILED", dup ? "Login sudah terdaftar" : (authErr?.message ?? "gagal membuat akun pemilik"), 422);
   }
 
+  // Gagal setelah akun+toko dibuat -> bersihkan keduanya, jangan tinggalkan toko tanpa pemilik (Temuan #79).
+  const rollback = async () => { await admin.auth.admin.deleteUser(authUser.user.id); await admin.from("tokos").delete().eq("id", tokoId); };
+
   const { data: pinRow, error: pinErr } = await admin.rpc("admin_hash_pin", { pin: pemilik.pin });
-  if (pinErr) return errorResponse("VALIDATION_FAILED", pinErr.message, 422);
+  if (pinErr) { await rollback(); return errorResponse("VALIDATION_FAILED", pinErr.message, 422); }
 
   const { data: memberRow, error: memberErr } = await admin.from("members").insert({
     toko_id: tokoId, nama: pemilik.nama, role: "pemilik", auth_user_id: authUser.user.id,
     pin_hash: pinRow.hash, pin_salt: pinRow.salt, view_mode: "sederhana",
   }).select("id").single();
-  if (memberErr) return errorResponse("VALIDATION_FAILED", memberErr.message, 422);
+  if (memberErr) { await rollback(); return errorResponse("VALIDATION_FAILED", memberErr.message, 422); }
 
   const { data: drawerRow } = await admin.from("drawers").insert({
     toko_id: tokoId, type: "bersama", nama: "Laci Utama",

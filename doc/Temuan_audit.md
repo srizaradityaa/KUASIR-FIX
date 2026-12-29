@@ -407,3 +407,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Gejala: akun pemilik toko (email+password) bisa masuk ke /admin dan melihat kerangka konsol.
 - Fakta: semua RPC `admin_*` dan fungsi admin sudah menolak non-admin di server (cek `platform_admins`), jadi tidak ada data/aksi bocor; hanya UI-nya yang terbuka.
 - Perbaikan: setelah login, `admin_ui.js` mengecek baris sendiri di `platform_admins` (RLS: hanya baris sendiri terlihat); bukan admin → keluar otomatis + pesan "Akun ini bukan admin platform".
+
+## #79 — toko setengah jadi (tanpa pemilik) bila pembuatan gagal di tengah
+- Gejala: daftar toko menampilkan TOKO ZILLA, tapi `members` = 0 → login pemulihan pemilik ditolak 403 ("hanya pemilik yang bisa memulihkan perangkat").
+- Akar: `admin-create-toko` membuat toko + akun Auth dulu; bila hash PIN atau insert anggota gagal, fungsi berhenti tanpa membersihkan (percobaan pertama gagal oleh #77).
+- Perbaikan: `rollback()` (hapus akun Auth + toko) pada kegagalan hash PIN dan insert anggota. Deploy v5.
+- Sisa data uji TOKO ZILLA (tanpa anggota/perangkat) harus dibuat ulang.
