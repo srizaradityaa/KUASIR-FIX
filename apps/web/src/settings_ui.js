@@ -8,7 +8,7 @@ export function applyAppearance(st) {
   if (!st) return;
   const r = document.documentElement;
   r.dataset.theme = st.theme === 'gelap' ? 'dark' : 'light';
-  r.style.setProperty('--font-scale', { normal: 1, besar: 1.1, sangat_besar: 1.35 }[st.font_scale] ?? 1.1);
+  r.style.setProperty('--font-scale', { normal: 1, besar: 1.15, sangat_besar: 1.35 }[st.font_scale] ?? 1);
 }
 export const loadAppearance = async () => applyAppearance(await getMeta('toko_settings'));
 
