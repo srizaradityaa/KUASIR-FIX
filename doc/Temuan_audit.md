@@ -390,3 +390,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Rel navigasi global (Kasir/Produk/Kasbon/Riwayat/Laporan/Lainnya/Keluar): kolom 92px di tablet, baris atas di HP. Setelah PIN langsung ke Kasir bila berhak menjual dan bukan tautan dalam.
 - Kasir: cari → chip → grid kartu (tag, lencana jumlah, foto 88px, harga, stok) + panel Pesanan 330px dengan area TOTAL BAYAR. Tombol "N kotak" dan "Satu tangan" dihapus dari tampilan. Layar Bayar jadi dialog tengah dengan papan angka ringkas.
 - Belum: Bayar masih dialog terpisah (bukan isian di panel Pesanan seperti prototipe); bar total tidak menempel di dasar HP; skala huruf pengaturan tetap ada (1/1.15/1.35); layar lain hanya terkena token baru, belum ditata ulang satu per satu; mode Sederhana/Lengkap masih ada di kode.
+
+## #76 — service_role tanpa hak tabel (admin-create-toko 403 "bukan admin platform")
+- Gejala: /admin, "Buat toko" → `Hanya admin platform (bukan admin platform)`, padahal akun ada di `platform_admins`.
+- Akar: `0001_drop_v1_schema` membuat ulang schema `public` tanpa default privileges Supabase; `service_role` tidak punya SELECT/INSERT/UPDATE/DELETE di ±70 tabel. Query `platform_admins` oleh fungsi gagal diam-diam → dianggap bukan admin. Berdampak ke semua edge function berkunci service_role.
+- Perbaikan: migrasi `0097_service_role_grants` (grant tabel+sequence ke service_role, plus default privileges). Terverifikasi: 0 tabel tanpa hak SELECT untuk service_role, 0 tabel terbuka untuk anon.
+- Perbaikan pendamping: `auth.getUser(token)` eksplisit di 7 fungsi; fungsi admin menampilkan alasan 403.
+- Pelajaran: belum ada uji panggilan fungsi dengan JWT dan service key nyata → tambahkan ke UAT.
