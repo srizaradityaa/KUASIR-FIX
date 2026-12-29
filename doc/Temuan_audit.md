@@ -402,3 +402,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Akar: `pbkdf2_sha256` hanya EXECUTE untuk postgres (sengaja, #22). `hash_member_pin`, `verify_member_pin`, `admin_hash_pin` berjalan sebagai pemanggil (service_role) sehingga gagal.
 - Perbaikan: migrasi `0098_pin_hash_definer` → ketiganya SECURITY DEFINER (search_path tetap `public, extensions`; ACL EXECUTE tak berubah, pbkdf2 tetap privat).
 - Uji: sebagai `service_role` dalam transaksi yang di-rollback — hash PIN OK dan seluruh urutan insert admin-create-toko (tokos, settings, counters, members, drawers, price_lists, expense_categories, audit_log) lolos. Bagian auth.admin.createUser tidak diuji.
+
+## #78 — /admin menampilkan konsol untuk akun non-admin
+- Gejala: akun pemilik toko (email+password) bisa masuk ke /admin dan melihat kerangka konsol.
+- Fakta: semua RPC `admin_*` dan fungsi admin sudah menolak non-admin di server (cek `platform_admins`), jadi tidak ada data/aksi bocor; hanya UI-nya yang terbuka.
+- Perbaikan: setelah login, `admin_ui.js` mengecek baris sendiri di `platform_admins` (RLS: hanya baris sendiri terlihat); bukan admin → keluar otomatis + pesan "Akun ini bukan admin platform".

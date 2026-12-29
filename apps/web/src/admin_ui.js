@@ -90,7 +90,8 @@ export function AdminApp() {
   const [msg, setMsg] = useState(''); const [secret, setSecret] = useState(null);
   const load = () => rpc('admin_toko_list').then(setList).catch((e) => setMsg(pesan(e)));
   useEffect(() => { sb.auth.getSession().then(({ data }) => setSess(data.session)); const { data: l } = sb.auth.onAuthStateChange((_e, s) => setSess(s)); return () => l.subscription.unsubscribe(); }, []);
-  useEffect(() => { if (sess) load(); }, [sess?.user?.id]);
+  // Hanya akun di platform_admins yang boleh memakai konsol; akun pemilik toko dikeluarkan (RLS: tiap akun hanya melihat barisnya sendiri).
+  useEffect(() => { if (!sess) return; sb.from('platform_admins').select('user_id').maybeSingle().then(({ data }) => { if (data) load(); else { setMsg('Akun ini bukan admin platform. Pemilik toko masuk lewat aplikasi kasir, bukan di sini.'); sb.auth.signOut(); } }); }, [sess?.user?.id]);
   if (sess === undefined) return html`<p style="padding:16px">Memuat…</p>`;
   if (!sess) {
     const masuk = async (e) => { e.preventDefault(); const f = new FormData(e.target); setMsg(''); const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') }); if (error) setMsg(error.message); };
