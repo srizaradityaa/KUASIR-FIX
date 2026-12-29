@@ -1377,22 +1377,33 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   </div>`;
 }
 
-/** Menu samping kasir (UI-UX §2.1d/§4.2): rel ±90px di tablet, tombol Menu + laci di HP. Keranjang aman: draf tersimpan di perangkat. */
-function SideMenu({ member, onNav, open, onClose }) {
-  const items = [
-    ['kasir', '🧾', 'Kasir', true], ['produk', '📦', 'Produk', hasPerm(member, 'manage_products')],
-    ['kasbon', '📒', 'Kasbon', hasPerm(member, 'sell')], ['riwayat', '🕘', 'Riwayat', hasPerm(member, 'sell') || hasPerm(member, 'see_own_recap')],
-    ['laporan', '📊', 'Laporan', hasPerm(member, 'see_reports_export') || hasPerm(member, 'see_own_recap')],
+/** Rel navigasi global (UI-UX versi modern §3): kiri di tablet/desktop, baris atas di HP. State dipublikasi App lewat setShell. */
+let shellState = { on: false, member: null, current: '', go: () => {} };
+const shellSubs = new Set();
+const setShell = (p) => { shellState = { ...shellState, ...p }; shellSubs.forEach((f) => f(shellState)); };
+function Shell({ children }) {
+  const [st, set] = useState(shellState);
+  useEffect(() => { shellSubs.add(set); set(shellState); return () => shellSubs.delete(set); }, []);
+  const m = st.member;
+  const items = !st.on ? [] : [
+    ['kasir', '💳', 'Kasir', true], ['produk', '📦', 'Produk', hasPerm(m, 'manage_products')],
+    ['kasbon', '📝', 'Kasbon', hasPerm(m, 'sell')], ['riwayat', '🕘', 'Riwayat', hasPerm(m, 'sell') || hasPerm(m, 'see_own_recap')],
+    ['laporan', '📊', 'Laporan', hasPerm(m, 'see_reports_export') || hasPerm(m, 'see_own_recap')],
+    ['beranda', '⋯', 'Lainnya', true],
   ].filter((i) => i[3]);
-  return html`
-    ${open ? html`<div class="side-scrim" onClick=${onClose}></div>` : null}
-    <nav class="side-rail ${open ? 'open' : ''}" aria-label="Menu">
-      ${items.map(([k, ico, label]) => html`<button key=${k} class=${k === 'kasir' ? 'active' : ''} onClick=${() => { onClose(); if (k !== 'kasir') onNav(k); }}><span aria-hidden="true">${ico}</span>${label}</button>`)}
-    </nav>`;
+  // Pohon tetap sama saat rel muncul/hilang, supaya App tidak ter-mount ulang (state login hilang).
+  return html`<div class="shell">
+    ${st.on ? html`<nav class="side-rail" aria-label="Menu utama">
+      <img class="rail-logo" src="/logo.png" alt="Kuasir" />
+      ${items.map(([k, ico, label]) => html`<button key=${k} class=${k === st.current ? 'on' : ''} onClick=${() => st.go(k)}><span aria-hidden="true">${ico}</span>${label}</button>`)}
+      <div class="rail-spacer"></div>
+      <button onClick=${() => st.go('keluar')}><span aria-hidden="true">🚪</span>Keluar</button>
+    </nav>`: null}
+    <div class="shell-main">${children}</div>
+  </div>`;
 }
 
-function CashierScreen({ member, onBack, onNav, initialPay = false }) {
-  const [menuOpen, setMenuOpen] = useState(false);
+function CashierScreen({ member, onBack, initialPay = false }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [unitsByProduct, setUnitsByProduct] = useState({});
@@ -1747,21 +1758,11 @@ function CashierScreen({ member, onBack, onNav, initialPay = false }) {
   const grandTotal = subtotals.reduce((a, b) => a + b, 0) - totalAlloc.reduce((a, b) => a + b, 0);
 
   return html`
-    <div class="has-rail">
-      <${SideMenu} member=${member} onNav=${onNav} open=${menuOpen} onClose=${() => setMenuOpen(false)} />
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint)">
-        <span style="display:flex;gap:8px;align-items:center">
-          <button onClick=${onBack} style="border:none;background:transparent">← Kembali</button>
-          <button class="outline-accent side-menu-btn" onClick=${() => setMenuOpen(true)}>☰ Menu</button>
-        </span>
-        <h2 style="margin:0">Kasir</h2>
-        <span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-          ${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}
-          <button class="outline-accent" onClick=${toggleSound}>${soundOn ? '🔊' : '🔇'}</button>
-          <button class="outline-accent" onClick=${togglePageSize} title="Jumlah kotak favorit/halaman">${pageSize} kotak</button>
-          <button class="outline-accent" onClick=${() => setOneHand((v) => !v)}>${oneHand ? 'Mode biasa' : 'Satu tangan'}</button>
-          <button class="outline-accent" onClick=${toggleFullscreen}>⛶</button>
-        </span>
+    <div>
+      <div class="kasir-bar">
+        ${heldCarts.length > 0 ? html`<span>Tertahan (${heldCarts.length})</span>` : null}
+        <button class="outline-accent" onClick=${toggleSound} aria-label="Suara kasir">${soundOn ? '🔊' : '🔇'}</button>
+        <button class="outline-accent" onClick=${toggleFullscreen} aria-label="Layar penuh">⛶</button>
       </div>
       ${voiceMsg ? html`<div style="background:var(--warn);color:#0b0f1a;padding:6px 16px;font-size:0.85em">${voiceMsg}</div>` : null}
       ${savedMsg ? html`<div style="background:var(--go);color:#0b0f1a;padding:8px 16px;font-weight:700">${savedMsg}</div>` : null}
@@ -1772,11 +1773,11 @@ function CashierScreen({ member, onBack, onNav, initialPay = false }) {
         <button onClick=${() => cetak('wa')}>Kirim WhatsApp</button>
         <button class="link-danger" onClick=${() => setLastSale(null)}>Tutup</button>
         ${printMsg ? html`<span role="alert" style="color:var(--danger-text)">${printMsg}</span>` : null}</div>` : null}
-      <div class="kasir-grid" style="gap:12px;padding:12px;max-width:1100px;margin:0 auto">
+      <div class="kasir-grid">
         <div>
           <input ref=${searchRef} placeholder="Scan barcode atau ketik nama/kode (>= 2 huruf)… [F2]" value=${query}
             onInput=${(e) => setQuery(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') onScanOrSearch(); }}
-            style="width:100%;font-size:18px" />
+            style="width:100%" />
           ${results.length > 0 ? html`
             <div style="border:1px solid var(--line);border-radius:10px;margin-top:4px">
               ${results.map((p) => html`
@@ -1785,10 +1786,11 @@ function CashierScreen({ member, onBack, onNav, initialPay = false }) {
               `)}
             </div>` : null}
 
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
             <button class="filter-pill ${filter === 'all' ? 'active' : ''}" onClick=${() => { setFilter('all'); setPage(0); }}>Semua</button>
             ${categories.map((c) => html`<button key=${c.id} class="filter-pill ${filter === c.id ? 'active' : ''}" onClick=${() => { setFilter(c.id); setPage(0); }}>${c.nama}</button>`)}
           </div>
+          <div class="hint">Ketuk kartu barang untuk menambahkannya ke pesanan</div>
           <div class="p-grid">
             ${pageItems.map((p) => {
               const ci = categories.findIndex((c) => c.id === p.category_id);
@@ -1796,12 +1798,12 @@ function CashierScreen({ member, onBack, onNav, initialPay = false }) {
               const empty = (p.stock_qty ?? 0) <= 0;
               return html`
               <button key=${p.id} class="card ${inCart ? 'card--sel' : ''}" style="text-align:left" onClick=${() => addToCart(p, defaultUnitOf(unitsByProduct[p.id] || []))}>
-                ${ci >= 0 ? html`<span class="chip chip--${CHIP_COLORS[ci % CHIP_COLORS.length]}" style="position:absolute;top:8px;left:8px;z-index:1;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${categories[ci].nama}</span>` : null}
+                ${ci >= 0 ? html`<span class="chip chip--${CHIP_COLORS[ci % CHIP_COLORS.length]} tag">${categories[ci].nama}</span>` : null}
                 ${inCart ? html`<span class="qty-badge">${inCart}</span>` : null}
                 <div class="photo">${p.photo_key ? html`<img src=${p.photo_key} />` : (p.nama || '?').trim().slice(0, 1).toUpperCase()}</div>
                 <div class="p-name">${p.nama}</div>
                 <div class="p-price">Rp${(defaultUnitOf(unitsByProduct[p.id] || [])?.price ?? 0).toLocaleString('id-ID')}</div>
-                <div class=${empty ? 'p-stock p-stock--out' : 'p-stock'}>${empty ? 'Stok habis' : `Stok ${p.stock_qty}`}</div>
+                <div class=${empty || p.stock_qty <= 3 ? 'p-stock p-stock--out' : 'p-stock'}>${empty ? 'Habis' : `Stok ${p.stock_qty}`}</div>
               </button>`;
             })}
           </div>
@@ -1821,8 +1823,8 @@ function CashierScreen({ member, onBack, onNav, initialPay = false }) {
             </div>` : null}
         </div>
 
-        <div style="border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;max-height:80vh">
-          <div style="display:flex;justify-content:space-between"><h3 style="margin:0">Keranjang</h3>
+        <div class="cart-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Pesanan</h3>
             <span>
               <button onClick=${() => setShowCartMenu((v) => !v)}>⋯</button>
             </span>
@@ -1873,13 +1875,11 @@ function CashierScreen({ member, onBack, onNav, initialPay = false }) {
             `)}
             ${cart.length === 0 ? html`<p style="color:var(--muted)">Keranjang kosong.</p>` : null}
           </div>
-          <div class="kasir-total" style=${oneHand ? { position: 'fixed', left: 0, right: 0, bottom: 0, margin: 0, background: 'var(--surface)', borderTop: '2px solid var(--line)', padding: '10px 16px', zIndex: 10 } : {}}>
-            <div style="display:flex;gap:6px;align-items:stretch">
-              <button class="chip chip--sky" style="flex:1;text-align:center;padding:12px;font-size:1.1em;font-weight:900;color:var(--money);border:none" onClick=${speakTotal}>
-                ${cart.length} barang · <span class="rp">Rp</span>${grandTotal.toLocaleString('id-ID')}
-              </button>
-              <button class="primary" style="flex:1;font-size:1.1em" disabled=${cart.length === 0 || saving} onClick=${bayar}>BAYAR [F9]</button>
-            </div>
+          <div class="kasir-total">
+            <div class="tot-row"><span>${cart.length} barang</span><span class="tot-lbl">TOTAL BAYAR</span></div>
+            <div class="tot-num" role="button" tabindex="0" title="Ketuk: ucapkan total" onClick=${speakTotal}>Rp${grandTotal.toLocaleString('id-ID')}</div>
+            <button class="primary block" disabled=${cart.length === 0 || saving} onClick=${bayar}>Bayar [F9]</button>
+            <button class="link-danger block" disabled=${cart.length === 0} onClick=${cancelAll}>Kosongkan pesanan</button>
           </div>
         </div>
       </div>
@@ -2176,6 +2176,28 @@ function App() {
     return () => { stopped = true; clearInterval(t); };
   }, []);
 
+  // FR-LAC-01 AC2: laci belum terbuka -> layar "Buka laci" dulu.
+  const openCashier = async () => {
+    if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
+    const st = await drawerState(active);
+    if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
+  };
+  const closeAll = () => { payDeep.current = false; [setShowDevices, setShowMembers, setShowProducts, setShowCashier, setShowPrinter, setShowQris, setShowKasbon, setShowCustomers, setShowNotif, setShowReview].forEach((f) => f(false)); setShowLaci(null); setShowStok(null); setNotice(null); };
+  // Rel navigasi global (Shell): tujuan -> layar; "Lainnya" = beranda; "Keluar" = ganti orang.
+  const goNav = async (k) => {
+    closeAll();
+    if (k === 'keluar') { await gantiOrang(); setActive(null); return; }
+    if (k === 'kasir') return openCashier();
+    ({ produk: () => setShowProducts(true), kasbon: () => setShowKasbon(true), riwayat: () => setShowStok('riwayat'), laporan: () => setShowStok('hariini') })[k]?.();
+  };
+  const navCurrent = showCashier ? 'kasir' : showProducts ? 'produk' : showKasbon ? 'kasbon' : showStok === 'riwayat' ? 'riwayat' : showStok === 'hariini' || showStok === 'laporan' ? 'laporan'
+    : (showDevices || showMembers || showLaci || showPrinter || showQris || showCustomers || showNotif || showReview || showStok || notice) ? '' : 'beranda';
+  useEffect(() => {
+    setShell({ on: !!(ready && paired && active && !locked && !paket?.locked), member: active, current: navCurrent, go: goNav });
+  });
+  // Setelah masuk dengan PIN, langsung ke Kasir bila berhak menjual (landasan utama aplikasi).
+  useEffect(() => { if (ready && paired && active && !paket?.locked && hasPerm(active, 'sell') && location.pathname === '/') openCashier(); }, [active?.id, ready, paired]); // tautan dalam (/produk dst.) tidak dibelokkan
+
   if (!ready) return html`<div style="padding:24px">Memuat…</div>`;
 
   if (!paired) {
@@ -2219,7 +2241,7 @@ function App() {
   }
 
   if (showCashier) {
-    return html`<${CashierScreen} member=${active} initialPay=${payDeep.current} onNav=${(k) => { payDeep.current = false; setShowCashier(false); ({ produk: () => setShowProducts(true), kasbon: () => setShowKasbon(true), riwayat: () => setShowStok('riwayat'), laporan: () => setShowStok('hariini') })[k]?.(); }} onBack=${() => { payDeep.current = false; setShowCashier(false); }} />`;
+    return html`<${CashierScreen} member=${active} initialPay=${payDeep.current} onBack=${() => { payDeep.current = false; setShowCashier(false); }} />`;
   }
 
   if (showPrinter) {
@@ -2293,17 +2315,13 @@ function App() {
     restoreWarning=${restoreWarning} onDismissRestoreWarning=${async () => { await setMeta('restore_warning_at', null); setRestoreWarning(null); }}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
     onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
-    onOpenCashier=${async () => { // FR-LAC-01 AC2: laci belum terbuka -> layar "Buka laci" dulu
-      if (!(await getDeviceId())) { setShowCashier(true); return; } // mode latihan
-      const st = await drawerState(active);
-      if (st.drawer && st.session && !st.busyBy) setShowCashier(true); else setShowLaci('untuk-kasir');
-    }} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenStok=${setShowStok} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
+    onOpenCashier=${openCashier} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenStok=${setShowStok} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
     onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
 }
 
 function Root() {
   const paket = usePaket();
-  return html`${LATIHAN ? html`<${LatihanBar} />` : null}<${PlanBanner} paket=${paket} /><${App} />`;
+  return html`${LATIHAN ? html`<${LatihanBar} />` : null}<${PlanBanner} paket=${paket} /><${Shell}><${App} /></${Shell}>`;
 }
 // Konsol admin (FR-ADM-03) di /admin: sesi terpisah dari sesi perangkat.
 render(location.pathname === '/admin' && !LATIHAN ? html`<${AdminApp} />` : html`<${Root} />`, document.getElementById('app'));

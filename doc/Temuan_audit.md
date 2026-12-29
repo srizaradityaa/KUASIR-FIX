@@ -383,3 +383,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - **Avatar anggota** navy/hitam/merah-jenuh → pastel palet chip (§2.1d.6). **`<main>`** tanpa padding (Kasbon, Anggota, dll) → gutter 16px global. **Bar LATIHAN** dipadatkan di HP.
 - **Tidak diubah (sesuai spesifikasi)**: hitung uang per pecahan saat tutup laci tetap opsi `count_denominations` (FR-LAC AC1 "bila diaktifkan"), bukan default seperti sketsa §4.6.
 - **Belum dikerjakan**: tab "Gabungan" di Bayar (§4.3); Hari ini (§4.7) belum punya kartu UNTUNG/KASBON dan daftar "PERLU DICEK"; keranjang layar penuh HP (`/kasir/keranjang`, diarahkan ke Kasir); layar lain tidak dibandingkan satu per satu.
+
+### #75 Cabang `ui-modern`: UI diganti mengikuti UI-UX_dan_wireframe_modern.md (2026-12-29)
+- Acuan: prototipe `kuasir-main` dari pemilik. Cabang terpisah dari `main`; `main` tetap UI lansia (UI-UX_dan_wireframe.md).
+- Token baru (biru `#2370e6`, rel `#c9e0fb`, latar `#eef1f5`, font sistem), tombol utama biru, radius 8, tepi 1px, huruf dasar 15px, target sentuh 40/44px. Archivo dan file woff2 dihapus (SW cache v8).
+- Rel navigasi global (Kasir/Produk/Kasbon/Riwayat/Laporan/Lainnya/Keluar): kolom 92px di tablet, baris atas di HP. Setelah PIN langsung ke Kasir bila berhak menjual dan bukan tautan dalam.
+- Kasir: cari → chip → grid kartu (tag, lencana jumlah, foto 88px, harga, stok) + panel Pesanan 330px dengan area TOTAL BAYAR. Tombol "N kotak" dan "Satu tangan" dihapus dari tampilan. Layar Bayar jadi dialog tengah dengan papan angka ringkas.
+- Belum: Bayar masih dialog terpisah (bukan isian di panel Pesanan seperti prototipe); bar total tidak menempel di dasar HP; skala huruf pengaturan tetap ada (1/1.15/1.35); layar lain hanya terkena token baru, belum ditata ulang satu per satu; mode Sederhana/Lengkap masih ada di kode.
