@@ -397,3 +397,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Perbaikan: migrasi `0097_service_role_grants` (grant tabel+sequence ke service_role, plus default privileges). Terverifikasi: 0 tabel tanpa hak SELECT untuk service_role, 0 tabel terbuka untuk anon.
 - Perbaikan pendamping: `auth.getUser(token)` eksplisit di 7 fungsi; fungsi admin menampilkan alasan 403.
 - Pelajaran: belum ada uji panggilan fungsi dengan JWT dan service key nyata → tambahkan ke UAT.
+
+## #77 — "permission denied for function pbkdf2_sha256" saat buat toko
+- Akar: `pbkdf2_sha256` hanya EXECUTE untuk postgres (sengaja, #22). `hash_member_pin`, `verify_member_pin`, `admin_hash_pin` berjalan sebagai pemanggil (service_role) sehingga gagal.
+- Perbaikan: migrasi `0098_pin_hash_definer` → ketiganya SECURITY DEFINER (search_path tetap `public, extensions`; ACL EXECUTE tak berubah, pbkdf2 tetap privat).
+- Uji: sebagai `service_role` dalam transaksi yang di-rollback — hash PIN OK dan seluruh urutan insert admin-create-toko (tokos, settings, counters, members, drawers, price_lists, expense_categories, audit_log) lolos. Bagian auth.admin.createUser tidak diuji.
