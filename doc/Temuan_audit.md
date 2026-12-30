@@ -444,3 +444,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Gejala: dua tempat mengisi barang; produk baru hanya punya harga jual sehingga modal/untung kosong.
 - Keputusan: stok dan modal tetap masuk lewat satu jalur (Barang masuk). Form Tambah produk diberi blok opsional **Stok awal + Harga beli** yang mencatat Barang masuk pertama via `savePurchase`; harga beli wajib bila stok awal diisi. Form diurutkan ulang: Nama, Harga jual, Satuan dasar, Stok awal, lalu sisanya; pengaturan lain dilipat.
 - Diuji (latihan): produk baru dengan stok 10 @ Rp62.000 → stok lokal 10 dan 1 pembelian di outbox (10 × 62000).
+
+## #86 — Muat ulang (refresh) kembali ke Kasir
+- Gejala: klik menu kiri (Produk, Kasbon, dst) lalu refresh → balik ke Kasir, di semua halaman.
+- Akar: (a) alamat tidak mengikuti layar rail — tumpukan nav menyisakan `/buka-laci`/alamat lama; (b) tautan-dalam dibaca sebelum PIN, lalu layar PIN menulis ulang URL ke `/masuk`, sehingga setelah PIN `pathname === '/'` memicu auto-buka Kasir.
+- Perbaikan: `initialPath` disimpan saat muat; tautan-dalam menunggu PIN; auto-Kasir dilewati bila ada tautan-dalam; efek baru menyamakan URL dengan layar aktif (`/kasir`, `/produk`, `/kasbon`, `STOK_PATH`) setelah tumpukan nav tenang (250 ms).
+- Uji: Playwright (latihan) — Produk/Kasbon/Riwayat/Laporan tetap di halaman setelah refresh. 170 tes lulus, build OK.
+- Belum diuji: perangkat nyata, refresh dengan layar PIN (mode non-latihan).

@@ -2059,13 +2059,14 @@ function App() {
   useBackLayer(!!notice, () => setNotice(null), notice?.path ?? '/');
   const payDeep = useRef(false);
   const deepDone = useRef(false);
+  const initialPath = useRef(window.location.pathname); // alamat saat dimuat; layar PIN menulis ulang URL ke /masuk, jadi harus dicatat dulu (Temuan #86)
+  const hasDeep = !(initialPath.current === '/' || initialPath.current.startsWith('/masuk'));
   useEffect(() => {
-    if (!ready || !paired || deepDone.current) return;
+    if (!ready || !paired || !active || deepDone.current) return; // tunggu PIN; jangan menghapus tautan dalam sebelum masuk
     deepDone.current = true;
-    const path = window.location.pathname;
-    if (path === '/' || path.startsWith('/masuk')) return;
+    const path = initialPath.current;
+    if (!hasDeep) return;
     window.history.replaceState(null, '', '/');
-    if (!active) return;
     (async () => {
       const d = await drawerState(active).catch(() => null);
       const draft = await getMeta('cart_draft');
@@ -2215,11 +2216,18 @@ function App() {
   };
   const navCurrent = showCashier ? 'kasir' : showProducts ? 'produk' : showKasbon ? 'kasbon' : showStok === 'riwayat' ? 'riwayat' : showStok === 'hariini' || showStok === 'laporan' ? 'laporan'
     : (showDevices || showMembers || showLaci || showPrinter || showQris || showCustomers || showNotif || showReview || showStok || notice) ? '' : 'beranda';
+  // Alamat harus mengikuti layar yang tampil; menutup satu lapisan lalu membuka lapisan lain dalam satu langkah (menu kiri) meninggalkan alamat lama (Temuan #86), sehingga muat ulang membuka layar yang salah.
+  useEffect(() => {
+    const path = showCashier ? '/kasir' : showProducts ? '/produk' : showKasbon ? '/kasbon' : showStok ? (STOK_PATH[showStok] ?? '/stok') : null;
+    if (!active || !path) return;
+    const t = setTimeout(() => { if (window.location.pathname !== path) window.history.replaceState(window.history.state, '', path); }, 250); // setelah go(-n) dari tumpukan nav selesai
+    return () => clearTimeout(t);
+  }, [showCashier, showProducts, showKasbon, showStok, active?.id]);
   useEffect(() => {
     setShell({ on: !!(ready && paired && active && !locked && !paket?.locked), member: active, current: navCurrent, go: goNav });
   });
   // Setelah masuk dengan PIN, langsung ke Kasir bila berhak menjual (landasan utama aplikasi).
-  useEffect(() => { if (ready && paired && active && !paket?.locked && hasPerm(active, 'sell') && location.pathname === '/') openCashier(); }, [active?.id, ready, paired]); // tautan dalam (/produk dst.) tidak dibelokkan
+  useEffect(() => { if (ready && paired && active && !paket?.locked && hasPerm(active, 'sell') && !hasDeep) openCashier(); }, [active?.id, ready, paired]); // tautan dalam (/produk dst.) tidak dibelokkan
 
   if (!ready) return html`<div style="padding:24px">Memuat…</div>`;
 
