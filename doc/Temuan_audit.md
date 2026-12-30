@@ -425,3 +425,12 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Gejala: pemilik dengan PIN 6 angka tak bisa masuk; layar PIN otomatis mengirim di angka ke-4.
 - Perbaikan: `PinScreen` menerima 4–6 angka, titik bertambah sesuai ketikan, masuk lewat tombol **OK** (aktif mulai 4 angka). Tidak ada kirim otomatis, supaya PIN 6 angka tidak dihitung salah di angka ke-4 (kunci 5x salah).
 - Diuji (mode latihan, Playwright): 4 angka → masih di layar PIN, OK aktif → masuk.
+
+## #82 — "column reference "view_mode" is ambiguous" saat Mode lengkap
+- Akar: `member_set_view_mode(member_id, view_mode)` — parameter `view_mode` sama dengan kolom `members.view_mode` pada UPDATE.
+- Perbaikan: migrasi `0100_fix_view_mode_ambiguous` (semua referensi dikualifikasi nama fungsi/alias). Diuji sebagai JWT perangkat: `{"ok":true,"view_mode":"lengkap"}`.
+
+## #83 — tampilan gelap padahal acuan terang
+- Gejala: di HP/PC dengan mode gelap OS, seluruh aplikasi dan /admin tampil gelap-navy, tidak seperti dokumen UI-UX terakhir (terang, biru).
+- Akar: blok `@media (prefers-color-scheme: dark)` di style.css memaksa tema gelap mengikuti OS; dokumen menyatakan mode gelap hanya perluasan opsional.
+- Perbaikan: blok itu dihapus; gelap hanya bila pengguna memilih Tema "Gelap" di Pengaturan (default Terang). Diuji dengan emulasi OS gelap: latar `rgb(238,241,245)` di aplikasi dan /admin.
