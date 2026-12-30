@@ -80,6 +80,9 @@ const PULL_STORES = new Set(['drawer_sessions', 'drawer_segments', 'sales', 'sal
 
 async function pullBatch() {
   if (!(await deviceId()) || !navigator.onLine) return false;
+  // Temuan #88: tarikan lama menyaring selisih/expected_cash jadi null untuk pemilik; tarik ulang sekali (put-gabung, aman diulang).
+  // shortcut: bendera sekali jalan per perangkat, hapus setelah semua perangkat tertarik ulang.
+  if (!(await getMeta('resync_88'))) { await setMeta('pull_cursor', 0); await setMeta('resync_88', 1); }
   const cursor = (await getMeta('pull_cursor')) ?? 0;
   const { data, error } = await supabase.rpc('sync_pull', { cursor, limit: 500 });
   if (error) throw error;

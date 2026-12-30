@@ -458,3 +458,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Perbaikan (hanya `style.css`): bingkai kartu putih seragam (1040px, formulir 640px) untuk semua halaman kerja; label di atas isian; radio/centang sebaris; "Kembali" jadi tautan; titik putus rel/Kasir 820→700px (tablet tegak tetap rel kiri + 2 kolom, panel Pesanan 280px di 701–900px).
 - Uji: Playwright (latihan) 37 path × 1440×900, 1024×768, 768×1024 — tanpa overflow horizontal; Kasir, Lainnya, form Produk dilihat manual. 170 tes lulus, build OK.
 - Belum: tiap layar tidak ditata ulang satu per satu (mis. tabel Riwayat/Laporan dengan data banyak), perangkat nyata.
+
+## #88 — Laporan tutup laci: "Uang seharusnya —", selisih —
+- Gejala: buka laci 50rb, tutup 50rb, tanpa penjualan → laporan sesi menampilkan "Uang seharusnya —" dan "selisih —", bukan 0.
+- Akar: pemilik tersimpan dengan `members.permissions = {}` (izin bawaan peran ada di klien). `sync_pull` memeriksa `permissions->>'see_selisih'` tanpa `role = 'pemilik'`, sehingga menyaring `expected_cash`/`selisih` (dan `cost_c100`) dari pemilik sendiri. Data server benar (expected 50.000, selisih 0).
+- Perbaikan: migrasi 0101 (`role = 'pemilik'` lolos, sama seperti `_member_perm`); klien menarik ulang sekali (`resync_88`) karena baris lokal sudah terlanjur `null`.
+- Fungsi lain (0040, 0042, 0058, 0078) sudah memeriksa peran pemilik.
