@@ -413,3 +413,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Akar: `admin-create-toko` membuat toko + akun Auth dulu; bila hash PIN atau insert anggota gagal, fungsi berhenti tanpa membersihkan (percobaan pertama gagal oleh #77).
 - Perbaikan: `rollback()` (hapus akun Auth + toko) pada kegagalan hash PIN dan insert anggota. Deploy v5.
 - Sisa data uji TOKO ZILLA (tanpa anggota/perangkat) harus dibuat ulang.
+
+## #80 — perangkat baru tidak menerima daftar anggota ("Belum ada anggota")
+- Gejala: setelah pemulihan pemilik, layar "Siapa yang jaga sekarang?" kosong selamanya.
+- Akar: `sync_pull` dan `master_pull` tidak memuat tabel `members`; klien memverifikasi PIN lokal terhadap `db.members` yang hanya terisi oleh seed dev. Jalur produksi "anggota masuk lewat sync_pull" (komentar `auth.js`/`seed.js`) tidak pernah dibangun. Pemasangan perangkat pertama toko praktis tidak bisa dipakai.
+- Perbaikan: RPC `members_pull()` (migrasi 0099; SECURITY DEFINER, cek perangkat tidak dicabut, tanpa `auth_user_id`/penghitung kunci), `pullMembers()` di sync (tiap siklus + segera setelah pemasangan), event `kuasir:members` menyegarkan layar PIN. Fungsi murni `membersDiff` + tes.
+- Diuji: sebagai JWT perangkat A1 → 1 anggota dengan pin_hash; hash server (`hash_member_pin`) lolos `verifyPinLocal` dan PIN salah ditolak.
+- Catatan: pin_hash/pin_salt (PBKDF2) tersimpan di tiap perangkat toko; ini desain KP-06 (verifikasi offline), bukan celah baru.

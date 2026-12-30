@@ -8,6 +8,7 @@ import { kickDispatch, kickScan } from './push.js';
 import { drainMedia } from './media.js';
 import { refreshPaket, markLocked } from './plan.js';
 import { masterOps } from '../../../packages/shared/masterpull.mjs';
+import { membersDiff } from '../../../packages/shared/memberspull.mjs';
 
 const BATCH_SIZE = 50;
 const BASE_INTERVAL_MS = 5000;
@@ -108,7 +109,23 @@ export async function pullMasterBatch() {
   return !!data.has_more;
 }
 
+/** Temuan #80: salinan anggota toko (termasuk pin_hash/pin_salt, KP-06) ke Dexie agar layar PIN terisi di perangkat baru. */
+export async function pullMembers() {
+  if (!(await deviceId()) || !navigator.onLine) return false;
+  const { data, error } = await supabase.rpc('members_pull');
+  if (error) throw error;
+  const { put, del } = membersDiff(await db.members.toCollection().primaryKeys(), data ?? []);
+  if (!put.length && !del.length) return false;
+  await db.transaction('rw', db.members, async () => {
+    for (const m of put) await db.members.put({ ...(await db.members.get(m.id)), ...m });
+    if (del.length) await db.members.bulkDelete(del);
+  });
+  window.dispatchEvent(new Event('kuasir:members'));
+  return true;
+}
+
 async function pullNoLock() {
+  try { await pullMembers(); } catch { /* coba lagi siklus berikut */ }
   try { let more = true; while (more) more = await pullBatch(); } catch { /* coba lagi siklus berikut */ }
   try { let more = true; while (more) more = await pullMasterBatch(); } catch { /* coba lagi siklus berikut */ }
 }

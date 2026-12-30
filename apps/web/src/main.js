@@ -61,7 +61,7 @@ import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { drawerStale, DENOMS, denomTotal } from '../../../packages/shared/laci.mjs';
 import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
 import { saveSale, getDeviceId, cancelOrder, listOpenOrders, lastBasket } from './sales.js';
-import { startSyncLoop, kickSync, pendingCount } from './sync.js';
+import { startSyncLoop, kickSync, pendingCount, pullMembers } from './sync.js';
 import { listOpenRejections, resolveRejection } from './review.js';
 import { drawerState, openSession, drawerBalance, myDrawer, openSessionOf, canSeeSelisih, getSettings, handover, closeSession, sessionReport, latestSession } from './drawer.js';
 
@@ -2095,7 +2095,8 @@ function App() {
     const off = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+    window.addEventListener('kuasir:members', refreshMembers);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('kuasir:members', refreshMembers); };
   }, [refreshMembers]);
 
   // FR-LOG-03 AC2: auto-keluar ke layar foto setelah idle; sentuhan/ketukan mereset.
@@ -2201,7 +2202,7 @@ function App() {
   if (!ready) return html`<div style="padding:24px">Memuat…</div>`;
 
   if (!paired) {
-    return html`<${PairingScreen} onPaired=${() => setPaired(true)}
+    return html`<${PairingScreen} onPaired=${() => { setPaired(true); pullMembers().catch(() => {}); }}
       onSkipDev=${async () => { await setMeta('dev_skip_pairing', true); await seedDemoMembersIfEmpty(); await refreshMembers(); setPaired(true); }} />`;
   }
 
