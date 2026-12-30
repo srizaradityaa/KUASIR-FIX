@@ -929,6 +929,11 @@ function ProductsScreen({ member, onBack, prefill }) {
   const [msg, setMsg] = useState(null);
   const canManage = member.role === 'pemilik' || !!member.permissions?.manage_products;
 
+  const addCategory = async () => {
+    const nama = (prompt('Nama kategori baru (mis. Beras, Minuman):') ?? '').trim();
+    if (!nama) return;
+    try { const c = await upsertCategory(member, { nama }); await refresh(); setEdit((e) => ({ ...e, category_id: c.id })); } catch (e) { setMsg(e.message); }
+  };
   const refresh = async () => {
     const [prods, cats] = await Promise.all([listProducts(), listCategories()]);
     setProducts(prods);
@@ -1055,7 +1060,10 @@ function ProductsScreen({ member, onBack, prefill }) {
             <option value="">Tanpa kategori</option>
             ${categories.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}
           </select>
+          ${canManage ? html` <button type="button" onClick=${addCategory}>+ Kategori baru</button>` : null}
         </label>
+        <label style="display:block;margin-top:8px">Barcode <small style="color:var(--muted)">(klik kolom, lalu scan; beberapa dipisah koma)</small><br/>
+          <input inputmode="numeric" placeholder="Scan atau ketik barcode" value=${edit.barcodes} onInput=${(e) => setEdit({ ...edit, barcodes: e.target.value })} /></label>
         ${/* Temuan #14 (FR-PRD-01 AC1): field berikut sudah didukung skema tapi dulu tak ada input. */ ''}
         <label style="display:block;margin-top:8px">Jenis<br/>
           <select value=${edit.kind ?? 'stok'} onChange=${(e) => setEdit({ ...edit, kind: e.target.value })}>
@@ -1101,8 +1109,6 @@ function ProductsScreen({ member, onBack, prefill }) {
         <label style="display:block;margin-top:4px">
           <input type="checkbox" checked=${!!edit.track_expiry} onChange=${(e) => setEdit({ ...edit, track_expiry: e.target.checked })} /> Lacak tanggal kedaluwarsa (FEFO)
         </label>
-        <label style="display:block;margin-top:8px">Barcode (pisah koma)<br/>
-          <input value=${edit.barcodes} onInput=${(e) => setEdit({ ...edit, barcodes: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">
           <input type="checkbox" checked=${!!edit.is_weighed} onChange=${(e) => setEdit({ ...edit, is_weighed: e.target.checked })} /> Produk timbang
         </label>
@@ -1117,7 +1123,7 @@ function ProductsScreen({ member, onBack, prefill }) {
         ${edit.id ? html`<${PriceHistory} member=${member} product=${edit} />` : null}
         </details>
 
-        <h3 style="margin-top:16px">Satuan (MS-2.2)</h3>
+        <h3 style="margin-top:16px">Satuan lain (mis. slop, dus)</h3>
         ${units.map((u) => html`
           <div key=${u.id} style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0">
             <span>${u.nama} = ${u.factor} ${edit.base_unit}${u.is_default ? ' (dasar)' : ''} · Rp${u.price.toLocaleString('id-ID')}</span>
