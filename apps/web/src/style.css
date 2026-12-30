@@ -134,7 +134,7 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 /* NFR-AKS (HP 360px): kasir dua kolom di tablet, satu kolom di HP */
 .kasir-grid { display: grid; grid-template-columns: 1fr 360px; }
 .kasir-grid > * { min-width: 0; }
-@media (max-width: 760px) { .kasir-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .kasir-grid { grid-template-columns: 1fr; } }
 
 /* ---------- Konsol admin (/admin): rapi, sesuai token biru pastel + abu; responsif 360px s.d. desktop ---------- */
 .adm-top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: var(--edge) solid var(--line); box-shadow: var(--shadow-sm); }
@@ -199,9 +199,10 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 .kasir-bar { display: flex; justify-content: flex-end; gap: 8px; align-items: center; padding: 8px 16px 0; }
 .kasir-bar button { min-height: 32px; padding: 2px 10px; }
 .kasir-grid { display: grid; grid-template-columns: 1fr 330px; gap: 16px; padding: 12px 16px 16px; align-items: start; }
-@media (max-width: 820px) { .kasir-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .kasir-grid { grid-template-columns: 1fr; } }
+@media (min-width: 701px) and (max-width: 900px) { .kasir-grid { grid-template-columns: 1fr 280px; gap: 12px; padding: 12px; } }
 .cart-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; position: sticky; top: 8px; max-height: calc(100vh - 16px); }
-@media (max-width: 820px) { .cart-panel { position: static; max-height: none; } }
+@media (max-width: 700px) { .cart-panel { position: static; max-height: none; } }
 .kasir-total { background: var(--surface-tint); margin: 12px -12px -12px; padding: 14px; border-radius: 0 0 12px 12px; }
 .tot-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
 .tot-num { font-size: 26px; font-weight: 800; text-align: right; color: var(--ink); margin: 2px 0 10px; cursor: pointer; }
@@ -216,12 +217,12 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 .shell-main { flex: 1; min-width: 0; }
 .side-rail { width: 92px; flex: none; background: var(--surface-tint); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .rail-logo { width: 64px; margin-bottom: 8px; }
-@media (min-width: 821px) { body:has(.latihan-bar) .side-rail { height: calc(100vh - 44px); top: 44px; } }
+@media (min-width: 701px) { body:has(.latihan-bar) .side-rail { height: calc(100vh - 44px); top: 44px; } }
 .rail-spacer { flex: 1; }
 .side-rail button { width: 80px; min-height: 0; padding: 10px 0; border: 0; background: none; border-radius: 10px; font: 600 12px system-ui; color: var(--ink); box-shadow: none; }
 .side-rail button span { display: block; font-size: 20px; }
 .side-rail button.on { background: var(--surface); }
-@media (max-width: 820px) {
+@media (max-width: 700px) {
   /* HP: rel jadi bilah bawah (jangkauan jempol); "Keluar" pindah ke Lainnya > Akun > Ganti orang. */
   .shell { flex-direction: column; }
   .shell-main { padding-bottom: 76px; }
@@ -230,9 +231,27 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
   .rail-logo, .rail-spacer, .rail-exit, .latihan-list { display: none; }
 }
 
-/* Halaman kerja: satu lebar seragam (760px) menggantikan 480/520/560/640/680 yang tersebar di tiap layar. */
-.shell-main [style*="max-width:480px"], .shell-main [style*="max-width:520px"], .shell-main [style*="max-width:560px"],
-.shell-main [style*="max-width:640px"], .shell-main [style*="max-width:680px"], .shell-main [style*="max-width:720px"] { max-width: 760px !important; }
+/* Halaman kerja (laptop/tablet): satu bingkai kartu putih di tengah, lebar seragam, formulir rapi.
+   Catatan: atribut style hasil render berspasi ("max-width: 480px"), jadi pemilih harus berspasi (Temuan #87). */
+.shell-main > main, .shell-main > div[style*="max-width"] {
+  width: calc(100% - 48px); max-width: 1040px !important; margin: 24px auto !important; padding: 22px 28px 28px !important;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+}
+.shell-main > div[style*="max-width: 480px"], .shell-main > div[style*="max-width: 420px"] { max-width: 640px !important; }
+.shell-main > main > h2, .shell-main > div[style*="max-width"] > h2, .shell-main > main > h3:first-of-type { margin: 6px 0 14px; font-size: 1.45em; }
+/* "← Kembali": tautan, bukan tombol kapsul */
+.shell-main > main > button:first-child:not(.primary):not(.danger), .shell-main > div[style*="max-width"] > button:first-child:not(.primary):not(.danger) {
+  background: none; box-shadow: none; color: var(--accent); min-height: 0; padding: 2px 0; margin: 0 0 4px; font-weight: 600; border-radius: 0;
+}
+/* Formulir: label di atas isian, isian selebar kolom; radio/centang tetap sebaris */
+.shell-main label:has(> input:not([type=radio]):not([type=checkbox]):not([type=file]), > select, > textarea) { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-weight: 600; font-size: 13px; color: var(--muted); }
+.shell-main label > input:not([type=radio]):not([type=checkbox]):not([type=file]), .shell-main label > select, .shell-main label > textarea { width: 100%; max-width: 420px; font-weight: 400; font-size: 15px; color: var(--ink); }
+.shell-main input[type=file] { max-width: 100%; border: 1px dashed var(--line); padding: 8px; background: var(--bg); }
+.shell-main input[type=radio], .shell-main input[type=checkbox] { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
+.shell-main label:has(> input[type=radio]), .shell-main label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 6px; margin: 4px 14px 4px 0; }
+/* Tombol aksi dalam bingkai: sejajar, rapat, putih bertepi tipis */
+.shell-main > main > button:not(.primary):not(.danger):not(.secondary), .shell-main > div[style*="max-width"] > button:not(.primary):not(.danger):not(.secondary):not([style*="border-style: none"]) { margin: 0 6px 8px 0; }
+.shell-main > div[style*="max-width"] > button.block, .shell-main > main > button.block { margin-right: 0; }
 
 /* Lainnya (menu): kepala, ringkasan, lalu kelompok ubin. Satu tempat per fungsi. */
 .menu-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -276,7 +295,7 @@ main > button { margin: 0 6px 8px 0; }
 .more-fields { margin-top: 16px; } .more-fields summary { cursor: pointer; font-weight: 700; padding: 10px 0; color: var(--accent-dark, var(--accent)); }
 
 /* HP: total + tombol Bayar menempel di atas bilah menu, selalu terlihat tanpa menggulir ke panel Pesanan. */
-@media (max-width: 820px) {
+@media (max-width: 700px) {
   .kasir-total { position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); margin: 0; border-radius: 0; z-index: 69; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding: 8px 16px; border-top: 1px solid var(--line); }
   .kasir-total .tot-row { grid-column: 1; grid-row: 1; } .kasir-total .tot-lbl { display: none; }
   .kasir-total .tot-num { grid-column: 1; grid-row: 2; text-align: left; margin: 0; font-size: 22px; }

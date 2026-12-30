@@ -451,3 +451,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Perbaikan: `initialPath` disimpan saat muat; tautan-dalam menunggu PIN; auto-Kasir dilewati bila ada tautan-dalam; efek baru menyamakan URL dengan layar aktif (`/kasir`, `/produk`, `/kasbon`, `STOK_PATH`) setelah tumpukan nav tenang (250 ms).
 - Uji: Playwright (latihan) — Produk/Kasbon/Riwayat/Laporan tetap di halaman setelah refresh. 170 tes lulus, build OK.
 - Belum diuji: perangkat nyata, refresh dengan layar PIN (mode non-latihan).
+
+## #87 — Tampilan laptop/tablet berantakan
+- Gejala: halaman kerja melayang di tengah dengan lebar beda-beda, formulir berderet satu baris, tombol "Kembali" berupa kapsul, tablet tegak (768px) memakai bilah bawah ala HP.
+- Akar: aturan lebar seragam memakai pemilih `[style*="max-width:480px"]` tanpa spasi, padahal atribut style hasil render berspasi ("max-width: 480px") → tidak pernah cocok.
+- Perbaikan (hanya `style.css`): bingkai kartu putih seragam (1040px, formulir 640px) untuk semua halaman kerja; label di atas isian; radio/centang sebaris; "Kembali" jadi tautan; titik putus rel/Kasir 820→700px (tablet tegak tetap rel kiri + 2 kolom, panel Pesanan 280px di 701–900px).
+- Uji: Playwright (latihan) 37 path × 1440×900, 1024×768, 768×1024 — tanpa overflow horizontal; Kasir, Lainnya, form Produk dilihat manual. 170 tes lulus, build OK.
+- Belum: tiap layar tidak ditata ulang satu per satu (mis. tabel Riwayat/Laporan dengan data banyak), perangkat nyata.
