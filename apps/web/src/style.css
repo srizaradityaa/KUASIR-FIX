@@ -234,17 +234,17 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 /* Halaman kerja (laptop/tablet): satu bingkai kartu putih di tengah, lebar seragam, formulir rapi.
    Catatan: atribut style hasil render berspasi ("max-width: 480px"), jadi pemilih harus berspasi (Temuan #87). */
 .shell-main > main, .shell-main > div[style*="max-width"] {
-  width: calc(100% - 48px); max-width: 1040px !important; margin: 24px auto !important; padding: 22px 28px 28px !important;
+  width: calc(100% - 40px); max-width: 1180px !important; margin: 16px auto !important; padding: 16px 24px 20px !important;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
 }
-.shell-main > div[style*="max-width: 480px"], .shell-main > div[style*="max-width: 420px"] { max-width: 640px !important; }
-.shell-main > main > h2, .shell-main > div[style*="max-width"] > h2, .shell-main > main > h3:first-of-type { margin: 6px 0 14px; font-size: 1.45em; }
+.shell-main > div[style*="max-width: 480px"], .shell-main > div[style*="max-width: 420px"] { max-width: 760px !important; }
+.shell-main > main > h2, .shell-main > div[style*="max-width"] > h2 { margin: 2px 0 8px; font-size: 1.35em; }
 /* "← Kembali": tautan, bukan tombol kapsul */
 .shell-main > main > button:first-child:not(.primary):not(.danger), .shell-main > div[style*="max-width"] > button:first-child:not(.primary):not(.danger) {
   background: none; box-shadow: none; color: var(--accent); min-height: 0; padding: 2px 0; margin: 0 0 4px; font-weight: 600; border-radius: 0;
 }
 /* Formulir: label di atas isian, isian selebar kolom; radio/centang tetap sebaris */
-.shell-main label:has(> input:not([type=radio]):not([type=checkbox]):not([type=file]), > select, > textarea) { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; font-weight: 600; font-size: 13px; color: var(--muted); }
+.shell-main label:has(> input:not([type=radio]):not([type=checkbox]):not([type=file]), > select, > textarea) { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; font-weight: 600; font-size: 13px; color: var(--muted); break-inside: avoid; }
 .shell-main label > input:not([type=radio]):not([type=checkbox]):not([type=file]), .shell-main label > select, .shell-main label > textarea { width: 100%; max-width: 420px; font-weight: 400; font-size: 15px; color: var(--ink); }
 .shell-main input[type=file] { max-width: 100%; border: 1px dashed var(--line); padding: 8px; background: var(--bg); }
 .shell-main input[type=radio], .shell-main input[type=checkbox] { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
@@ -252,6 +252,20 @@ a.link-danger, button.link-danger { color: var(--danger-text); text-decoration: 
 /* Tombol aksi dalam bingkai: sejajar, rapat, putih bertepi tipis */
 .shell-main > main > button:not(.primary):not(.danger):not(.secondary), .shell-main > div[style*="max-width"] > button:not(.primary):not(.danger):not(.secondary):not([style*="border-style: none"]) { margin: 0 6px 8px 0; }
 .shell-main > div[style*="max-width"] > button.block, .shell-main > main > button.block { margin-right: 0; }
+
+/* Halaman berformulir: dua kolom di laptop/tablet supaya tak memanjang ke bawah; judul & blok penuh melintang. */
+@media (min-width: 701px) {
+  .shell-main > main:has(> label), .shell-main > div[style*="max-width"]:has(> label) { columns: 2 330px; column-gap: 36px; }
+  .shell-main > main:has(> label) > *, .shell-main > div[style*="max-width"]:has(> label) > * { break-inside: avoid; }
+  .shell-main > main:has(> label) > :is(h2, h3, h4, p, button:first-child, details, table, hr, .hint), .shell-main > div[style*="max-width"]:has(> label) > :is(h2, h3, h4, button:first-child, hr) { column-span: all; }
+  .shell-main > main:has(> label) > label > :is(input, select, textarea) { max-width: none; }
+  /* Bantuan: daftar lipat dua kolom */
+  .shell-main > main:has(> details) { columns: 2 340px; column-gap: 28px; }
+  .shell-main > main:has(> details) > * { break-inside: avoid; }
+  .shell-main > main:has(> details) > :is(h2, p, button:first-child, button.primary) { column-span: all; }
+  /* tumpukan tombol tunggal (Uang laci): kisi, bukan satu baris penuh */
+  .shell-main div[style*="display: grid"]:not([style*="grid-template"]) { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+}
 
 /* Lainnya (menu): kepala, ringkasan, lalu kelompok ubin. Satu tempat per fungsi. */
 .menu-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }

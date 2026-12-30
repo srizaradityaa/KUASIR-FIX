@@ -464,3 +464,10 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Akar: pemilik tersimpan dengan `members.permissions = {}` (izin bawaan peran ada di klien). `sync_pull` memeriksa `permissions->>'see_selisih'` tanpa `role = 'pemilik'`, sehingga menyaring `expected_cash`/`selisih` (dan `cost_c100`) dari pemilik sendiri. Data server benar (expected 50.000, selisih 0).
 - Perbaikan: migrasi 0101 (`role = 'pemilik'` lolos, sama seperti `_member_perm`); klien menarik ulang sekali (`resync_88`) karena baris lokal sudah terlanjur `null`.
 - Fungsi lain (0040, 0042, 0058, 0078) sudah memeriksa peran pemilik.
+
+## #89 — 14 RPC tanpa `grant execute` + tata letak dipadatkan
+- Analisa silang: semua nama RPC yang dipanggil klien (72) dicocokkan dengan `pg_proc` hidup dan hak `authenticated`. 14 RPC ada tetapi tak bisa dijalankan akun perangkat → "permission denied" di Stok, Opname, Supplier, Pesanan, Kedaluwarsa, ambang pengaturan: `supplier_return_open_list`, `supplier_price_compare`, `supplier_overview`, `supplier_order_list`, `stock_flag_list`, `stock_flag_detail`, `stock_count_pending_list`, `stock_card`, `stock_attention_list`, `settings_set`, `purchase_pending_list`, `expiry_soon_list`, `expiry_check`, `batch_list`. Semuanya menjaga diri lewat `device_toko_id()`/`jwt_device_id()`. Perbaikan: migrasi 0102.
+- Uji jalan: 46 RPC baca-saja dijalankan sebagai perangkat A1 (transaksi digulung): tak ada galat kolom/ambigu; yang tersisa hanya pintu PIN (`STEPUP_REQUIRED`) yang memang disengaja.
+- Pola akar masalah #76–#89: (1) hak akses (grant) lupa pada migrasi baru, (2) izin bawaan peran hidup di klien tetapi server membaca kolom `permissions` mentah, (3) uji hanya pada data latihan, tak pernah memanggil RPC sungguhan, (4) CSS bergantung format string atribut. Pencegahan: tes cocokkan-daftar RPC klien vs `pg_proc` (belum ditulis).
+- Sisa: `activity_log_list` punya dua overload (3 dan 7 argumen); klien selalu mengirim 7 sehingga aman, overload lama bisa dihapus.
+- Tata letak: bingkai 1180px, halaman berformulir dua kolom (≥701px), Uang laci berupa kisi tombol, jarak vertikal dirapatkan.
