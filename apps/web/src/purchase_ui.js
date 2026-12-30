@@ -91,7 +91,7 @@ export function PurchaseScreen({ member, onBack, order = null, preset = null }) 
   return html`<main><button onClick=${onBack}>← Kembali</button><h2>${order ? 'Terima pesanan' : 'Barang masuk'}</h2>
     <label>Supplier <select value=${supplierId} onChange=${(e) => setSupplierId(e.target.value)}>
       <option value="">(tanpa supplier)</option>${suppliers.map((s) => html`<option value=${s.id}>${s.nama}</option>`)}</select></label>
-    <label>Tambah barang <select value="" onChange=${(e) => { addLine(e.target.value); e.target.value = ''; }}>
+    <label>Pilih barang yang masuk <select value="" onChange=${(e) => { addLine(e.target.value); e.target.value = ''; }}>
       <option value="">pilih barang…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
     ${sum.rows.map((l) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0">
       <strong>${nama(l.product_id)}</strong>
@@ -183,7 +183,7 @@ function OrderForm({ member, onBack }) {
   const save = async () => { try { await createSupplierOrder(member, { supplierId: supplierId || null, lines }); kickSync(); onBack(); } catch (e) { say(e); } };
   return html`<main><button onClick=${onBack}>← Batal</button><h2>Pesanan baru</h2>
     <label>Supplier <select value=${supplierId} onChange=${(e) => setSupplierId(e.target.value)}><option value="">(tanpa supplier)</option>${suppliers.map((s) => html`<option value=${s.id}>${s.nama}</option>`)}</select></label>
-    <label>Tambah barang <select value="" onChange=${(e) => { add(e.target.value); e.target.value = ''; }}><option value="">pilih barang…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
+    <label>Pilih barang yang masuk <select value="" onChange=${(e) => { add(e.target.value); e.target.value = ''; }}><option value="">pilih barang…</option>${products.map((p) => html`<option value=${p.id}>${p.nama}</option>`)}</select></label>
     ${lines.map((l) => html`<div>${products.find((p) => p.id === l.product_id)?.nama}
       <input type="number" min="1" style="width:5em" value=${l.qty} onInput=${(e) => patch(l.key, { qty: Number(e.target.value) })} />
       <select value=${l.unit_id} onChange=${(e) => patch(l.key, { unit_id: e.target.value })}>${l.units.map((u) => html`<option value=${u.id}>${u.nama}</option>`)}</select>

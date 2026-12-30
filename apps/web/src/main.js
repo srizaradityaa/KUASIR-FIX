@@ -37,7 +37,7 @@ import { TodayScreen, ReportDetailScreen, TargetsScreen } from './report_ui.js';
 import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 import { listCustomers, refreshCustomers, upsertCustomer, isiSaldo, cairkanSaldo, terimaDeposit, kembalikanDeposit, tabungKembali, anonymizeCustomer, customerStats, specialToday } from './customers.js';
 import { SuppliersScreen, ExpiryBanner, PurchaseScreen, PurchaseReviewScreen, SupplierOrdersScreen, SupplierDebtScreen, RestockScreen, StockScreen, OpnameScreen } from './purchase_ui.js';
-import { suppliersVisitingToday } from './purchases.js';
+import { suppliersVisitingToday, savePurchase } from './purchases.js';
 import { kasbonOverview, kasbonDetail, bayarKasbon, putihkanKasbon } from './kasbon.js';
 import { kartuPiutangText, tagihMessage, tagihLink } from '../../../packages/shared/piutang.mjs';
 import { waLink } from '../../../packages/shared/phone.mjs';
@@ -45,7 +45,7 @@ import { receiptLines } from '../../../packages/shared/receipt.mjs';
 import { receiptFor, getTpl, saveTpl, printBle, printBrowser, receiptWaLink } from './print.js';
 import { subscribePush, pushSupported, listNotifications, notifPrefs } from './push.js';
 import { createInvite, listRequested, approveInvite, listDevices, revokeDevice } from './devices.js';
-import { listMembersRemote, saveMember, listActivityLog, changePin, setViewMode } from './members.js';
+import { listMembersRemote, saveMember, listActivityLog, changePin } from './members.js';
 import { isWeakPin } from '../../../packages/shared/pin.mjs';
 import { PERMISSION_KEYS, OWNER_ONLY_KEYS, ROLE_PRESETS, defaultDrawerModeFor } from '../../../packages/shared/roles.mjs';
 import {
@@ -818,7 +818,7 @@ function LaciScreen({ member, onBack, onOpened }) {
   return html`
     <div style="padding:16px;max-width:480px;margin:0 auto">
       <button onClick=${onBack} style="border:none">← Kembali</button>
-      <h2>Laci${st?.drawer ? ` — ${st.drawer.nama}` : ''}</h2>
+      <h2>${st && !st.session && !result ? 'Buka laci dulu' : 'Laci'}${st?.drawer ? ` — ${st.drawer.nama}` : ''}</h2>
       ${!st ? html`<p>Memuat…</p>` : null}
       ${st && !st.drawer ? html`<p style="color:var(--muted)">Laci belum tersedia di perangkat ini. Sambungkan ke internet sekali agar daftar laci terunduh.</p>` : null}
       ${st?.busyBy ? html`<p style="font-weight:700;color:var(--danger-text)">Laci ${st.drawer.nama} sedang dipakai di ${st.busyBy}.</p>` : null}
@@ -831,7 +831,7 @@ function LaciScreen({ member, onBack, onOpened }) {
             <div style="font-weight:900">Selisih ${fmt(result.selisih)}</div>` : null}
         </div>` : null}
       ${st?.drawer && !st.busyBy && !st.session && !result ? html`
-        <p>Laci belum dibuka. Masukkan modal awal.</p>
+        <p>Hitung uang modal yang ada di laci, isi di bawah, lalu tekan <b>Buka laci</b>. Setelah itu Kasir siap dipakai.</p>
         <${CountInput} perDenom=${cfg.count_denominations} value=${modal} onChange=${(v, m) => { setModal(v); setModalDenoms(m); }} />
         <button class="primary" style="width:100%;margin-top:8px" disabled=${modal === ''} onClick=${buka}>Buka laci</button>` : null}
       ${st?.session && !st.busyBy ? html`
@@ -955,7 +955,9 @@ function ProductsScreen({ member, onBack, prefill }) {
     try {
       const cost = edit.current_cost_c100 ? Math.round(edit.current_cost_c100 / 100) : 0;
       if (cost && Number(edit.price) < cost && !confirm(`Harga jual di bawah modal (Rp${cost.toLocaleString('id-ID')}). Tetap simpan?`)) return;
-      await upsertProduct(member, {
+      const awal = Number(edit.stok_awal) || 0;
+      if (!edit.id && awal > 0 && !(Number(edit.harga_beli) > 0)) { setMsg('Isi harga beli bila stok awal diisi.'); return; }
+      const row = await upsertProduct(member, {
         ...edit,
         barcodes: edit.barcodes.split(',').map((s) => s.trim()).filter(Boolean),
         tags: typeof edit.tags === 'string' ? edit.tags.split(',').map((s) => s.trim()).filter(Boolean) : (edit.tags ?? []),
@@ -963,6 +965,11 @@ function ProductsScreen({ member, onBack, prefill }) {
         target_stock: edit.target_stock === '' ? null : Number(edit.target_stock),
         price: Number(edit.price) || 0,
       });
+      // Stok awal = Barang masuk pertama (satu jalur untuk stok dan modal; tak ada angka stok yang diketik langsung).
+      if (!edit.id && awal > 0) {
+        const unit = (await listProductUnits(row.id))[0];
+        await savePurchase(member, { lines: [{ product_id: row.id, unit_id: unit.id, factor: 1, qty: awal, unit_cost: Number(edit.harga_beli) }] });
+      }
       setEdit(null); setMsg('Tersimpan.'); await refresh();
     } catch (e) { setMsg(e.message); }
   };
@@ -1030,6 +1037,19 @@ function ProductsScreen({ member, onBack, prefill }) {
         <button onClick=${() => setEdit(null)} style="border:none">← Batal</button>
         <h2>${edit.id ? 'Ubah produk' : 'Tambah produk'}</h2>
         <label>Nama<br/><input value=${edit.nama} onInput=${(e) => setEdit({ ...edit, nama: e.target.value })} /></label>
+        <div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1">        <label style="display:block">Harga jual<br/>
+          <input type="number" value=${edit.price} onInput=${(e) => setEdit({ ...edit, price: e.target.value })} /></label>
+</div><div style="flex:1">        <label style="display:block">Satuan dasar<br/>
+          <input value=${edit.base_unit} onInput=${(e) => setEdit({ ...edit, base_unit: e.target.value })} /></label>
+</div></div>
+        ${!edit.id && (edit.kind ?? 'stok') === 'stok' && hasPerm(member, 'purchase') ? html`<div class="stok-awal">
+          <b>Sudah ada barangnya di rak? (opsional)</b>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <label style="flex:1">Stok awal<br/><input type="number" min="0" inputmode="numeric" value=${edit.stok_awal ?? ''} onInput=${(e) => setEdit({ ...edit, stok_awal: e.target.value })} /></label>
+            <label style="flex:1">Harga beli (modal) per ${edit.base_unit || 'satuan'}<br/><input type="number" min="0" inputmode="numeric" value=${edit.harga_beli ?? ''} onInput=${(e) => setEdit({ ...edit, harga_beli: e.target.value })} /></label>
+          </div>
+          <small style="color:var(--muted)">Dicatat sebagai Barang masuk pertama, jadi modal dan untung terhitung. Kulakan berikutnya lewat menu Barang masuk.</small></div>` : null}
+        <${PriceInsight} product=${edit} price=${edit.price} onUse=${(v) => setEdit({ ...edit, price: v })} />
         <label style="display:block;margin-top:8px">Kategori<br/>
           <select value=${edit.category_id ?? ''} onChange=${(e) => setEdit({ ...edit, category_id: e.target.value || null })}>
             <option value="">Tanpa kategori</option>
@@ -1054,6 +1074,11 @@ function ProductsScreen({ member, onBack, prefill }) {
         ${edit.kind === 'titipan' ? html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px"><strong>Barang titipan (BR-TTP-01)</strong>
           <label style="display:block">Penitip<br/><select value=${edit.consignor_id ?? ''} onChange=${(e) => setEdit({ ...edit, consignor_id: e.target.value })}><option value="">pilih…</option>${consignors.map((c) => html`<option value=${c.id}>${c.nama}</option>`)}</select></label>
           <label style="display:block">Harga setor per satuan dasar<br/><input type="number" min="0" value=${edit.consign_price ?? ''} onInput=${(e) => setEdit({ ...edit, consign_price: e.target.value })} /></label></div>` : null}
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button class="primary" onClick=${save}>Simpan</button>
+        </div>
+        ${msg ? html`<p>${msg}</p>` : null}
+        <details class="more-fields"><summary>Pengaturan lain (opsional)</summary>
         <label style="display:block;margin-top:8px">Kode singkat<br/>
           <input value=${edit.kode_singkat ?? ''} onInput=${(e) => setEdit({ ...edit, kode_singkat: e.target.value })} /></label>
         <label style="display:block;margin-top:8px">Merek<br/>
@@ -1078,12 +1103,6 @@ function ProductsScreen({ member, onBack, prefill }) {
         </label>
         <label style="display:block;margin-top:8px">Barcode (pisah koma)<br/>
           <input value=${edit.barcodes} onInput=${(e) => setEdit({ ...edit, barcodes: e.target.value })} /></label>
-        <label style="display:block;margin-top:8px">Satuan dasar<br/>
-          <input value=${edit.base_unit} onInput=${(e) => setEdit({ ...edit, base_unit: e.target.value })} /></label>
-        <label style="display:block;margin-top:8px">Harga jual<br/>
-          <input type="number" value=${edit.price} onInput=${(e) => setEdit({ ...edit, price: e.target.value })} /></label>
-        <${PriceInsight} product=${edit} price=${edit.price} onUse=${(v) => setEdit({ ...edit, price: v })} />
-        ${edit.id ? html`<${PriceHistory} member=${member} product=${edit} />` : null}
         <label style="display:block;margin-top:8px">
           <input type="checkbox" checked=${!!edit.is_weighed} onChange=${(e) => setEdit({ ...edit, is_weighed: e.target.checked })} /> Produk timbang
         </label>
@@ -1095,10 +1114,8 @@ function ProductsScreen({ member, onBack, prefill }) {
         <label style="display:block;margin-top:8px">
           <input type="checkbox" checked=${!!edit.is_favorite} onChange=${(e) => setEdit({ ...edit, is_favorite: e.target.checked })} /> Favorit (tampil atas di kasir)
         </label>
-        <div style="display:flex;gap:8px;margin-top:12px">
-          <button class="primary" onClick=${save}>Simpan</button>
-        </div>
-        ${msg ? html`<p>${msg}</p>` : null}
+        ${edit.id ? html`<${PriceHistory} member=${member} product=${edit} />` : null}
+        </details>
 
         <h3 style="margin-top:16px">Satuan (MS-2.2)</h3>
         ${units.map((u) => html`
@@ -1396,7 +1413,7 @@ function Shell({ children }) {
       <img class="rail-logo" src="/logo.png" alt="Kuasir" />
       ${items.map(([k, ico, label]) => html`<button key=${k} class=${k === st.current ? 'on' : ''} onClick=${() => st.go(k)}><span aria-hidden="true">${ico}</span>${label}</button>`)}
       <div class="rail-spacer"></div>
-      <button onClick=${() => st.go('keluar')}><span aria-hidden="true">🚪</span>Keluar</button>
+      <button class="rail-exit" onClick=${() => st.go('keluar')}><span aria-hidden="true">🚪</span>Keluar</button>
     </nav>`: null}
     <div class="shell-main">${children}</div>
   </div>`;
@@ -1903,60 +1920,64 @@ function VisitBanner() {
   return list.length ? html`<div style="background:var(--surface-tint);padding:8px 16px;font-weight:700">${list.map((s) => `Sales ${s.nama}${s.sales_name ? ` (${s.sales_name})` : ''} biasanya datang hari ini.`).join(' ')}</div>` : null;
 }
 
-function Home({ onOpenStok, member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenProducts, onOpenCashier, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenKasbon, onOpenQris, onOpenPrinter, onToggleMode, onChangeMyPin }) {
-  const canSwitchMode = member.role === 'pemilik' || member.role === 'kerabat'; // FR-USR-03 AC1
+function Home({ onOpenStok, member, online, offline, pending, restoreWarning, onDismissRestoreWarning, onGantiOrang, onOpenDevices, onOpenMembers, onOpenLaci, staleDrawer, onOpenReview, onOpenNotif, onOpenCustomers, onOpenQris, onOpenPrinter, onChangeMyPin }) {
+  const own = member.role === 'pemilik';
+  const manage = own || !!member.permissions?.manage_members_settings;
+  const status = online ? (pending > 0 ? `ONLINE · Mengirim ${pending} data…` : 'ONLINE · Semua data terkirim')
+                        : (pending > 0 ? `OFFLINE · ${pending} transaksi menunggu kirim` : 'OFFLINE');
+  // Satu menu bagi semua orang, digerbang izin (bukan mode Sederhana/Lengkap). Rel kiri sudah memuat Kasir/Produk/Kasbon/Riwayat/Laporan, jadi tak diulang di sini.
+  const sections = [
+    ['Jualan', [
+      ['🗄️', 'Laci (buka/tutup)', onOpenLaci, hasPerm(member, 'sell')],
+      ['🏷️', 'Cek harga', () => onOpenStok('cekharga'), true],
+      ['💵', 'Jasa tunai', () => onOpenStok('jasatunai'), canCashService(member)],
+      ['📱', 'PPOB (pulsa, token)', () => onOpenStok('ppob'), true],
+      ['👥', 'Pelanggan', onOpenCustomers, true],
+    ]],
+    ['Barang', [
+      ['📥', 'Barang masuk (kulakan)', () => onOpenStok('masuk'), true],
+      ['📦', 'Stok', () => onOpenStok('stok'), true],
+      ['🧮', 'Opname', () => onOpenStok('opname'), true],
+      ['🛒', 'Daftar kulakan', () => onOpenStok('kulakan'), true],
+      ['🚚', 'Supplier', () => onOpenStok('supplier'), true],
+      ['📑', 'Pesanan supplier', () => onOpenStok('pesanan'), true],
+      ['🧾', 'Utang supplier', () => onOpenStok('utang'), true],
+      ['🤝', 'Titipan', () => onOpenStok('titipan'), true],
+      ['🔎', 'Barang dicari', () => onOpenStok('dicari'), hasPerm(member, 'manage_products')],
+      ['✅', 'Persetujuan harga', () => onOpenStok('review'), own || !!member.permissions?.approve_purchase_count],
+    ]],
+    ['Uang', [
+      ['💰', 'Uang laci', () => onOpenStok('kas'), ['cash_out_daily', 'cash_out_operational', 'cash_in_transfer', 'owner_entries'].some((k) => hasPerm(member, k))],
+      ['👛', 'Uang pribadi', () => onOpenStok('pribadi'), own],
+      ['🔁', 'Cocokkan QRIS', onOpenQris, own],
+    ]],
+    ['Laporan', [
+      ['📅', 'Hari ini', () => onOpenStok('hariini'), own || hasPerm(member, 'see_reports_export') || !!member.permissions?.see_own_recap],
+      ['📈', 'Laba rugi', () => onOpenStok('labarugi'), hasPerm(member, 'see_reports_export')],
+      ['🎯', 'Target', () => onOpenStok('target'), own],
+      ['⚠️', 'Perlu perhatian', onOpenReview, own || !!member.permissions?.see_activity_log],
+    ]],
+    ['Pengaturan', [
+      ['⚙️', 'Pengaturan toko', () => onOpenStok('pengaturan'), manage],
+      ['🧑‍🤝‍🧑', 'Anggota', onOpenMembers, manage],
+      ['📲', 'Perangkat', onOpenDevices, manage],
+      ['🖨️', 'Printer', onOpenPrinter, true],
+      ['🔔', 'Notifikasi', onOpenNotif, own],
+      ['💾', 'Data toko', () => onOpenStok('data'), own],
+    ]],
+    ['Akun', [
+      ['❓', 'Bantuan', () => onOpenStok('bantuan'), true, 'bantuan'],
+      ['🔑', 'Ganti PIN saya', onChangeMyPin, true],
+      ['🔄', 'Ganti orang', onGantiOrang, true],
+    ]],
+  ];
   return html`
     <div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface-tint);color:var(--ink)">
-        <button onClick=${onGantiOrang} style="display:flex;align-items:center;gap:8px;background:transparent;border:none;color:var(--ink);box-shadow:none">
-          <${Avatar} member=${member} size=${32} /> <span>${member.nama}</span>
+      <div class="menu-top">
+        <button class="menu-who" onClick=${onGantiOrang} aria-label="Ganti orang">
+          <${Avatar} member=${member} size=${36} /> <span><b>${member.nama}</b><small>${member.role}</small></span>
         </button>
-        <span style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-          ${canSwitchMode ? html`<button class="outline-accent" onClick=${onToggleMode}>
-            Mode ${member.view_mode === 'lengkap' ? 'sederhana' : 'lengkap'}</button>` : null}
-          <button class="outline-accent" data-tour="bantuan" onClick=${() => onOpenStok('bantuan')}>Bantuan</button>
-          <button class="outline-accent" onClick=${onChangeMyPin}>Ganti PIN saya</button>
-          ${/* Temuan #4 (FR-USR-03 AC2): menu admin tersembunyi di mode sederhana, bukan cuma digerbang izin. */ ''}
-          ${member.view_mode === 'lengkap' ? html`
-            <button class="outline-accent" onClick=${onOpenProducts}>Produk</button>
-            <button class="outline-accent" onClick=${onOpenCustomers}>Pelanggan</button>
-            <button class="outline-accent" onClick=${onOpenKasbon}>Kasbon</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('masuk')}>Barang masuk</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('supplier')}>Supplier</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('titipan')}>Titipan</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('ppob')}>PPOB</button>
-            ${['cash_out_daily', 'cash_out_operational', 'cash_in_transfer', 'owner_entries'].some((k) => hasPerm(member, k)) ? html`<button class="outline-accent" onClick=${() => onOpenStok('kas')}>Uang laci</button>` : null}
-            ${member.permissions?.sell || member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('riwayat')}>Riwayat</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('pribadi')}>Uang pribadi</button>` : null}
-            ${(member.role === 'pemilik' || member.permissions?.see_reports_export || member.permissions?.see_own_recap) ? html`<button class="outline-accent" onClick=${() => onOpenStok('hariini')}>Hari ini</button>` : null}
-            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('laporan')}>Laporan</button>` : null}
-            <button class="outline-accent" onClick=${() => onOpenStok('cekharga')}>Cek harga</button>
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('data')}>Data toko</button>` : null}
-            ${(member.role === 'pemilik' || member.permissions?.manage_members_settings) ? html`<button class="outline-accent" onClick=${() => onOpenStok('pengaturan')}>Pengaturan toko</button>` : null}
-            ${hasPerm(member, 'manage_products') ? html`<button class="outline-accent" onClick=${() => onOpenStok('dicari')}>Barang dicari</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${() => onOpenStok('target')}>Target</button>` : null}
-            ${hasPerm(member, 'see_reports_export') ? html`<button class="outline-accent" onClick=${() => onOpenStok('labarugi')}>Laba rugi</button>` : null}
-            ${canCashService(member) ? html`<button class="outline-accent" onClick=${() => onOpenStok('jasatunai')}>Jasa tunai</button>` : null}
-            <button class="outline-accent" onClick=${() => onOpenStok('pesanan')}>Pesanan supplier</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('utang')}>Utang supplier</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('kulakan')}>Daftar kulakan</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('stok')}>Stok</button>
-            <button class="outline-accent" onClick=${() => onOpenStok('opname')}>Opname</button>
-            ${(member.role === 'pemilik' || member.permissions?.approve_purchase_count) ? html`<button class="outline-accent" onClick=${() => onOpenStok('review')}>Persetujuan harga</button>` : null}
-            <button class="outline-accent" onClick=${onOpenPrinter}>Printer</button>
-            ${(member.role === 'pemilik' || member.permissions?.manage_members_settings)
-              ? html`<button class="outline-accent" onClick=${onOpenMembers}>Anggota</button>
-                <button class="outline-accent" onClick=${onOpenDevices}>Perangkat</button>` : null}
-            ${(member.role === 'pemilik' || member.permissions?.see_activity_log)
-              ? html`<button class="outline-accent" onClick=${onOpenReview}>Perlu perhatian</button>` : null}
-            ${member.role === 'pemilik' ? html`<button class="outline-accent" onClick=${onOpenNotif}>Notifikasi</button><button class="outline-accent" onClick=${onOpenQris}>Cocokkan QRIS</button>` : null}
-          ` : null}
-          <span style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)', fontWeight: 700 }}>${
-            // FR-SYN-01 AC1: bilah status "ONLINE · Semua data terkirim" / "ONLINE · Mengirim N data…" / "OFFLINE · N transaksi menunggu kirim".
-            online ? (pending > 0 ? `ONLINE · Mengirim ${pending} data…` : 'ONLINE · Semua data terkirim')
-                   : (pending > 0 ? `OFFLINE · ${pending} transaksi menunggu kirim` : 'OFFLINE')
-          }</span>
-        </span>
+        <span class="menu-status" style=${{ color: online ? 'var(--accent)' : 'var(--danger-text)' }}>${/* FR-SYN-01 AC1 */ status}</span>
       </div>
       ${offline.level === 'warn' ? html`
         <div style="background:var(--warn);color:#0b0f1a;padding:8px 16px;font-weight:700">
@@ -1979,12 +2000,14 @@ function Home({ onOpenStok, member, online, offline, pending, restoreWarning, on
       <${VisitBanner} />
       <${ExpiryBanner} member=${member} />
       <${Tour} />
-      ${member.view_mode === 'lengkap' ? null : html`<${SimpleHome} member=${member} offline=${offline} onOpenCashier=${onOpenCashier} onOpenKasbon=${onOpenKasbon} onOpenStok=${onOpenStok} onOpenLaci=${onOpenLaci} />`}
-      ${member.view_mode !== 'lengkap' ? null : html`<div style="padding:16px;max-width:480px;margin:0 auto">
-        <button class="primary main" style="width:100%" disabled=${offline.level === 'locked'} onClick=${onOpenCashier}>Mulai jualan (Kasir)</button>
-        <button class="outline-accent" style="width:100%;margin-top:8px" onClick=${onOpenLaci}>Laci</button>
-        <p style="color:var(--muted)">Menu lain menyusul per milestone (lihat doc/Milestone.md).</p>
-      </div>`}
+      <${SimpleHome} member=${member} />
+      <div class="menu-page">
+        ${sections.map(([title, tiles]) => {
+          const vis = tiles.filter((t) => t[3]);
+          return vis.length ? html`<section class="menu-sec" key=${title}><h3>${title}</h3>
+            <div class="menu-grid">${vis.map(([ico, label, fn, , tour]) => html`<button key=${label} class="menu-tile" data-tour=${tour} onClick=${fn}><span aria-hidden="true">${ico}</span>${label}</button>`)}</div></section>` : null;
+        })}
+      </div>
     </div>
   `;
 }
@@ -2291,15 +2314,6 @@ function App() {
     return html`<${ReviewScreen} member=${active} onBack=${() => setShowReview(false)} />`;
   }
 
-  const toggleMode = async () => {
-    const next = active.view_mode === 'lengkap' ? 'sederhana' : 'lengkap';
-    try {
-      await setViewMode(active.id, next);
-      await db.members.update(active.id, { view_mode: next });
-      setActive({ ...active, view_mode: next });
-    } catch (e) { alert(e.message); }
-  };
-
   const changeMyPin = async () => {
     if (!requireOnline()) return;
     const oldPin = prompt('PIN lama Anda:');
@@ -2314,9 +2328,9 @@ function App() {
   return html`<${Home} member=${active} online=${online} offline=${offline} pending=${pending}
     restoreWarning=${restoreWarning} onDismissRestoreWarning=${async () => { await setMeta('restore_warning_at', null); setRestoreWarning(null); }}
     onGantiOrang=${async () => { await gantiOrang(); setActive(null); }} onOpenDevices=${() => setShowDevices(true)}
-    onOpenMembers=${() => setShowMembers(true)} onOpenProducts=${() => setShowProducts(true)}
-    onOpenCashier=${openCashier} onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenKasbon=${() => setShowKasbon(true)} onOpenStok=${setShowStok} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
-    onToggleMode=${toggleMode} onChangeMyPin=${changeMyPin} />`;
+    onOpenMembers=${() => setShowMembers(true)} 
+    onOpenLaci=${() => setShowLaci('menu')} staleDrawer=${staleDrawer} onOpenReview=${() => setShowReview(true)} onOpenNotif=${() => setShowNotif(true)} onOpenCustomers=${() => setShowCustomers(true)} onOpenStok=${setShowStok} onOpenQris=${() => setShowQris(true)} onOpenPrinter=${() => setShowPrinter(true)}
+    onChangeMyPin=${changeMyPin} />`;
 }
 
 function Root() {

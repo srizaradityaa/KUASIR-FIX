@@ -70,22 +70,17 @@ import { hasPerm } from '../../../packages/shared/cashbook.mjs';
 const idr = (n) => `Rp${Number(n ?? 0).toLocaleString('id-ID')}`;
 
 /** BR-MOD-01 / TS-MOD-01..02: beranda Mode Sederhana = kartu ringkasan (bukan tombol) + paling banyak 5 tombol besar. */
-export function SimpleHome({ member, offline, onOpenCashier, onOpenKasbon, onOpenStok, onOpenLaci }) {
+export function SimpleHome({ member }) {
   const [t, setT] = useState(null); const [aman, setAman] = useState(null);
   useEffect(() => {
     loadToday(member).then(setT).catch(() => {});
     if (member.role === 'pemilik' && navigator.onLine) Promise.resolve(supabase.rpc('owner_aman', { p_member: member.id })).then(({ data }) => data && setAman(data));
   }, []);
-  const card = (l, v) => html`<div style="border:2px solid var(--line);border-radius:12px;padding:12px;flex:1"><div style="color:var(--muted)">${l}</div><div style="font-size:1.6em;font-weight:900">${v}</div></div>`;
-  const btn = (label, onClick, show = true, disabled = false) => (show ? html`<button class="primary main" style="width:100%;margin-top:10px" disabled=${disabled} onClick=${onClick}>${label}</button>` : null);
-  return html`<div style="padding:16px;max-width:480px;margin:0 auto">
+  const card = (l, v) => html`<div style="border:var(--edge) solid var(--line);background:var(--surface);border-radius:var(--radius);padding:12px;flex:1;min-width:160px"><div style="color:var(--muted)">${l}</div><div style="font-size:1.6em;font-weight:900">${v}</div></div>`;
+  return html`<div class="menu-page">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${t ? (t.laba != null ? card('Untung hari ini', idr(t.laba)) : card('Penjualan hari ini', idr(t.omzet ?? t.pribadi?.omzet ?? 0))) : null}
       ${aman ? card('Uang aman diambil', idr(aman.aman)) : null}</div>
     ${aman ? html`<p style="color:var(--muted)">Kas di laci ${idr(aman.kas_laci)} · Kasbon belum tertagih ${idr(aman.kasbon)}</p>` : null}
-    ${btn('Jual', onOpenCashier, hasPerm(member, 'sell'), offline.level === 'locked')}
-    ${btn('Kasbon & saldo', onOpenKasbon, hasPerm(member, 'sell'))}
-    ${btn('Barang masuk', () => onOpenStok('masuk'), hasPerm(member, 'purchase'))}
-    ${btn('Cek harga', () => onOpenStok('cekharga'))}
-    ${btn('Tutup laci', onOpenLaci, hasPerm(member, 'sell'))}</div>`;
+  </div>`;
 }

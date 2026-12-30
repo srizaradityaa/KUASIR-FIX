@@ -434,3 +434,13 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Gejala: di HP/PC dengan mode gelap OS, seluruh aplikasi dan /admin tampil gelap-navy, tidak seperti dokumen UI-UX terakhir (terang, biru).
 - Akar: blok `@media (prefers-color-scheme: dark)` di style.css memaksa tema gelap mengikuti OS; dokumen menyatakan mode gelap hanya perluasan opsional.
 - Perbaikan: blok itu dihapus; gelap hanya bila pengguna memilih Tema "Gelap" di Pengaturan (default Terang). Diuji dengan emulasi OS gelap: latar `rgb(238,241,245)` di aplikasi dan /admin.
+
+## #84 — tata letak membingungkan (Beranda penuh tombol, rel HP, lebar halaman, Mode lengkap)
+- Gejala (laporan pengguna): menu "Lainnya" memuat ±35 tombol bertumpuk di kepala halaman, mengulang isi menu kiri; Mode lengkap/sederhana menyembunyikan menu; lebar halaman tak seragam (480–720px); rel HP 2 baris di atas; total Kasir di HP berada jauh di bawah.
+- Perbaikan: (1) "Lainnya" = menu berkelompok (Jualan, Barang, Uang, Laporan, Pengaturan, Akun), ubin digerbang izin, tanpa mode Sederhana/Lengkap (selaras dokumen modern; menu Kasir/Produk/Kasbon/Riwayat/Laporan tak diulang). (2) Ringkasan hari ini di atas menu. (3) Satu lebar halaman 760px. (4) HP: rel jadi bilah bawah, "Keluar" pindah ke Akun > Ganti orang; total + tombol Bayar menempel di atas bilah. (5) Layar Buka laci dijelaskan sebagai langkah. (6) Pita LATIHAN ringkas di HP.
+- Diuji (Playwright, mode latihan, 1024×768 dan 393×764): menu, Kasir, Produk, Anggota.
+
+## #85 — "Tambah produk" (tanpa harga beli) vs "Barang masuk" (dengan harga beli)
+- Gejala: dua tempat mengisi barang; produk baru hanya punya harga jual sehingga modal/untung kosong.
+- Keputusan: stok dan modal tetap masuk lewat satu jalur (Barang masuk). Form Tambah produk diberi blok opsional **Stok awal + Harga beli** yang mencatat Barang masuk pertama via `savePurchase`; harga beli wajib bila stok awal diisi. Form diurutkan ulang: Nama, Harga jual, Satuan dasar, Stok awal, lalu sisanya; pengaturan lain dilipat.
+- Diuji (latihan): produk baru dengan stok 10 @ Rp62.000 → stok lokal 10 dan 1 pembelian di outbox (10 × 62000).
