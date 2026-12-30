@@ -420,3 +420,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Perbaikan: RPC `members_pull()` (migrasi 0099; SECURITY DEFINER, cek perangkat tidak dicabut, tanpa `auth_user_id`/penghitung kunci), `pullMembers()` di sync (tiap siklus + segera setelah pemasangan), event `kuasir:members` menyegarkan layar PIN. Fungsi murni `membersDiff` + tes.
 - Diuji: sebagai JWT perangkat A1 → 1 anggota dengan pin_hash; hash server (`hash_member_pin`) lolos `verifyPinLocal` dan PIN salah ditolak.
 - Catatan: pin_hash/pin_salt (PBKDF2) tersimpan di tiap perangkat toko; ini desain KP-06 (verifikasi offline), bukan celah baru.
+
+## #81 — layar PIN hanya 4 angka, padahal PIN dibuat 4–6 angka
+- Gejala: pemilik dengan PIN 6 angka tak bisa masuk; layar PIN otomatis mengirim di angka ke-4.
+- Perbaikan: `PinScreen` menerima 4–6 angka, titik bertambah sesuai ketikan, masuk lewat tombol **OK** (aktif mulai 4 angka). Tidak ada kirim otomatis, supaya PIN 6 angka tidak dihitung salah di angka ke-4 (kunci 5x salah).
+- Diuji (mode latihan, Playwright): 4 angka → masih di layar PIN, OK aktif → masuk.

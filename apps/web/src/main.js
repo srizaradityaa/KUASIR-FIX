@@ -107,7 +107,7 @@ function PhotoPicker({ members, onPick }) {
   `;
 }
 
-/** Layar PIN (UI-UX 4.1): foto besar, 4 titik, papan 3x4 >=72px, "Bukan saya". */
+/** Layar PIN (UI-UX 4.1): foto besar, titik 4–6, papan 3x4, tombol OK, "Bukan saya". */
 function PinScreen({ member, onBack, onSuccess }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState(null);
@@ -137,9 +137,7 @@ function PinScreen({ member, onBack, onSuccess }) {
 
   const tap = (d) => {
     if (lockRemaining) return;
-    const next = (pin + d).slice(0, 4);
-    setPin(next);
-    if (next.length === 4) submit(next);
+    setPin((pin + d).slice(0, 6)); // PIN 4–6 angka (form /admin); masuk lewat tombol OK, bukan otomatis di angka ke-4
   };
 
   return html`
@@ -147,7 +145,7 @@ function PinScreen({ member, onBack, onSuccess }) {
       <${Avatar} member=${member} size=${120} />
       <h2 style="font-size:calc(22px*var(--font-scale))">${member.nama}</h2>
       <div style="display:flex;gap:12px;justify-content:center;margin:12px 0">
-        ${[0, 1, 2, 3].map((i) => html`
+        ${Array.from({ length: Math.max(4, pin.length) }, (_, i) => i).map((i) => html`
           <div key=${i} style=${{
             width: '18px', height: '18px', borderRadius: '50%', border: '3px solid var(--line)',
             background: i < pin.length ? 'var(--navy)' : 'transparent',
@@ -163,6 +161,7 @@ function PinScreen({ member, onBack, onSuccess }) {
         <button onClick=${() => tap('0')}>0</button>
         <button onClick=${() => setPin(pin.slice(0, -1))}>⌫</button>
       </div>
+      <button class="primary main" style="width:100%;max-width:280px" disabled=${pin.length < 4 || !!lockRemaining} onClick=${() => submit(pin)}>OK</button>
     </div>
   `;
 }
