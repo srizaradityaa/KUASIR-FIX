@@ -493,3 +493,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - F-05 (kritis): `kode_singkat ''` bentrok indeks unik parsial → hanya satu produk tanpa kode yang bisa tersinkron; produk berikutnya (+ satuan + stok awal) ditolak. Klien menyimpan `null` bila kosong; trigger `products_norm_kode` (0105) menormalkan `''→NULL` di server (PWA lama aman) dan data live dibersihkan.
 - F-06: simpan produk tidak lagi membuat ulang baris barcode; hanya selisih (tambah/hapus) yang diantre. Hapus barcode kini sampai server (`__delete__`).
 - Cermin migrasi 0106 (`verify_member_pin` hanya service_role).
+
+## #94 — Audit menyeluruh: nomor struk, kas laci, saldo pelanggan (F-01..F-04)
+- F-01/F-02: RPC `device_self()` (0107) memberi kode perangkat asli (A1/A2) dan urutan struk tertinggi di server; klien memanggilnya sekali per perangkat (saat tarik data & sebelum struk pertama) → tak ada lagi nomor struk kembar/ulang setelah instal ulang.
+- F-03: RPC `session_expected()` (0108) = rumus server (segmen terbuka + arus kas lengkap). Layar laci & tutup laci memakai angka server bila online dan antrean kosong; selain itu "Perkiraan".
+- F-04: ledger pelanggan/kasbon membaca baris segar dari Dexie sebelum menulis (tabung kembali ke saldo tak lagi menimpa deposit).

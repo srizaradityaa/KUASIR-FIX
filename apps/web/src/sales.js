@@ -23,18 +23,27 @@ export async function getDeviceId() {
 }
 
 /**
- * BR-LOG-14/BR-TRX-15: kode perangkat pendek (mis. "A1") dipakai di nomor struk. Belum ada RPC
- * klien utk baca devices.code sendiri (celah, lihat doc/Temuan_audit.md #6) -- shortcut: pakai
- * 2 huruf pertama device_id (atau "XX" di mode latihan tanpa perangkat), upgrade ke kode asli
- * begitu RPC tsb ada.
+ * BR-LOG-14/BR-TRX-15 (F-01/F-02): kode perangkat ("A1") + urutan struk tertinggi dibaca dari server (RPC device_self) sekali per perangkat.
+ * Tanpa itu nomor struk memakai 2 huruf id (bisa kembar antar perangkat -> penjualan ditolak unik) dan urutan mulai lagi dari 1 setelah instal ulang.
+ * shortcut: bila belum pernah online, pakai 2 huruf id sementara (tidak disimpan) dan diperbaiki saat pertama online.
  */
-async function getDeviceCode() {
-  let code = await getMeta('device_code');
-  if (code) return code;
+export async function syncDeviceSelf() {
   const deviceId = await getDeviceId();
-  code = deviceId ? deviceId.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() : 'XX';
-  await setMeta('device_code', code);
-  return code;
+  if (!deviceId || (await getMeta('device_self_ok')) === deviceId) return;
+  const { data, error } = await supabase.rpc('device_self');
+  if (error || !data?.code) return;
+  await setMeta('device_code', data.code);
+  await setMeta('receipt_seq', Math.max((await getMeta('receipt_seq')) ?? 0, Number(data.receipt_seq_high) || 0));
+  await setMeta('device_self_ok', deviceId);
+}
+async function getDeviceCode() {
+  const deviceId = await getDeviceId();
+  if (deviceId && (await getMeta('device_self_ok')) !== deviceId) {
+    try { await Promise.race([syncDeviceSelf(), new Promise((_, no) => setTimeout(no, 1500))]); } catch { /* offline: pakai sementara */ }
+  }
+  const code = await getMeta('device_code');
+  if (code && (!deviceId || (await getMeta('device_self_ok')) === deviceId)) return code;
+  return deviceId ? deviceId.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() : 'XX';
 }
 
 /** BR-TRX-15: urutan struk per perangkat, dijamin bertambah lokal walau offline. */

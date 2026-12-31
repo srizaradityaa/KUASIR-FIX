@@ -4,6 +4,7 @@
 // enqueueOutbox -- tak ada state tambahan yg perlu disimpan di sini).
 import { db, LATIHAN, getMeta, setMeta, enqueueOutbox, recordServerTime } from './db.js';
 import { supabase } from './supabase.js';
+import { syncDeviceSelf } from './sales.js';
 import { kickDispatch, kickScan } from './push.js';
 import { drainMedia } from './media.js';
 import { refreshPaket, markLocked } from './plan.js';
@@ -80,6 +81,7 @@ const PULL_STORES = new Set(['drawer_sessions', 'drawer_segments', 'sales', 'sal
 
 async function pullBatch() {
   if (!(await deviceId()) || !navigator.onLine) return false;
+  await syncDeviceSelf().catch(() => {}); // F-01/F-02: kode perangkat + urutan struk dari server
   // Temuan #88: tarikan lama menyaring selisih/expected_cash jadi null untuk pemilik; tarik ulang sekali (put-gabung, aman diulang).
   // shortcut: bendera sekali jalan per perangkat, hapus setelah semua perangkat tertarik ulang.
   if (!(await getMeta('resync_88'))) { await setMeta('pull_cursor', 0); await setMeta('resync_88', 1); }

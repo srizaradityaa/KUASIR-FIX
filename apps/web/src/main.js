@@ -829,7 +829,8 @@ function LaciScreen({ member, onBack, onOpened }) {
           <div>${result.count} transaksi · penjualan ${fmt(result.total)}</div>
           ${canSee ? html`
             <div>Uang seharusnya ${fmt(result.expected)} · terhitung ${fmt(result.counted)}</div>
-            <div style="font-weight:900">Selisih ${fmt(result.selisih)}</div>` : null}
+            <div style="font-weight:900">Selisih ${fmt(result.selisih)}</div>
+            ${result.exact ? null : html`<small>Perkiraan (belum online); angka final muncul di laporan setelah sinkron.</small>`}` : null}
         </div>` : null}
       ${st?.drawer && !st.busyBy && !st.session && !result ? html`
         <p>Hitung uang modal yang ada di laci, isi di bawah, lalu tekan <b>Buka laci</b>. Setelah itu Kasir siap dipakai.</p>
@@ -841,7 +842,7 @@ function LaciScreen({ member, onBack, onOpened }) {
           <div style="border:2px solid var(--line);border-radius:12px;padding:12px">
             <div style="color:var(--muted)">Saldo laci perkiraan</div>
             <div style="font-size:1.8em;font-weight:900;color:var(--money)">${fmt(bal.expected)}</div>
-            <small>Modal ${fmt(bal.opening)} + tunai penjualan ${fmt(bal.cash)}</small>
+            <small>${bal.exact ? 'Sudah termasuk kas masuk/keluar, retur, kasbon & jasa tunai' : html`Modal ${fmt(bal.opening)} + tunai penjualan ${fmt(bal.cash)}`}</small>
             ${bal.waiting.length ? html`<div style="margin-top:6px;font-weight:700">Perkiraan · menunggu sinkronisasi ${bal.waiting.join(', ')}</div>` : null}
           </div>` : null}
         ${bal?.receh?.low ? html`<div style="background:var(--warn);color:#0b0f1a;padding:8px;border-radius:8px;margin-top:8px;font-weight:700">Receh hampir habis (perkiraan Rp${bal.receh.estimate.toLocaleString('id-ID')}).</div>` : null}

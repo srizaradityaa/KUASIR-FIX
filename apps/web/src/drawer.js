@@ -1,5 +1,5 @@
 // MS-4.1 (FR-LAC-01/02, BR-LAC-03..07, 11): buka sesi laci + saldo perkiraan.
-import { db, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
+import { db, LATIHAN, enqueueOutbox, getMeta, setMeta, correctedNow } from './db.js';
 import { supabase } from './supabase.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { sessionCash, sessionTotals, recehEstimate, recapByMember } from '../../../packages/shared/laci.mjs';
@@ -66,18 +66,26 @@ export async function openSession(member, drawer, openingCash, openingDenoms = n
   return row;
 }
 
+/** F-03: uang seharusnya versi server (arus kas lengkap + hitungan serah terima), sama dgn rumus tutup laci. Hanya bila online & antrean kosong; selain itu null (pakai perkiraan lokal). */
+async function serverExpected(sessionId) {
+  if (LATIHAN || !navigator.onLine || (await db.outbox.count()) > 0) return null;
+  try { const { data, error } = await supabase.rpc('session_expected', { p_session: sessionId }); return error || data == null ? null : Number(data); } catch { return null; }
+}
+
 /** FR-LAC-02: saldo perkiraan + penanda "menunggu sinkronisasi" (AC2) + tanda "Sesi digabung" utk pemilik (AC4). */
 export async function drawerBalance(drawerId) {
   const session = await openSessionOf(drawerId);
   if (!session) return null;
   const [sessions, sales] = [await db.drawer_sessions.toArray(), await db.sales.toArray()];
-  const { opening, cash, expected } = sessionCash(session.id, sessions, sales);
+  const local = sessionCash(session.id, sessions, sales);
+  const srv = await serverExpected(session.id);
+  const { opening, cash } = local; const expected = srv ?? local.expected; // shortcut: offline/antre = perkiraan lokal (tanpa kas keluar, retur, jasa tunai)
   const live = (await getMeta('drawer_live', {}))[drawerId];
   const waiting = [...(await db.outbox.count() > 0 ? ['HP ini'] : []), ...(live?.pending_devices ?? [])];
   const merged = sessions.filter((s) => s.status === 'merged' && s.merged_into === session.id)
     .map((s) => ({ id: s.id, opening_cash: s.opening_cash, differs: s.opening_cash !== session.opening_cash }));
   const cfg = await getSettings();
-  return { session, opening, cash, expected, waiting, merged,
+  return { session, opening, cash, expected, exact: srv != null, waiting, merged,
     receh: recehEstimate(session, sales, cfg.receh_low_threshold), recap: recapByMember(session.id, sessions, sales) };
 }
 
@@ -107,14 +115,18 @@ export async function closeSession(member, session, counted, closingDenoms = nul
   const n = Math.round(Number(counted));
   if (!Number.isFinite(n) || n < 0) throw new Error('VALIDATION_FAILED: hitungan tak valid');
   const [sessions, sales] = [await db.drawer_sessions.toArray(), await db.sales.toArray()];
-  const { expected } = sessionCash(session.id, sessions, sales);
+  // F-03: kosongkan antrean (maks ~4 dtk) lalu minta angka server; gagal/offline -> perkiraan lokal.
+  kickSync();
+  for (let i = 0; i < 16 && !LATIHAN && navigator.onLine && (await db.outbox.count()) > 0; i++) await new Promise((r) => setTimeout(r, 250));
+  const srv = await serverExpected(session.id);
+  const expected = srv ?? sessionCash(session.id, sessions, sales).expected;
   const totals = sessionTotals(session.id, sessions, sales);
   const at = (await correctedNow()).toISOString();
   await enqueueOutbox({ kind: 'event', entity: 'session_close',
     data: { id: session.id, closed_by: member.id, counted_cash: n, closing_denoms: closingDenoms, occurred_at: at } });
   await db.drawer_sessions.update(session.id, { status: 'closed', closed_by: member.id, closed_at: at, counted_cash: n });
   kickSync();
-  return { expected, counted: n, selisih: n - expected, ...totals };
+  return { expected, exact: srv != null, counted: n, selisih: n - expected, ...totals };
 }
 
 /** Laporan sesi (FR-LAC-03 AC3, FR-LAC-04 AC6): segmen (hasil sync) + catatan tertunda (server, perlu online). */

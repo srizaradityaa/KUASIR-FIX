@@ -22,7 +22,8 @@ export async function kasbonDetail(customerId) {
   return data;
 }
 
-async function ledger(member, customer, type, amount, extra = {}) {
+async function ledger(member, customer0, type, amount, extra = {}) {
+  const customer = (await db.master_customers.get(customer0.id)) ?? customer0; // F-04: baris segar
   if (!(amount > 0)) throw new Error('VALIDATION_FAILED: jumlah harus lebih dari 0');
   if (amount > (customer.kasbon_balance ?? 0)) throw new Error('VALIDATION_FAILED: melebihi sisa kasbon');
   const ev = { id: uuid7(), customer_id: customer.id, account: 'kasbon', type, amount, member_id: member.id, occurred_at: new Date().toISOString(), ...extra };

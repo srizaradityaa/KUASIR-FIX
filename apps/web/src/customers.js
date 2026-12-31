@@ -43,7 +43,8 @@ export async function upsertCustomer(member, f) {
   return row;
 }
 
-async function ledger(member, c, account, type, amount, { sessionId = null, method = 'tunai', containerProductId = null } = {}) {
+async function ledger(member, c0, account, type, amount, { sessionId = null, method = 'tunai', containerProductId = null } = {}) {
+  const c = (await db.master_customers.get(c0.id)) ?? c0; // F-04: baris segar, bukan objek layar yang bisa basi
   if (!(amount > 0)) throw new Error('VALIDATION_FAILED: jumlah harus lebih dari 0');
   const bal = { saldo: 'saldo_balance', deposit: 'deposit_balance' }[account];
   const sign = ['masuk', 'terima'].includes(type) ? 1 : -1;
