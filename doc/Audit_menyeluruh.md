@@ -4,3 +4,7 @@ Metode: tiap modul dibaca, temuan hanya dicatat bila terverifikasi dari kode (fi
 Urutan modul: 1 inti uang (sales, money, kembalian, pricing) · 2 sinkron (sync, db, outbox) · 3 laci/kas · 4 stok/pembelian/opname · 5 kasbon/pelanggan/konsinyasi/ppob · 6 produk · 7 layar (main.js dst.) · 8 fungsi edge · 9 SQL (RPC tulis).
 
 ## Temuan
+
+### Modul 1 — sales.js
+- **F-01 (TINGGI) BARU** — `sales.js:getDeviceCode` memakai 2 karakter pertama `device_id` sebagai kode struk, bukan `devices.code` server (A1, A2…). Ada indeks `unique (toko_id, receipt_no)` (0007:34). Dua perangkat yang awalan 2-hex-nya sama (peluang 1/256 per pasangan; sekarang ada A1 `12…` dan A2 `00…`) menghasilkan nomor struk kembar → `sync_push` menolak penjualan (`unique_violation` masuk `sync_rejections`) dan penjualan tidak masuk laporan server. Perangkat tak bisa membaca baris `devices` sendiri (policy `p_devices_owner` hanya non-perangkat). Perbaikan: RPC `device_self()` mengembalikan `code` + `receipt_seq_high`; klien memakai kode itu.
+- **F-02 (SEDANG) BARU** — `receipt_seq` hanya di Dexie lokal (`sales.js:43`). Hapus data situs/pasang ulang perangkat yang sama → nomor kembali 000001 → tabrakan dengan struk lama (indeks unik sama). `devices.receipt_seq_high` ada di server tetapi tak dipakai klien. Perbaikan: ambil `max(lokal, receipt_seq_high)` dari `device_self()`.
