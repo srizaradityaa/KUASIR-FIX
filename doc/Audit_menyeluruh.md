@@ -15,3 +15,12 @@ Urutan modul: 1 inti uang (sales, money, kembalian, pricing) · 2 sinkron (sync,
 
 ### Modul 3 — drawer.js, laci.mjs
 - **F-03 (TINGGI) BARU** — `laci.mjs:sessionCash` (dipakai `drawerBalance` dan `closeSession`) menghitung uang seharusnya = modal + Σ(cash_received − change_given) penjualan `completed`. Rumus server `session_cash_flow` juga menjumlah: `cash_entries` (kas masuk/keluar), `customer_ledger` tunai (bayar kasbon mandiri, deposit, saldo), `cash_services` (tarik/transfer tunai), pengembalian tunai `voids.refund_cash` dan `sale_returns.refund_cash`. Akibatnya "Saldo perkiraan" dan `selisih` yang ditampilkan saat tutup laci (`closeSession` → `selisih: n − expected`) salah setiap ada kas keluar/retur tunai/jasa tunai: selisih palsu muncul di layar penutup. Dexie tak punya tabel `cash_entries`, dan `sync_pull` tak mengembalikannya, jadi klien tak bisa menghitung sendiri. Perbaikan: RPC `session_expected(p_session)` (definer, `device_toko_id()`) = modal + `session_cash_flow`; klien memakai itu saat online (+ penjualan yang masih di antrean), dan menandai "perkiraan" saat offline.
+
+### Modul 4 — stock.js, purchases.js, opname.js
+- Tidak ada bug terverifikasi di klien. Validasi lokal ada; stok lokal naik/turun konsisten dengan kejadian outbox.
+- Catatan (shortcut yang sudah terdokumentasi, bukan bug): `paySupplier` tidak memeriksa uang laci cukup; saldo utang lokal bisa negatif bila bayar melebihi utang (tak ada batas atas).
+
+### Modul 5 — customers.js, kasbon.js, consign.js, ppob.js
+- Diperiksa: `customer_ledger.method` default NULL → `pemutihan` tidak ikut dihitung sebagai kas laci di `session_cash_flow` (benar).
+- **F-04 (SEDANG) BARU** — `customers.js:tabungKembali` memanggil `kembalikanDeposit(m, c, …)` lalu `isiSaldo(m, c, …)` dengan objek `c` yang SAMA (basi). `ledger()` menulis `{...c, [bal]: c[bal] ± amount}` sehingga panggilan kedua menimpa pengurangan deposit dari panggilan pertama: untuk "Tabung kembali → ke saldo", `deposit_balance` lokal tidak berkurang (server benar). Selama antrean belum kosong `refreshCustomers` tak menarik ulang, jadi layar menampilkan deposit salah dan pengecekan "saldo tidak cukup" bisa lolos untuk pengembalian berikutnya (ditolak server → rejection). Perbaikan: `ledger()` membaca baris terbaru dari `db.master_customers` sebelum menulis (atau `modify` atomik), bukan memakai objek argumen.
+- Layar Kasbon sudah membaca baris segar dari Dexie sebelum bayar/putihkan (aman).
