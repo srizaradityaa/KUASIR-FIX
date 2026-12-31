@@ -482,3 +482,9 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - **Belum diterapkan (menunggu persetujuan pengguna):** `drop function activity_log_list(uuid,text,integer)` — migrasi 0104 sudah ada di repo.
 - Catatan desain, tidak diubah: `members_pull` mengirim `pin_hash`/`pin_salt` ke tiap perangkat toko agar PIN diverifikasi lokal (KP-06); PIN 4 angka dapat ditebak offline oleh perangkat yang sah. Tutup dengan PIN lebih panjang atau verifikasi server bila ancaman ini relevan.
 - Audit statis klien (uang/stok, `main.js`) belum dikerjakan: agen audit terhenti karena batas pemakaian.
+
+## #92 — Klik ganda "SELESAI" membuat dua penjualan; tanggal UTC bukan WIB
+- `selesai()` di Kasir hanya dijaga state `saving` (terbaca setelah render). Dua klik cepat → dua penjualan (diuji Playwright: 2 baris `sales`). Perbaikan: kunci sinkron `useRef` (`payLock`); setelah itu 1 penjualan.
+- Tanggal bawaan layar QRIS, jatuh tempo kasbon, dan hari opname bergilir memakai `toISOString().slice(0,10)` (UTC): pukul 00.00–07.00 WIB jatuh ke kemarin. Diganti `dayKey()` (tanggal lokal perangkat).
+- 0104 diterapkan: overload lama `activity_log_list(uuid,text,integer)` dihapus (atas persetujuan pengguna).
+- Belum diaudit: sisa modul uang/stok dan `main.js` secara menyeluruh (agen audit kena batas pemakaian, pulih 14.20).

@@ -3,13 +3,14 @@ import { db, enqueueOutbox, getMeta, setMeta } from './db.js';
 import { supabase } from './supabase.js';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { pickRolling } from '../../../packages/shared/opname.mjs';
+import { dayKey } from '../../../packages/shared/today.mjs';
 
 export const canCount = (m) => m?.role === 'pemilik' || !!m?.permissions?.stock_count || !!m?.permissions?.approve_purchase_count;
 export const canApproveCount = (m) => m?.role === 'pemilik' || !!m?.permissions?.approve_purchase_count;
 
 /** AC2: usulan hari ini, dipilih lokal; hasil dikunci per hari agar daftar tak berubah saat dibuka ulang. */
 export async function rollingToday(now = new Date()) {
-  const day = now.toISOString().slice(0, 10);
+  const day = dayKey(now.toISOString()); // tanggal lokal (WIB), bukan UTC
   const saved = await getMeta('rolling_today');
   const products = await db.master_products.toArray();
   if (saved?.day === day) return products.filter((p) => saved.ids.includes(p.id));

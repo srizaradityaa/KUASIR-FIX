@@ -58,6 +58,7 @@ import { formatStock, quickWeighSteps, weighedLineTotal, allocateProportional } 
 import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
+import { dayKey } from '../../../packages/shared/today.mjs';
 import { drawerStale, DENOMS, denomTotal } from '../../../packages/shared/laci.mjs';
 import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
 import { saveSale, getDeviceId, cancelOrder, listOpenOrders, lastBasket } from './sales.js';
@@ -595,7 +596,7 @@ function KasbonScreen({ member, onBack }) {
 
 /** MS-5.6 (BR-TRX-05, FR-BYR-04 AC3): pemilik mencocokkan total QRIS harian; selisih memicu notifikasi di server. */
 function QrisScreen({ member, onBack }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(dayKey(new Date().toISOString()));
   const [total, setTotal] = useState('');
   const [res, setRes] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -1332,7 +1333,7 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   }
   const sug = suggestCash(total);
   const nonCashAmt = shop - kasbonAmt - saldoUse;
-  const doneNonCash = () => onDone({ method, reference: ref, kasbon: kasbonAmt, saldoUse, kasbonPay: 0, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: overLimit ? () => requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas') : null });
+  const doneNonCash = () => onDone({ method, reference: ref, kasbon: kasbonAmt, saldoUse, kasbonPay: 0, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, dueDate: kasbonAmt > 0 && dueDays ? dayKey(new Date(Date.now() + dueDays * 864e5).toISOString()) : null, getApproval: overLimit ? () => requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas') : null });
   const methodBar = html`<div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap">${[['tunai', 'Tunai'], ['qris', 'QRIS'], ['transfer', 'Transfer']].map(([k, l]) => html`<button key=${k} class="filter-pill ${method === k ? 'active' : ''}" onClick=${() => setMethod(k)}>${l}</button>`)}</div>`;
   if (method !== 'tunai') return html`<div class="pay" style="text-align:center">
     <h2>Bayar ${method === 'qris' ? 'QRIS' : 'transfer'}</h2>${methodBar}
@@ -1346,7 +1347,7 @@ function PayPanel({ member, initialCustId, total: shop, cfg, products, unitsByPr
   const shortfall = swap && receh > 0 && swap.price > receh ? swap.price - receh : 0;
   const digit = (d) => pick(Number(`${received ?? ''}${d}`) || (d === '0' || d === '000' ? 0 : null));
   const back = () => { const t = String(received ?? '').slice(0, -1); pick(t === '' ? null : Number(t)); };
-  const finish = (print) => onDone({ print, received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? new Date(Date.now() + dueDays * 864e5).toISOString().slice(0, 10) : null, getApproval: (overLimit || needSmallApproval) ? async () => { if (overLimit) { const a = await requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas'); if (!a) return null; } if (needSmallApproval) return requestApproval(member, 'small_discount', 'Potongan kecil'); return member.id; } : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null });
+  const finish = (print) => onDone({ print, received, mode, kasbon: kasbonAmt, saldoUse, kasbonPay, dueDate: kasbonAmt > 0 && dueDays ? dayKey(new Date(Date.now() + dueDays * 864e5).toISOString()) : null, getApproval: (overLimit || needSmallApproval) ? async () => { if (overLimit) { const a = await requestApproval(member, 'kasbon_over_limit', 'Kasbon melewati batas'); if (!a) return null; } if (needSmallApproval) return requestApproval(member, 'small_discount', 'Potongan kecil'); return member.id; } : null, customerId: cust?.id ?? null, customerName: cust?.nama ?? null, swapRow: swap ? { id: uuid7(), product_id: swap.product.id, unit_id: swap.unit.id, nama: swap.product.nama, unit_nama: swap.unit.nama, qty: 1, unit_price: swap.price, price_source: 'Eceran', discount_c: 0, note: '', is_free: false } : null });
   return html`<div class="pay">
     <div class="pay-top"><button onClick=${onCancel}>◀ Kembali</button><div class="pay-total">TOTAL <span class="rp">Rp</span>${shop.toLocaleString('id-ID')}${total !== shop ? html` <small>· tunai ${rp(total)}</small>` : null}</div></div>
     ${methodBar}
@@ -1725,12 +1726,14 @@ function CashierScreen({ member, onBack, initialPay = false }) {
     }
   };
   const bayar = async () => { if (cart.length === 0) return; setPayCfg((await getMeta('toko_settings')) ?? {}); setShowPay(true); };
+  const payLock = useRef(false);
   const selesai = async (pay) => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || payLock.current) return; // Temuan #92: `saving` (state) baru terbaca setelah render; dua ketukan cepat = dua penjualan
+    payLock.current = true;
     setSaving(true);
     try {
       if (activeOrder) pay = { ...pay, order: activeOrder };
-      if (pay?.getApproval) { const ap = await pay.getApproval(); if (!ap) { setSaving(false); return; } pay = { ...pay, approverId: ap }; }
+      if (pay?.getApproval) { const ap = await pay.getApproval(); if (!ap) { setSaving(false); payLock.current = false; return; } pay = { ...pay, approverId: ap }; }
       const drawer = await myDrawer(member);
       const session = drawer ? await openSessionOf(drawer.id) : null;
       // Mode latihan (perangkat belum dipasangkan, tanpa laci server) tetap boleh jual tanpa sesi.
@@ -1746,7 +1749,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
       if (pay?.print) cetak('ble', { id: saleIdOut }); // SELESAI + CETAK STRUK (§4.3); gagal -> pesan + tombol cetak lain tetap ada
       setSavedMsg(`Tersimpan. Struk ${receipt_no} — Rp${total.toLocaleString('id-ID')}`);
       setTimeout(() => setSavedMsg(null), 6000);
-    } catch (e) { alert(e.message); } finally { setSaving(false); }
+    } catch (e) { alert(e.message); } finally { setSaving(false); payLock.current = false; }
   };
 
   const speakTotal = () => {
