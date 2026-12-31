@@ -86,7 +86,8 @@ export async function upsertProduct(member, target) {
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   const toko_id = await getTokoId();
   const id = target.id ?? uuid7();
-  await assertUnique('kode_singkat', target.kode_singkat, id);
+  const kode = target.kode_singkat?.trim() || null; // '' bentrok unik server (F-05): kosong = NULL
+  await assertUnique('kode_singkat', kode, id);
   for (const bc of target.barcodes ?? []) {
     const clash = (await db.master_product_barcodes.toArray()).find((b) => b.barcode === bc && b.product_id !== id);
     if (clash) throw new Error('VALIDATION_FAILED: barcode sudah dipakai produk lain');
@@ -98,7 +99,7 @@ export async function upsertProduct(member, target) {
     category_id: target.category_id ?? null,
     kind: target.kind ?? 'stok',
     nama: target.nama,
-    kode_singkat: target.kode_singkat ?? null,
+    kode_singkat: kode,
     merek: target.merek ?? null,
     deskripsi: target.deskripsi ?? null,
     tags: target.tags ?? [],
@@ -141,9 +142,15 @@ export async function upsertProduct(member, target) {
   await queueMaster('product_units', unitRow, member?.id);
   if (prevUnit) await logPrice({ product_id: id, unit_id: unitId, old: prevUnit.price, neu: unitRow.price, member_id: member?.id });
 
-  // Barcode: ganti seluruh set dgn yg dikirim (sederhana, cukup utk AC1/AC2 MS-2.1).
-  await db.master_product_barcodes.where('product_id').equals(id).delete();
-  for (const barcode of target.barcodes ?? []) {
+  // Barcode: diff terhadap set lama (F-06). Baris yang barcode-nya sama dipertahankan (id sama); yang dibuang dihapus di server; hanya yang baru dibuat.
+  const want = [...new Set(target.barcodes ?? [])];
+  for (const old of await db.master_product_barcodes.where('product_id').equals(id).toArray()) {
+    if (want.includes(old.barcode)) continue;
+    await db.master_product_barcodes.delete(old.id);
+    await queueMasterDelete('product_barcodes', old.id, member?.id);
+  }
+  const have = new Set((await db.master_product_barcodes.where('product_id').equals(id).toArray()).map((b) => b.barcode));
+  for (const barcode of want.filter((b) => !have.has(b))) {
     const bcRow = { id: uuid7(), barcode, toko_id, unit_id: unitId, product_id: id, is_store_generated: false };
     await db.master_product_barcodes.put(bcRow);
     // Temuan #21: product_id cuma field lokal (lookup cepat by produk) -- Model_data §6.7

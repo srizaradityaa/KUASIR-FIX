@@ -488,3 +488,8 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Tanggal bawaan layar QRIS, jatuh tempo kasbon, dan hari opname bergilir memakai `toISOString().slice(0,10)` (UTC): pukul 00.00–07.00 WIB jatuh ke kemarin. Diganti `dayKey()` (tanggal lokal perangkat).
 - 0104 diterapkan: overload lama `activity_log_list(uuid,text,integer)` dihapus (atas persetujuan pengguna).
 - Belum diaudit: sisa modul uang/stok dan `main.js` secara menyeluruh (agen audit kena batas pemakaian, pulih 14.20).
+
+## #93 — Audit menyeluruh: kode singkat kosong & barcode (F-05, F-06)
+- F-05 (kritis): `kode_singkat ''` bentrok indeks unik parsial → hanya satu produk tanpa kode yang bisa tersinkron; produk berikutnya (+ satuan + stok awal) ditolak. Klien menyimpan `null` bila kosong; trigger `products_norm_kode` (0105) menormalkan `''→NULL` di server (PWA lama aman) dan data live dibersihkan.
+- F-06: simpan produk tidak lagi membuat ulang baris barcode; hanya selisih (tambah/hapus) yang diantre. Hapus barcode kini sampai server (`__delete__`).
+- Cermin migrasi 0106 (`verify_member_pin` hanya service_role).
