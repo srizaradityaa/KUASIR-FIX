@@ -4,6 +4,8 @@ import { LATIHAN } from './db.js';
 
 const real = () => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true },
+  // Temuan #90: jaringan putus tampil mentah sebagai "TypeError: Failed to fetch"; tetap TypeError agar cek instanceof pustaka jalan.
+  global: { fetch: (...a) => fetch(...a).catch((e) => { throw e instanceof TypeError ? new TypeError('Tidak ada koneksi internet. Coba lagi saat online.') : e; }) },
 });
 
 // Mode latihan: tak ada satu pun panggilan ke server (BR-TUT-02: tak disinkron ke data nyata).

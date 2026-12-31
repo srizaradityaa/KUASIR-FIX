@@ -471,3 +471,14 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - Pola akar masalah #76–#89: (1) hak akses (grant) lupa pada migrasi baru, (2) izin bawaan peran hidup di klien tetapi server membaca kolom `permissions` mentah, (3) uji hanya pada data latihan, tak pernah memanggil RPC sungguhan, (4) CSS bergantung format string atribut. Pencegahan: tes cocokkan-daftar RPC klien vs `pg_proc` (belum ditulis).
 - Sisa: `activity_log_list` punya dua overload (3 dan 7 argumen); klien selalu mengirim 7 sehingga aman, overload lama bisa dihapus.
 - Tata letak: bingkai 1180px, halaman berformulir dua kolom (≥701px), Uang laci berupa kisi tombol, jarak vertikal dirapatkan.
+
+## #90 — Pesan jaringan mentah
+- Saat offline, layar menampilkan "TypeError: Failed to fetch". `supabase.js` kini membungkus `fetch` → "Tidak ada koneksi internet. Coba lagi saat online." (tetap `TypeError`).
+
+## #91 — Audit server mendalam
+- Diperiksa langsung ke DB hidup: RLS aktif di semua tabel `public`, tak ada hak tulis langsung untuk `anon`/`authenticated`; semua `admin_*` menolak akun biasa (`ADMIN_ONLY`); `sync_pull` pemilik OK (#88); 14 RPC tanpa grant (#89).
+- **Lintas toko (migrasi 0103):** 11 RPC (`activity_log_list` ×2, `device_invites_list_requested`, `device_list`, `device_revoke`, `list_sync_rejections`, `member_change_pin`, `member_upsert`, `members_list`, `notification_list`, `resolve_sync_rejection`) memuat anggota pelaku dari id kiriman klien tanpa mencocokkan `device_toko_id()`. Perangkat toko A yang tahu id + PIN pemilik toko B dapat membaca/mengubah toko B. Kini ditolak (`VALIDATION_FAILED: anggota tidak dikenal`); diuji dengan perangkat toko sementara (digulung).
+- **`verify_member_pin`** (PBKDF2, definer) bisa dipanggil `anon`/`authenticated` → celah beban CPU. Dicabut dari keduanya (hanya `service_role`).
+- **Belum diterapkan (menunggu persetujuan pengguna):** `drop function activity_log_list(uuid,text,integer)` — migrasi 0104 sudah ada di repo.
+- Catatan desain, tidak diubah: `members_pull` mengirim `pin_hash`/`pin_salt` ke tiap perangkat toko agar PIN diverifikasi lokal (KP-06); PIN 4 angka dapat ditebak offline oleh perangkat yang sah. Tutup dengan PIN lebih panjang atau verifikasi server bila ancaman ini relevan.
+- Audit statis klien (uang/stok, `main.js`) belum dikerjakan: agen audit terhenti karena batas pemakaian.
