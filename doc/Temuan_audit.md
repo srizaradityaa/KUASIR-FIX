@@ -507,3 +507,6 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 
 ## #97 — Audit menyeluruh: tanggal buku penjualan (F-10)
 - `sales.business_date` kini tanggal Jakarta (bukan UTC); penjualan 00.00–06.59 WIB tidak lagi masuk laporan kemarin. Data lama diisi ulang. Koreksi F-01: server sudah memberi akhiran `-R` pada struk kembar (tidak menolak).
+
+## #98 — Audit menyeluruh: bayar supplier (F-11)
+- Klien menolak bayar supplier melebihi utang (selaras dengan server). F-12 (retur dari pembayaran saldo) dicatat, menunggu keputusan kebijakan.

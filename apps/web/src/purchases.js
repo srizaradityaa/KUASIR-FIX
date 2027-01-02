@@ -111,6 +111,9 @@ export async function paySupplier(member, { supplierId, drawer = 0, outside = 0,
   if (!(total > 0)) throw new Error('VALIDATION_FAILED: jumlah bayar harus > 0');
   if (drawer > 0 && !sessionId) throw new Error('VALIDATION_FAILED: laci belum dibuka');
   await db.transaction('rw', db.master_suppliers, db.outbox, async () => {
+    // F-11: server menolak bayar > utang (apply_supplier_payment_event); tolak di klien agar uang laci tak keluar tanpa catatan sah.
+    const sup = await db.master_suppliers.get(supplierId);
+    if (total > (sup?.debt_balance ?? 0)) throw new Error('VALIDATION_FAILED: bayar melebihi utang supplier');
     await db.master_suppliers.where('id').equals(supplierId).modify((s) => { s.debt_balance = (s.debt_balance ?? 0) - total; });
     await enqueueOutbox({ kind: 'event', entity: 'supplier_payment', data: { id: uuid7(), supplier_id: supplierId, member_id: member.id, purchase_id: purchaseId,
       from_drawer: drawer, from_outside: outside, from_owner: owner, session_id: sessionId, occurred_at: new Date().toISOString() } });
