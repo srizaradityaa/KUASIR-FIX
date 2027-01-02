@@ -56,7 +56,8 @@ Deno.serve(cors(async (req: Request) => {
   let code = "";
   for (let i = 0; i < 10; i++) {
     code = randomCode();
-    const { data: clash } = await admin.from("device_invites").select("id").eq("toko_id", device.toko_id).eq("code", code).in("status", ["open", "requested"]).maybeSingle();
+    // F-08: cek bentrok lintas toko, karena device-invite-request mencari kode tanpa toko.
+    const { data: clash } = await admin.from("device_invites").select("id").eq("code", code).in("status", ["open", "requested"]).limit(1).maybeSingle();
     if (!clash) break;
   }
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();

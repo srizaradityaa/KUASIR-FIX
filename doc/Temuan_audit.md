@@ -501,3 +501,6 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 
 ## #95 — Audit menyeluruh: input rupiah (F-07)
 - `parseRp` (format id-ID, dibulatkan) dipakai di semua prompt nominal; harga produk/tier/promo dibulatkan ke rupiah utuh. Temuan rendah F-08/F-09 (fungsi undangan perangkat) dicatat di `doc/Audit_menyeluruh.md`, belum diperbaiki.
+
+## #96 — Audit menyeluruh: undangan perangkat (F-08, F-09)
+- `device-invite-create`: kode undangan dicek bentrok lintas toko. `device-invite-approve`: galat `updateUserById` tidak diabaikan; update status dijaga `status='requested'` dan perangkat/akun dibatalkan bila kalah balapan.

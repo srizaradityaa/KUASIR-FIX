@@ -85,14 +85,18 @@ Deno.serve(cors(async (req: Request) => {
     return err("VALIDATION_FAILED", deviceErr.message, 422);
   }
 
-  await admin.auth.admin.updateUserById(authUser.user.id, {
+  // F-09: galat jangan diabaikan, dan hanya satu persetujuan yang boleh menang atas undangan yang sama.
+  const undo = async () => { await admin.from("devices").delete().eq("id", deviceRow.id); await admin.auth.admin.deleteUser(authUser.user.id); };
+  const { error: metaErr } = await admin.auth.admin.updateUserById(authUser.user.id, {
     app_metadata: { role: "device", toko_id: device.toko_id, device_id: deviceRow.id },
   });
+  if (metaErr) { await undo(); return err("VALIDATION_FAILED", metaErr.message, 422); }
 
-  await admin.from("device_invites").update({
+  const { data: won } = await admin.from("device_invites").update({
     status: "approved", device_id: deviceRow.id, device_login: deviceLogin, pending_password: devicePassword,
     approved_by: actor.id, approved_at: new Date().toISOString(),
-  }).eq("id", invite.id);
+  }).eq("id", invite.id).eq("status", "requested").select("id");
+  if (!won?.length) { await undo(); return err("VALIDATION_FAILED", "undangan sudah diproses", 409); }
 
   await admin.from("audit_log").insert({
     toko_id: device.toko_id, member_id: actor.id, action: "device-invite-approve",
