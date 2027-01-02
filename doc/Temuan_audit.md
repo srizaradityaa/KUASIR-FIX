@@ -510,3 +510,6 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 
 ## #98 — Audit menyeluruh: bayar supplier (F-11)
 - Klien menolak bayar supplier melebihi utang (selaras dengan server). F-12 (retur dari pembayaran saldo) dicatat, menunggu keputusan kebijakan.
+
+## #99 — Audit menyeluruh: sesi laci lintas toko (F-13)
+- Isi saldo PPOB dari laci dan setoran titipan dari laci kini memvalidasi sesi milik toko yang sama (migrasi 0110).
