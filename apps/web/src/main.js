@@ -59,6 +59,7 @@ import { searchProducts } from '../../../packages/shared/search.mjs';
 import { verifyPinLocal } from '../../../packages/shared/pin.mjs';
 import { uuid7 } from '../../../packages/shared/uuid7.mjs';
 import { dayKey } from '../../../packages/shared/today.mjs';
+import { parseRp } from '../../../packages/shared/rupiah.mjs';
 import { drawerStale, DENOMS, denomTotal } from '../../../packages/shared/laci.mjs';
 import { ucapkanTotal, ucapkanKembalian } from '../../../packages/shared/terbilang.mjs';
 import { saveSale, getDeviceId, cancelOrder, listOpenOrders, lastBasket } from './sales.js';
@@ -474,7 +475,7 @@ function CustomersScreen({ member, onBack }) {
   const run = async (fn) => { try { await fn(); setMsg(null); await load(); } catch (e) { setMsg(e.message.replace('VALIDATION_FAILED: ', '')); } };
   const sessionOf = async () => { const d = await myDrawer(member); return d ? (await openSessionOf(d.id))?.id ?? null : null; };
   const money = (label, fn, needSession) => run(async () => {
-    const v = Number(prompt(label));
+    const v = parseRp(prompt(label));
     if (!(v > 0)) return;
     const sid = await sessionOf();
     if (needSession && !sid && (await getDeviceId())) throw new Error('Laci belum dibuka.');
@@ -484,7 +485,7 @@ function CustomersScreen({ member, onBack }) {
     const ws = (await db.master_products.toArray()).filter((p) => p.kind === 'wadah');
     const w = ws.length === 1 ? ws[0] : ws.find((p) => p.nama === prompt(`Wadah apa? (${ws.map((p) => p.nama).join(', ')})`));
     if (!w) return;
-    const v = Number(prompt('Deposit yang dikembalikan (Rp):', sel.deposit_balance || ''));
+    const v = parseRp(prompt('Deposit yang dikembalikan (Rp):', sel.deposit_balance || ''));
     if (!(v > 0)) return;
     const sid = await sessionOf();
     if (!sid && (await getDeviceId())) throw new Error('Laci belum dibuka.');
@@ -549,7 +550,7 @@ function KasbonScreen({ member, onBack }) {
   const act = async (fn) => { try { await fn(); kickSync(); setTimeout(load, 1500); } catch (e) { alert(e.message.replace('VALIDATION_FAILED: ', '')); } };
   const bayar = (debtId) => act(async () => {
     const c = await db.master_customers.get(sel.id);
-    const v = Number(prompt(`Bayar kasbon ${c.nama} (sisa ${rp(c.kasbon_balance)}):`));
+    const v = parseRp(prompt(`Bayar kasbon ${c.nama} (sisa ${rp(c.kasbon_balance)}):`));
     if (!(v > 0)) return;
     const d = await myDrawer(member);
     const sid = d ? (await openSessionOf(d.id))?.id ?? null : null;
@@ -1498,9 +1499,9 @@ function CashierScreen({ member, onBack, initialPay = false }) {
     let ppob = {};
     if (product.kind === 'layanan' && product.ppob_provider_id) { // FR-PPB-01 AC2/AC3/AC5
       if (product.open_amount != null) {
-        const nominal = Number(prompt(`Nominal ${product.nama} (Rp):`, product.open_amount || ''));
+        const nominal = parseRp(prompt(`Nominal ${product.nama} (Rp):`, product.open_amount || ''));
         if (!(nominal > 0)) return;
-        const admin = Number(prompt('Biaya admin toko (Rp):', product.admin_fee ?? 0));
+        const admin = parseRp(prompt('Biaya admin toko (Rp):', product.admin_fee ?? 0));
         if (!Number.isFinite(admin) || admin < 0) return;
         ppob = { ppob_amount: nominal, ppob_admin_fee: admin, fixedPrice: nominal + admin };
       }
@@ -1521,7 +1522,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
   const addFreeItem = () => {
     const nama = prompt('Nama barang:');
     if (!nama) return;
-    const harga = Number(prompt('Harga:', '0'));
+    const harga = parseRp(prompt('Harga:', '0'));
     if (!Number.isFinite(harga) || harga < 0) return;
     setCart((c) => [...c, {
       id: uuid7(), product_id: null, unit_id: null, nama, unit_nama: '', is_weighed: false,
@@ -1555,7 +1556,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
       if (!confirm(`Barang "${code}" belum terdaftar. Daftarkan sekarang?`)) return;
       const nama = prompt('Nama barang baru:');
       if (!nama) return;
-      const harga = Number(prompt('Harga jual:', '0'));
+      const harga = parseRp(prompt('Harga jual:', '0'));
       if (!Number.isFinite(harga) || harga < 0) return;
       const barcodes = looksLikeBarcode(code) ? [code] : [];
       const product = await upsertProduct(member, { nama, base_unit: 'pcs', price: harga, barcodes });
@@ -1603,14 +1604,14 @@ function CashierScreen({ member, onBack, initialPay = false }) {
     // Temuan #15: simpan approver_id ke baris cart -> sale_items (jejak audit BR-TRX-10).
     const approverId = await requestApproval(member, 'price_override', 'Ubah harga');
     if (!approverId) return;
-    const harga = Number(prompt('Harga baru:', row.unit_price));
+    const harga = parseRp(prompt('Harga baru:', row.unit_price));
     if (!Number.isFinite(harga) || harga < 0) return;
     setCart((c) => c.map((r) => (r.id === row.id ? { ...r, unit_price: harga, price_source: 'Manual', approver_id: approverId } : r)));
   };
   const discountItem = async (row) => {
     const approverId = await requestApproval(member, 'discount', 'Diskon item');
     if (!approverId) return;
-    const nominal = Number(prompt('Diskon baris (Rp):', row.discount_c || 0));
+    const nominal = parseRp(prompt('Diskon baris (Rp):', row.discount_c || 0));
     if (!Number.isFinite(nominal) || nominal < 0) return;
     setCart((c) => c.map((r) => (r.id === row.id ? { ...r, discount_c: nominal, approver_id: approverId } : r)));
   };
@@ -1622,7 +1623,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
 
   const setTotalDiscount = async () => {
     if (!(await requestApproval(member, 'discount', 'Diskon total'))) return;
-    const nominal = Number(prompt('Diskon total (Rp):', cartDiscount || 0));
+    const nominal = parseRp(prompt('Diskon total (Rp):', cartDiscount || 0));
     if (Number.isFinite(nominal) && nominal >= 0) setCartDiscount(nominal);
   };
   const setBuyerAndNote = () => {
@@ -1674,7 +1675,7 @@ function CashierScreen({ member, onBack, initialPay = false }) {
   /** FR-KSR-04 AC3 (BR-TRX-08): simpan keranjang sbg pesanan + DP tunai; harga terkunci, stok belum berkurang. */
   const jadikanPesanan = async () => {
     if (cart.length === 0) return;
-    const dp = Number(prompt(`Uang muka (DP) tunai, maks Rp${grandTotal.toLocaleString('id-ID')}:`));
+    const dp = parseRp(prompt(`Uang muka (DP) tunai, maks Rp${grandTotal.toLocaleString('id-ID')}:`));
     if (!(dp > 0)) return;
     setSaving(true);
     try {

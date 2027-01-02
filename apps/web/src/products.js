@@ -135,7 +135,8 @@ export async function upsertProduct(member, target) {
   const unitId = existing ? (await db.master_product_units.where('product_id').equals(id).first())?.id ?? uuid7() : uuid7();
   const unitRow = {
     id: unitId, product_id: id, nama: row.base_unit, factor: 1,
-    price: target.price ?? 0, cost_price_c100: target.kind === 'layanan' && target.open_amount == null && target.cost_rp !== '' && target.cost_rp != null ? Math.round(Number(target.cost_rp) * 100) : null, is_default: true, is_purchase_unit: true,
+    price: Math.round(Number(target.price) || 0), // rupiah utuh (F-07): pecahan membuat bigint server menolak
+    cost_price_c100: target.kind === 'layanan' && target.open_amount == null && target.cost_rp !== '' && target.cost_rp != null ? Math.round(Number(target.cost_rp) * 100) : null, is_default: true, is_purchase_unit: true,
   };
   const prevUnit = await db.master_product_units.get(unitId);
   await db.master_product_units.put(unitRow);
@@ -205,7 +206,7 @@ export async function upsertProductUnit(member, productId, target) {
   const id = target.id ?? uuid7();
   const row = {
     id, product_id: productId, nama: target.nama, factor,
-    price: Number(target.price) || 0, cost_price_c100: target.cost_price_c100 ?? null,
+    price: Math.round(Number(target.price) || 0), cost_price_c100: target.cost_price_c100 ?? null,
     is_default: !!target.is_default, is_purchase_unit: !!target.is_purchase_unit,
   };
   const prev = await db.master_product_units.get(id);
@@ -269,7 +270,7 @@ export async function upsertPriceTier(member, unitId, { id, price_list_id, min_q
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   const qty = Math.trunc(Number(min_qty));
   if (!Number.isInteger(qty) || qty < 1) throw new Error('VALIDATION_FAILED: jumlah minimum harus bilangan bulat >= 1');
-  const row = { id: id ?? uuid7(), unit_id: unitId, price_list_id, min_qty: qty, price: Number(price) || 0 };
+  const row = { id: id ?? uuid7(), unit_id: unitId, price_list_id, min_qty: qty, price: Math.round(Number(price) || 0) };
   await db.master_price_tiers.put(row);
   await queueMaster('price_tiers', row, member?.id);
   return row;
@@ -290,7 +291,7 @@ export async function listPromoPrices(unitId) {
 export async function upsertPromoPrice(member, unitId, { id, price, starts_at, ends_at, nama }) {
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   if (new Date(starts_at) >= new Date(ends_at)) throw new Error('VALIDATION_FAILED: tanggal selesai promo harus setelah tanggal mulai');
-  const row = { id: id ?? uuid7(), unit_id: unitId, price: Number(price) || 0, starts_at, ends_at, nama: nama ?? null };
+  const row = { id: id ?? uuid7(), unit_id: unitId, price: Math.round(Number(price) || 0), starts_at, ends_at, nama: nama ?? null };
   await db.master_promo_prices.put(row);
   await queueMaster('promo_prices', row, member?.id);
   return row;
@@ -324,7 +325,7 @@ export async function computePrice(unitId, qty, customer = null) {
 export async function upsertCustomerPrice(member, customerId, unitId, price) {
   if (!hasPerm(member, 'manage_products')) throw new Error('PERMISSION_REQUIRED: tidak berizin kelola produk');
   const existing = (await db.master_customer_prices.where('customer_id').equals(customerId).toArray()).find((c) => c.unit_id === unitId);
-  const row = { id: existing?.id ?? uuid7(), customer_id: customerId, unit_id: unitId, price: Number(price) || 0 };
+  const row = { id: existing?.id ?? uuid7(), customer_id: customerId, unit_id: unitId, price: Math.round(Number(price) || 0) };
   await db.master_customer_prices.put(row);
   await queueMaster('customer_prices', row, member?.id);
   return row;

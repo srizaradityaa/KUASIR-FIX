@@ -498,3 +498,6 @@ Verifikasi dilakukan dgn baca ulang kode + migrasi dari awal (bukan hanya percay
 - F-01/F-02: RPC `device_self()` (0107) memberi kode perangkat asli (A1/A2) dan urutan struk tertinggi di server; klien memanggilnya sekali per perangkat (saat tarik data & sebelum struk pertama) → tak ada lagi nomor struk kembar/ulang setelah instal ulang.
 - F-03: RPC `session_expected()` (0108) = rumus server (segmen terbuka + arus kas lengkap). Layar laci & tutup laci memakai angka server bila online dan antrean kosong; selain itu "Perkiraan".
 - F-04: ledger pelanggan/kasbon membaca baris segar dari Dexie sebelum menulis (tabung kembali ke saldo tak lagi menimpa deposit).
+
+## #95 — Audit menyeluruh: input rupiah (F-07)
+- `parseRp` (format id-ID, dibulatkan) dipakai di semua prompt nominal; harga produk/tier/promo dibulatkan ke rupiah utuh. Temuan rendah F-08/F-09 (fungsi undangan perangkat) dicatat di `doc/Audit_menyeluruh.md`, belum diperbaiki.

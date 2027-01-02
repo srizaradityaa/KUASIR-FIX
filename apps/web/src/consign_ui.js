@@ -8,6 +8,7 @@ import { listProviders, upsertProvider, topUpProvider, ppobOverview } from './pp
 import { settlementPreview, cashServiceEffect } from '../../../packages/shared/consign.mjs';
 import { myDrawer, openSessionOf } from './drawer.js';
 import { kickSync } from './sync.js';
+import { parseRp } from '../../../packages/shared/rupiah.mjs';
 const html = htm.bind(h);
 const rp = (n) => `Rp${Number(n || 0).toLocaleString('id-ID')}`;
 const say = (e) => alert(String(e?.message ?? e).replace(/^[A-Z_]+: /, ''));
@@ -69,7 +70,7 @@ export function PpobScreen({ member, onBack }) {
   const saldo = (id) => ov.find((x) => x.id === id);
   const tambah = async () => { const nama = prompt('Nama penyedia (mis. Agen A):'); if (!nama) return; const th = prompt('Ambang saldo rendah (Rp, boleh kosong):', ''); try { await upsertProvider(member, { nama, low_balance_threshold: th ? Number(th) : null }); kickSync(); await load(); } catch (e) { say(e); } };
   const isi = async (p) => {
-    const amount = Number(prompt(`Isi saldo ${p.nama} (Rp):`)); if (!(amount > 0)) return;
+    const amount = parseRp(prompt(`Isi saldo ${p.nama} (Rp):`)); if (!(amount > 0)) return;
     const fromDrawer = confirm('Diambil dari laci? (Batal = dari luar laci)');
     try {
       let sessionId = null;
